@@ -227,6 +227,7 @@ const ZONE_HELLO = {
   home: 'Bé đã về khu vườn',
   snow: 'Tới núi tuyết rồi! Chạm vào cáp treo để bé lên đỉnh dốc, bấm nút ngôi nhà để về',
   archery: 'Tới trường bắn cung rồi! Chạm vào một tấm bia để bé ra vạch bắn, bấm nút ngôi nhà để về',
+  arena: 'Tới sân xe điện đụng rồi! Chạm vào sàn xe để bé lên xe, bấm nút ngôi nhà để về',
 };
 function travel(zone, then) {
   if (!stage || travelling) return;
@@ -249,6 +250,7 @@ let jumpN = 0;
 function hookStage() {
   if (!stage) return;
   stage.onJump = (air, spun) => { ui.toast(spun ? 'Bé bay và xoay một vòng!' : JUMP_TXT[jumpN++ % JUMP_TXT.length], 'good'); sfx('coin'); };
+  stage.onBump = n => { if (n % 5 === 0) { ui.toast(`Bé đã đụng ${n} lần!`, 'good'); sfx('coin'); } };
   stage.onArrow = a => {
     const left = a.left > 0 ? ` Còn ${a.left} mũi.` : '';
     const txt = a.kind === 'balloon' ? 'Nổ bóng bay! +5 điểm.' : a.kind !== 'target' ? 'Trượt mất rồi.' : a.score === 10 ? 'Trúng hồng tâm! +10 điểm.' : a.score > 0 ? `+${a.score} điểm${a.moving ? ' ở bia chạy' : ''}.` : 'Trúng mép bia.';
@@ -273,11 +275,12 @@ function goPark() {
 // What to say when a tap gets the pet out of the water, the bumper car or the boat.
 function leaveMsg() { return stage.aiming ? 'Bé cất cung, thôi bắn' : stage.driving ? 'Bé lái xe ra cổng rồi xuống' : stage.rowing ? 'Bé chèo vào bờ rồi xuống thuyền' : 'Bé bơi vào bờ rồi lên'; }
 // Walk to a ride, get on, and when the ride ends show what the pet got.
-// Which map each ride is on; the rest are in the garden.
-const RIDE_ZONE = { board: 'snow', archery: 'archery' };
+// Which map each ride is on; the rest are in the garden. The bumper cars are in the big arena
+// (the little floor in the garden takes the pet there).
+const RIDE_ZONE = { board: 'snow', archery: 'archery', bumper: 'arena' };
 function goRide(id) {
   if (!stage || stage.riding) return;
-  // the snowboard is on the snow mountain, the bow at the archery range, every other ride in the garden
+  // the snowboard is on the snow mountain, the bow at the archery range, the bumper cars in the arena
   const where = RIDE_ZONE[id] || 'home';
   if (where !== stage.zone) { const c = G.canRide(state, id, now()); if (c.ok) travel(where, () => goRide(id)); else { ui.toast(c.msg, 'bad'); sfx('error'); } return; }
   const can = G.canRide(state, id, now());
@@ -289,6 +292,7 @@ function goRide(id) {
     sfx('play'); afterChange();
     stage.startRide(id, stats => {
       const extra = id === 'board' && stats ? ` Bé bay ${stats.jumps} lần${stats.spins ? `, xoay ${stats.spins} vòng` : ''}.`
+        : id === 'bumper' && stats && stats.bumps != null ? ` Bé đụng ${stats.bumps} lần.`
         : id === 'archery' && stats ? ` Bé bắn ${stats.shots} mũi, được ${stats.score} điểm${stats.bulls ? `, ${stats.bulls} lần trúng hồng tâm` : ''}${stats.balloons ? `, nổ ${stats.balloons} quả bóng bay` : ''}.` : '';
       ui.toast(res.msg + extra, 'good'); handleEvents(res.events); afterChange();
     });

@@ -43,7 +43,7 @@ export class UI {
 <button class="devbtn" data-act="open" data-arg="test" aria-label="Bảng thử nghiệm">TEST</button><!-- TEST: -->
 <div class="sys panel">
   <button data-act="home" aria-label="Gọi bé về nhà" title="Gọi bé về nhà">${ICON.home}</button>
-  <button data-act="open" data-arg="travel" id="travelbtn" aria-label="Đi tới khu khác: khu vườn, núi tuyết, trường bắn cung" title="Đi tới khu khác">${ICON.snow}</button>
+  <button data-act="open" data-arg="travel" id="travelbtn" aria-label="Đi tới khu khác: khu vườn, núi tuyết, trường bắn cung, sân xe điện đụng" title="Đi tới khu khác">${ICON.snow}</button>
   <button data-act="open" data-arg="mail" aria-label="Hộp thư">${ICON.mail}<i class="dot" id="dot-mail"></i></button>
   <button data-act="open" data-arg="alerts" aria-label="Thông báo">${ICON.bell}<i class="dot" id="dot-bell"></i></button>
   <button data-act="music" id="musicbtn" aria-label="Bật hoặc tắt nhạc nền" title="Nhạc nền">${ICON.music}<i class="off-x"></i></button>
@@ -251,11 +251,13 @@ export class UI {
       <p class="muted">Núi tuyết là một bản đồ riêng rất rộng: đi cáp treo lên đỉnh rồi bé tự lái ván trượt xuống, bay qua các dốc nhảy.</p>
       <div class="row-btns">${btn('go-snow', '', 'Đi tới núi tuyết')}${btn('go-ride', 'board', 'Trượt ván tuyết')}</div>
       <p class="muted">Trường bắn cung là một bãi cỏ rộng riêng: 5 tấm bia từ 12 đến 52 mét, bia chạy trên ray và bóng bay.</p>
-      <div class="row-btns">${btn('go-zone', 'archery', 'Đi tới trường bắn cung')}${btn('go-ride', 'archery', 'Bắn cung')}</div></div>`;
+      <div class="row-btns">${btn('go-zone', 'archery', 'Đi tới trường bắn cung')}${btn('go-ride', 'archery', 'Bắn cung')}</div>
+      <p class="muted">Sân xe điện đụng lớn rộng 30 x 22 mét, có mái che và khán đài. 9 xe khác tự chạy, có xe đuổi theo đụng bé.</p>
+      <div class="row-btns">${btn('go-zone', 'arena', 'Đi tới sân xe điện đụng')}${btn('go-ride', 'bumper', 'Lái xe điện đụng')}</div></div>`;
   }
 
   m_travel() {
-    const Z = [['home', 'Khu vườn', 'Nhà, nông trại, ao, khu vui chơi, hồ bơi'], ['snow', 'Núi tuyết', 'Cáp treo lên đỉnh, bé tự trượt ván xuống dốc'], ['archery', 'Trường bắn cung', 'Bé cầm cung bắn bia và bóng bay, tính điểm']];
+    const Z = [['home', 'Khu vườn', 'Nhà, nông trại, ao, khu vui chơi, hồ bơi'], ['snow', 'Núi tuyết', 'Cáp treo lên đỉnh, bé tự trượt ván xuống dốc'], ['archery', 'Trường bắn cung', 'Bé cầm cung bắn bia và bóng bay, tính điểm'], ['arena', 'Sân xe điện đụng', 'Sân lớn có mái che, 10 xe chạy và đụng nhau']];
     return `<div class="list">${Z.map(([k, n, d]) => `<button class="li" data-act="go-zone" data-arg="${k}"><b class="grow1">${n}</b><span class="muted">${d}</span><span class="chip">Đi</span></button>`).join('')}</div>`;
   }
 

@@ -1,5 +1,6 @@
 // Small map in the corner: a top-down picture of the garden, an arrow for the pet and the camera's view.
 const SNOW_LABELS = [['Nhà gỗ', 17, -153], ['Cáp treo', -28, -166], ['Đỉnh dốc', -12, -324], ['Dốc nhảy', 1, -213], ['Rừng thông', 30, -260]];
+const ARENA_LABELS = [['Cổng', 0, 309], ['Sàn xe', 0, 336], ['Khán đài', -21, 330], ['Khán đài', 21, 330]];
 const ARCH_LABELS = [['Cổng', 0, 155], ['Lều bắn', 0, 164.5], ['Bia 12m', -20, 185], ['Bia 52m', 20, 225], ['Bia chạy', 0, 233], ['Bóng bay', -14, 205]];
 const LABELS = [['Nhà', -5.6, -4.2], ['Nông trại', 18, 7], ['Ao', -17, 7], ['Sân chơi', 0, 19], ['Khu vui chơi', 0, 33.5], ['Tàu lượn', -12, 58], ['Hồ bơi', 15, 51.5], ['Trượt nước', 18, 63]];
 
@@ -54,7 +55,7 @@ export class Minimap {
     g.drawImage(this.img, 0, 0, W, H);
     // labels
     g.font = `800 ${Math.round(11 * k)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3 * k; g.strokeStyle = 'rgba(30,40,60,.85)'; g.fillStyle = '#fff';
-    for (const [t, x, z] of (this.zone === 'snow' ? SNOW_LABELS : this.zone === 'archery' ? ARCH_LABELS : LABELS)) { const [px, py] = this.toMap(x, z, W, H); g.strokeText(t, px, py); g.fillText(t, px, py); }
+    for (const [t, x, z] of (this.zone === 'snow' ? SNOW_LABELS : this.zone === 'archery' ? ARCH_LABELS : this.zone === 'arena' ? ARENA_LABELS : LABELS)) { const [px, py] = this.toMap(x, z, W, H); g.strokeText(t, px, py); g.fillText(t, px, py); }
     // the spot the pet is walking to
     if (info.target) { const [tx, ty] = this.toMap(info.target.x, info.target.z, W, H); g.beginPath(); g.arc(tx, ty, 4 * k, 0, 7); g.strokeStyle = '#ffe066'; g.lineWidth = 2 * k; g.stroke(); }
     // the other pets: small coloured dots

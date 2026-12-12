@@ -9,6 +9,7 @@ import { rigModel, poseRig } from './rig.js';
 import { Crowd } from './npcs.js';
 import { SNOW, snowH, snowGrad, snowU, buildSnow } from './snow.js';
 import { ARCH, buildArchery, laneMark, nearestLane } from './archery.js';
+import { ARENA, buildArena, inArena } from './arena.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
@@ -238,6 +239,7 @@ export class Stage {
     this.flora = w.flora; this.spots = w.spots;
     for (const k in w.flora) this.drawGroups += mergeStatic(w.flora[k], []);
     this.propsReady = Promise.all(Object.keys(PROP_MODELS).filter(k => PROP_MODELS[k].data && w.spots[k] && w.spots[k].length).map(k => this.loadProp(k, PROP_MODELS[k])));
+    this.propsReady.then(() => this.arena && this.arena.useModel(this.propModels && this.propModels.bumper));
     this.rideState = null;
     this.tex = makeTextures();
     this.props = buildProps();
@@ -285,6 +287,10 @@ export class Stage {
     this.drawGroups += mergeStatic(this.arch.stat, []);
     this.arch.group.visible = false; this.scene.add(this.arch.group);
     this.arch.onHit = (hit, a) => this.arrowHit(hit, a);
+    // the big bumper car arena: one more map, south of the archery field
+    this.arena = buildArena(THREE, { low: this.low });
+    this.drawGroups += mergeStatic(this.arena.stat, []);
+    this.arena.group.visible = false; this.scene.add(this.arena.group);
     this.petRoot.add(this.props.bow);
     {
       // an arrow on the bow while drawing (pet units), and the aiming ring
@@ -365,6 +371,7 @@ export class Stage {
     this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
     if (this.zone === 'snow') { const h = this.snowHit(); return h && this.rideAt(h.x, h.z) ? { type: 'ride', id: 'board' } : null; }
     if (this.zone === 'archery') { const h = this.archHit(); if (h && this.rideAt(h.point.x, h.point.z)) { this.archLane = nearestLane(h.point.x); return { type: 'ride', id: 'archery' }; } return null; }
+    if (this.zone === 'arena') { const h = new THREE.Vector3(); return this.raycaster.ray.intersectPlane(this.ground, h) && this.rideAt(h.x, h.z) ? { type: 'ride', id: 'bumper' } : null; }
     const hits = this.raycaster.intersectObjects(this.plots.map(p => p.hit), false);
     if (hits.length) return { type: 'plot', i: hits[0].object.userData.plot };
     if (this.raycaster.intersectObjects(this.south.cars, true).length) return { type: 'ride', id: 'coaster' };
@@ -379,6 +386,7 @@ export class Stage {
   rideAt(x, z) {
     if (this.zone === 'snow') { const L = SNOW.lift; return Math.abs(x - L.x) < 4 && Math.abs(z - L.zb) < 3.5 ? 'board' : null; }
     if (this.zone === 'archery') return z > ARCH.line - 1.6 && Math.abs(x) < 36 ? 'archery' : null;
+    if (this.zone === 'arena') return inArena(x, z, 0.3) ? 'bumper' : null;
     if (this.zone !== 'home') return null;
     for (const [id, r] of Object.entries(RIDES)) if (Math.hypot(x - r.x, z - r.z) < r.r + 0.2) return id;
     for (const [id, r] of Object.entries(SOUTH_RIDES)) if (r.r && Math.hypot(x - r.x, z - r.z) < r.r) return id;
@@ -444,7 +452,7 @@ export class Stage {
       const pts = behind ? [V(p.x, 58.7), V(sx, 58.7), V(sx, l.z)] : this.route(sx, l.z);
       this.goTo(pts, Math.PI / 2, arrive, fail); return;
     }
-    if (id === 'bumper') { const pts = this.route(BUMPER.stand.x, BUMPER.stand.z); this.goTo(pts, 0, arrive, fail); return; }
+    if (id === 'bumper') { const A = this.zone === 'arena' ? ARENA.A : BUMPER, pts = this.route(A.stand.x, A.stand.z); this.goTo(pts, 0, arrive, fail); return; }
     if (id === 'archery') { if (this.zone !== 'archery') { fail && fail(); return; } const i = this.archLane != null ? this.archLane : nearestLane(this.pen.position.x); this.archLane = i; const m = laneMark(i); this.goTo([new THREE.Vector3(m.x, 0, m.z - 2.5), new THREE.Vector3(m.x, 0, m.z)], 0, arrive, fail); return; }
     if (id === 'board') { if (this.zone !== 'snow') { fail && fail(); return; } const L = SNOW.lift.stand; this.goTo([new THREE.Vector3(L.x, 0, L.z)], Math.PI, arrive, fail); return; }
     if (id === 'boat') { const b = this.boatSpot(); if (!b) { fail && fail(); return; } const s = this.shoreOf(b.x, b.z); this.goTo(this.pondWalk(s.x, s.z), Math.atan2(b.x - s.x, b.z - s.z), arrive, fail); return; }
@@ -615,12 +623,18 @@ export class Stage {
   // CAR_FWD: the bumper car model's front, as a turn from +z
   startBumper(done) {
     this.cancelGo(); this.walk.keys.clear(); this.marker.visible = false;
-    const pen = this.pen.position, list = this.spots.bumper || [];
-    const cars = list.map((sp, i) => ({ i, x: sp.x, z: sp.z, h: sp.ry - Bumper.FWD, v: 0, turn: 0, bump: 0 }));
+    const pen = this.pen.position, big = this.zone === 'arena', A = big ? ARENA.A : BUMPER;
+    let cars, put;
+    if (big) { cars = this.arena.cars; for (const c of cars) { c.v = 0; c.turn = 0; c.bump = 0; c.chase = null; c.ct = 0; } put = c => this.arena.place(c); }
+    else {
+      const list = this.spots.bumper || [];
+      cars = list.map((sp, i) => ({ i, x: sp.x, z: sp.z, h: sp.ry - Bumper.FWD, v: 0, turn: 0, bump: 0 }));
+      put = c => this.moveSpot('bumper', c.i, c.x, c.z, c.h + Bumper.FWD);
+    }
     if (!cars.length) return false;
     // the car nearest the gate is the pet's
-    let mine = 0, bd = 1e9; cars.forEach((c, k) => { const d = Math.hypot(c.x - BUMPER.gate.x, c.z - BUMPER.gate.z); if (d < bd) { bd = d; mine = k; } });
-    const st = { id: 'bumper', t: 0, phase: 'on', done, from: pen.clone(), cars, mine, k: 0.85, target: null, leave: null };
+    let mine = 0, bd = 1e9; cars.forEach((c, k) => { const d = Math.hypot(c.x - A.gate.x, c.z - A.gate.z); if (d < bd) { bd = d; mine = k; } });
+    const st = { id: 'bumper', t: 0, phase: 'on', done, from: pen.clone(), cars, mine, k: 0.85, target: null, leave: null, A, big, put, pillars: big ? ARENA.pillars : [], stats: { bumps: 0, time: 0 } };
     st.dist0 = this.distTarget; st.pitch0 = this.pitchTarget;
     if (!this.overview) { this.distTarget = Math.max(this.distTarget, 1.7); this.pitchTarget = 0.75; }
     this.rideState = st;
@@ -628,31 +642,47 @@ export class Stage {
   }
   driveToPoint(x, z) {
     const st = this.rideState; if (!this.driving) return null;
-    if (inBumper(x, z, 0.2)) { st.target = new THREE.Vector3(x, 0, z); st.leave = null; this.marker.position.set(x, 0.1, z); this.marker.visible = true; this.marker.userData.t = 0; return 'drive'; }
-    st.leave = { x, z, walk: Math.hypot(x - BUMPER.stand.x, z - BUMPER.stand.z) > 0.8 };
-    st.target = new THREE.Vector3(BUMPER.gate.x, 0, BUMPER.gate.z + 0.35);
+    const A = st.A, inside = Math.abs(x - A.x) < A.hw + 0.2 && Math.abs(z - A.z) < A.hd + 0.2;
+    if (inside) { st.target = new THREE.Vector3(x, 0, z); st.leave = null; this.marker.position.set(x, 0.14, z); this.marker.visible = true; this.marker.userData.t = 0; return 'drive'; }
+    st.leave = { x, z, walk: Math.hypot(x - A.stand.x, z - A.stand.z) > 0.8 };
+    st.target = new THREE.Vector3(A.gate.x, 0, A.gate.z + 0.35);
     this.marker.position.set(x, 0.08, z); this.marker.visible = st.leave.walk; this.marker.userData.t = 0;
     return 'leave';
   }
   leaveBumper(x, z, walk) { if (!this.driving) return false; this.driveToPoint(x, z); this.rideState.leave.walk = walk; if (!walk) this.marker.visible = false; return true; }
   // the seats are at the back of the car, behind the wheel
-  seatOf(c, out) { return out.set(c.x - Math.sin(c.h) * 0.32, 0.24, c.z - Math.cos(c.h) * 0.32); }
+  seatOf(c, out) { return out.set(c.x - Math.sin(c.h) * 0.32, this.rideState && this.rideState.big ? 0.32 : 0.24, c.z - Math.cos(c.h) * 0.32); }
   stepBumper(dt) {
-    const st = this.rideState, pen = this.pen.position, base = PET_SCALE, hop = 0.7, A = BUMPER, me = st.cars[st.mine], v = new THREE.Vector3();
+    const st = this.rideState, pen = this.pen.position, base = PET_SCALE, hop = 0.7, A = st.A, me = st.cars[st.mine], v = new THREE.Vector3();
     st.t += dt;
     const face = a => { this.petRoot.rotation.y = Math.atan2(Math.sin(a - this.pen.rotation.y), Math.cos(a - this.pen.rotation.y)); };
     const moveCars = () => {
       const R = 0.58, lx = A.hw - R, lz = A.hd - R;
       for (const c of st.cars) {
         if (c !== me) {
-          // the other cars wander: a slow turn that changes now and then
-          c.turn += (Math.random() - 0.5) * dt * 3; c.turn = THREE.MathUtils.clamp(c.turn, -1.2, 1.2);
-          c.h += c.turn * dt; c.v += (1.5 - c.v) * Math.min(1, dt * 1.5);
+          // in the big arena a car sometimes picks another car (often the pet's) and chases it for a while
+          if (st.big) {
+            c.ct -= dt;
+            if (c.ct <= 0) { c.ct = 2 + Math.random() * 4; const r = Math.random(); c.chase = r < 0.2 ? me : r < 0.45 ? st.cars[Math.floor(Math.random() * st.cars.length)] : null; if (c.chase === c) c.chase = null; }
+          }
+          if (c.chase && c.bump <= 0) {
+            const want = Math.atan2(c.chase.x - c.x, c.chase.z - c.z), dd = Math.atan2(Math.sin(want - c.h), Math.cos(want - c.h));
+            c.h += THREE.MathUtils.clamp(dd, -dt * 2.2, dt * 2.2); c.v += (2.1 - c.v) * Math.min(1, dt * 1.5);
+          } else {
+            // the other cars wander: a slow turn that changes now and then
+            c.turn += (Math.random() - 0.5) * dt * 3; c.turn = THREE.MathUtils.clamp(c.turn, -1.2, 1.2);
+            c.h += c.turn * dt; c.v += ((st.big ? 1.8 : 1.5) - c.v) * Math.min(1, dt * 1.5);
+          }
         }
         c.x += Math.sin(c.h) * c.v * dt; c.z += Math.cos(c.h) * c.v * dt;
         // the rubber walls turn a car back in
         if (Math.abs(c.x - A.x) > lx) { c.x = A.x + Math.sign(c.x - A.x) * lx; c.h = -c.h; c.v *= 0.6; c.bump = 0.25; }
         if (Math.abs(c.z - A.z) > lz) { c.z = A.z + Math.sign(c.z - A.z) * lz; c.h = Math.PI - c.h; c.v *= 0.6; c.bump = 0.25; }
+        // the padded light pillars push a car out and turn it away
+        for (const p of st.pillars) {
+          const dx = c.x - p.x, dz = c.z - p.z, dd = Math.hypot(dx, dz), m = p.r + R;
+          if (dd < m && dd > 1e-4) { const nx = dx / dd, nz = dz / dd; c.x = p.x + nx * m; c.z = p.z + nz * m; c.h = Math.atan2(nx, nz) + (Math.random() - 0.5) * 0.8; c.v *= 0.6; c.bump = 0.25; if (c === me) this.burst('star', 2, 2); }
+        }
       }
       for (let a = 0; a < st.cars.length; a++) for (let b = a + 1; b < st.cars.length; b++) {
         const p = st.cars[a], q = st.cars[b], dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
@@ -661,12 +691,12 @@ export class Stage {
         p.x -= nx * push; p.z -= nz * push; q.x += nx * push; q.z += nz * push;
         if (p.bump <= 0 && q.bump <= 0) {
           // bump: both bounce away and slow down, with stars where they touched
-          for (const [c, s] of [[p, -1], [q, 1]]) { c.h = Math.atan2(nx * s, nz * s) + (Math.random() - 0.5) * 0.6; c.v = Math.max(1.2, c.v * 0.8); c.bump = 0.45; }
-          if (p === me || q === me) { me.v = 1.4; this.burst('star', 3, 2); }
+          for (const [c, s] of [[p, -1], [q, 1]]) { if (c.chase) { c.chase = null; c.ct = 1 + Math.random() * 2; } c.h = Math.atan2(nx * s, nz * s) + (Math.random() - 0.5) * 0.6; c.v = Math.max(1.2, c.v * 0.8); c.bump = 0.45; }
+          if (p === me || q === me) { me.v = 1.4; this.burst('star', 3, 2); st.stats.bumps++; if (this.onBump) this.onBump(st.stats.bumps); }
           this.spawn('star', new THREE.Vector3(p.x + nx * R, 0.6, p.z + nz * R), new THREE.Vector3(0, 1.0, 0), 0.7, 0.25);
         }
       }
-      for (const c of st.cars) { c.bump = Math.max(0, c.bump - dt); this.moveSpot('bumper', c.i, c.x, c.z, c.h + Bumper.FWD); }
+      for (const c of st.cars) { c.bump = Math.max(0, c.bump - dt); st.put(c); }
     };
     if (st.phase === 'on') {
       const k = Math.min(1, st.t / hop); this.seatOf(me, v);
@@ -685,7 +715,7 @@ export class Stage {
       if (len > 0.25 && me.bump <= 0.2) {
         const want = Math.atan2(dx, dz), d = Math.atan2(Math.sin(want - me.h), Math.cos(want - me.h));
         me.h += THREE.MathUtils.clamp(d, -dt * 3.5, dt * 3.5);
-        me.v += ((Math.abs(d) > 1.6 ? 0.8 : 2.6) - me.v) * Math.min(1, dt * 2.5);
+        me.v += ((Math.abs(d) > 1.6 ? 0.8 : st.big ? 3.0 : 2.6) - me.v) * Math.min(1, dt * 2.5);
       } else {
         me.v *= Math.max(0, 1 - dt * 3);
         if (st.target && len <= 0.25) {
@@ -695,7 +725,7 @@ export class Stage {
       }
       // close to the gate on the way out
       if (st.leave && st.target && len < 0.6) { const L = st.leave; st.after = L.walk ? { x: L.x, z: L.z } : null; st.phase = 'off'; st.t = 0; st.at = pen.clone(); me.v = 0; return; }
-      w.moving = me.v > 0.3;
+      w.moving = me.v > 0.3; st.stats.time += dt;
       moveCars();
       this.seatOf(me, pen); pen.y += me.bump > 0 ? Math.sin(me.bump * 20) * 0.04 : 0; face(me.h);
       if (me.v > 1 && Math.random() < dt * 2) this.spawn('sparkle', new THREE.Vector3(me.x, 1.6, me.z), new THREE.Vector3(0, 0.3, 0), 0.6, 0.16);
@@ -710,7 +740,7 @@ export class Stage {
       if (!this.overview && st.dist0 != null) { this.distTarget = st.dist0; this.pitchTarget = st.pitch0; }
       this.walk.face = Math.PI; this.walk.idle = -3; this.walk.moving = false;
       this.burst('heart', 4, 3);
-      if (st.done) st.done();
+      if (st.done) st.done(st.stats);
       if (st.after) this.walkRoute(st.after.x, st.after.z);
     }
   }
@@ -829,12 +859,12 @@ export class Stage {
   setZone(z) {
     if (z === this.zone || this.rideState) return false;
     if (this.fishing) this.fishStop();
-    const from = this.zone, snow = z === 'snow', arch = z === 'archery', home = z === 'home', w = this.walk, pen = this.pen.position;
+    const from = this.zone, snow = z === 'snow', arch = z === 'archery', arena = z === 'arena', home = z === 'home', w = this.walk, pen = this.pen.position;
     this.zone = z;
     if (from === 'home') for (const o of this.homeObjs) { o.userData.zv = o.visible; o.visible = false; }
     if (home) for (const o of this.homeObjs) o.visible = o.userData.zv !== false;
-    this.snow.group.visible = snow; this.arch.group.visible = arch;
-    this.block = snow ? this.snow.block : arch ? this.arch.block : this.homeBlock; this.bounds = snow ? SNOW.bounds : arch ? ARCH.bounds : this.homeBounds;
+    this.snow.group.visible = snow; this.arch.group.visible = arch; this.arena.group.visible = arena;
+    this.block = snow ? this.snow.block : arch ? this.arch.block : arena ? this.arena.block : this.homeBlock; this.bounds = snow ? SNOW.bounds : arch ? ARCH.bounds : arena ? ARENA.bounds : this.homeBounds;
     this.scene.fog.color.set(snow ? 0xe4eefa : 0xd9ecff);
     // a cooler, hazier sky over the mountain (its low half shows below the far ridges)
     if (this.sky) {
@@ -848,12 +878,12 @@ export class Stage {
     }
     if (this.hemi) this.hemi.groundColor.set(snow ? 0xc4d4ec : 0x6a9a4a);
     this.cancelGo(); w.target = null; w.path = []; w.keys.clear(); w.moving = false; w.idle = -3; this.marker.visible = false;
-    if (snow) pen.set(SNOW.arrive.x, snowH(SNOW.arrive.x, SNOW.arrive.z) + 0.02, SNOW.arrive.z); else if (arch) pen.set(ARCH.arrive.x, 0.02, ARCH.arrive.z); else pen.copy(PET_POS);
+    if (snow) pen.set(SNOW.arrive.x, snowH(SNOW.arrive.x, SNOW.arrive.z) + 0.02, SNOW.arrive.z); else if (arch) pen.set(ARCH.arrive.x, 0.02, ARCH.arrive.z); else if (arena) pen.set(ARENA.arrive.x, 0.02, ARENA.arrive.z); else pen.copy(PET_POS);
     this.camPiv.copy(pen);
     // at the mountain the camera looks up the slope, at the archery field down the range
-    const want = arch ? Math.PI : 0, d = Math.atan2(Math.sin(want - this.yawTarget), Math.cos(want - this.yawTarget));
+    const want = arch || arena ? Math.PI : 0, d = Math.atan2(Math.sin(want - this.yawTarget), Math.cos(want - this.yawTarget));
     this.yawTarget += d; this.yaw = this.yawTarget;
-    this.overview = false; this.distTarget = snow ? 1.25 : arch ? 1.15 : 1; this.pitch = null; this.pitchTarget = null;
+    this.overview = false; this.distTarget = snow ? 1.25 : arch ? 1.15 : arena ? 1.3 : 1; this.pitch = null; this.pitchTarget = null;
     w.face = snow ? Math.PI : 0; this.petRoot.rotation.set(0, w.face - this.pen.rotation.y, 0);
     this.pen.updateMatrixWorld();
     this.placeCamera();
@@ -1781,7 +1811,7 @@ export class Stage {
     this.walkRoute(hit.x, hit.z);
     return true;
   }
-  walkHome() { if (this.zone === 'archery') { if (this.rideState && this.rideState.id === 'archery') this.endArchery(); this.cancelGo(); return; } if (this.zone === 'snow') { if (this.rideState && this.rideState.id === 'board') this.endBoard(); this.cancelGo(); const a = SNOW.arrive; this.walkRoute(a.x, a.z, false); return; } if (this.rowing) { this.rowToPoint(PET_POS.x, PET_POS.z); this.marker.visible = false; return; } if (this.driving) { this.leaveBumper(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } if (this.swimming) { this.leavePool(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } this.cancelGo(); this.walkRoute(PET_POS.x, PET_POS.z, false); }
+  walkHome() { if (this.zone === 'arena') { if (this.driving) { const a = ARENA.arrive; this.leaveBumper(a.x, a.z, true); this.marker.visible = false; return; } this.cancelGo(); const a = ARENA.arrive; this.walkRoute(a.x, a.z, false); return; } if (this.zone === 'archery') { if (this.rideState && this.rideState.id === 'archery') this.endArchery(); this.cancelGo(); return; } if (this.zone === 'snow') { if (this.rideState && this.rideState.id === 'board') this.endBoard(); this.cancelGo(); const a = SNOW.arrive; this.walkRoute(a.x, a.z, false); return; } if (this.rowing) { this.rowToPoint(PET_POS.x, PET_POS.z); this.marker.visible = false; return; } if (this.driving) { this.leaveBumper(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } if (this.swimming) { this.leavePool(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } this.cancelGo(); this.walkRoute(PET_POS.x, PET_POS.z, false); }
   setKey(k, down) { if (down) { if (!this.walk.keys.size) this.cancelGo(); this.walk.keys.add(k); this.walk.target = null; this.marker.visible = false; } else this.walk.keys.delete(k); }
   clearKeys() { this.walk.keys.clear(); }
   isHome() { if (this.zone !== 'home') return false; return Math.hypot(this.pen.position.x - PET_POS.x, this.pen.position.z - PET_POS.z) < 3; }
@@ -1830,6 +1860,7 @@ export class Stage {
     // stand on the plaza stones near home, on the grass elsewhere
     const onPlaza = Math.hypot(pen.x, pen.z) < 3.0, onBoards = this.inPond(pen.x, pen.z, 0.1) && this.onDock(pen.x, pen.z);
     if (this.zone === 'snow') pen.y = snowH(pen.x, pen.z) + 0.02;
+    else if (this.zone === 'arena') pen.y += ((inArena(pen.x, pen.z, 0.5) ? 0.12 : 0.02) - pen.y) * Math.min(1, dt * 10);
     else if (this.zone === 'archery') pen.y += ((Math.abs(pen.x) < 27 && pen.z > ARCH.line - 5.4 && pen.z < ARCH.line - 1.0 ? 0.13 : 0.02) - pen.y) * Math.min(1, dt * 10);
     else pen.y += ((onPlaza ? PET_POS.y : onBoards ? DOCK.top : 0.02) - pen.y) * Math.min(1, dt * 10);
     // turn to face where it walks
@@ -1875,7 +1906,7 @@ export class Stage {
     cam.position.set(cx, 160, cz); cam.up.set(0, 0, -1); cam.lookAt(cx, 0, cz);
     const flakes = this.snow && this.snow.flakes.visible; if (this.snow) this.snow.flakes.visible = false;
     const rt = new THREE.WebGLRenderTarget(w, h); rt.texture.colorSpace = THREE.SRGBColorSpace;
-    const fog = this.scene.fog, hidden = [this.pen, this.marker, this.props.egg, ...(this.crowd ? this.crowd.list.flatMap(N => [N.g, N.tag].filter(Boolean)) : [])].filter(o => o.visible);
+    const fog = this.scene.fog, hidden = [this.pen, this.marker, this.props.egg, ...(this.zone === 'arena' ? [this.arena.roof] : []), ...(this.crowd ? this.crowd.list.flatMap(N => [N.g, N.tag].filter(Boolean)) : [])].filter(o => o.visible);
     this.scene.fog = null; hidden.forEach(o => { o.visible = false; });
     const sun = this.sun.position.clone(), tgt = this.sun.target.position.clone(), si = this.sun.intensity;
     // straight-down sun on bright snow washes out to beige: light the mountain map more softly, from the south-east
@@ -1913,6 +1944,7 @@ export class Stage {
     if (this.sky) this.sky.position.copy(this.camera.position);
     if (this.zone === 'snow') this.snow.step(dt, t, this.camera.position);
     if (this.zone === 'archery') this.arch.step(dt, this.t);
+    if (this.zone === 'arena') this.arena.fadeRoof(this.camera.position, dt);
     this.updateOcc();
     this.stepFishing(dt);
     this.stepPondFish(dt);
