@@ -232,17 +232,17 @@ h4.lose { color: #a83a2a; font-size: 40u; }
 /* ---- tall screens: phones held upright ---- */
 @media (max-aspect-ratio: 23/20) {
   :root { --u: min(calc(100vw / 430), calc(100vh / 800)); }
-  .player { left: 8u; top: 8u; width: 250u; height: 64u; gap: 8u; padding: 0 12u 0 4u; border-radius: 32u; }
+  .player { left: 8u; top: 8u; width: 232u; height: 64u; gap: 8u; padding: 0 12u 0 4u; border-radius: 32u; }
   .avatar { width: 56u; height: 56u; padding: 3u; }
   .pinfo { gap: 0; }
   .pinfo b { font-size: 19u; }
   .plv { font-size: 13u; gap: 6u; }
   .xpbar { height: 12u; } .xpbar em { font-size: 9u; }
-  .vip { left: 262u; top: 6u; width: 52u; }
+  .vip { left: 244u; top: 6u; width: 52u; }
   .vip svg { width: 40u; height: 26u; }
   .vip span { font-size: 11u; border-width: 2u; padding: 0 4u; margin-top: -4u; }
-  .sys { right: 8u; top: 10u; height: 52u; border-radius: 18u; padding: 0 6u; gap: 2u; }
-  .sys button { width: 32u; height: 32u; padding: 3u; }
+  .sys { right: 8u; top: 10u; height: 46u; border-radius: 16u; padding: 0 4u; gap: 1u; }
+  .sys button { width: 27u; height: 27u; padding: 2u; }
   .dot { width: 10u; height: 10u; }
   .currencies { left: 8u; right: 8u; top: 80u; gap: 6u; }
   .cur { flex: 1; min-width: 0; height: 40u; padding: 0 4u; gap: 4u; }

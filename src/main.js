@@ -75,7 +75,19 @@ function onResize() {
 }
 addEventListener('resize', onResize);
 
-// Tap the pet to pat it, drag to look around.
+// Arrow keys or W A S D walk the pet on a computer.
+const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+addEventListener('keydown', e => {
+  const k = KEYS[e.code]; if (!k || !stage || ui.modal) return;
+  const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+  e.preventDefault();
+  if (G.isSleeping(state, now())) return;
+  stage.setKey(k, true);
+});
+addEventListener('keyup', e => { const k = KEYS[e.code]; if (k && stage) stage.setKey(k, false); });
+addEventListener('blur', () => stage && stage.clearKeys());
+
+// Tap the pet to pat it, tap the ground to walk there, drag to look around.
 let down = null, lastPat = 0;
 function bindCanvas() {
   canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, moved: 0 }; canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId); ui.hidePicker(); });
@@ -89,11 +101,16 @@ function bindCanvas() {
     const tap = down.moved <= 6; down = null; stage.release();
     if (!tap) return;
     const r = canvas.getBoundingClientRect();
-    if (stage.hitPet(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1) && now() - lastPat > 700) {
+    const nx = ((e.clientX - r.left) / r.width) * 2 - 1, ny = -((e.clientY - r.top) / r.height) * 2 + 1;
+    if (stage.hitPet(nx, ny)) {
+      if (now() - lastPat < 700) return;
       lastPat = now();
       if (G.isSleeping(state, now())) { ui.toast('Suỵt, bé đang ngủ'); return; }
       run(G.act(state, 'pat', now()), { quiet: true });
+      return;
     }
+    if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi dạo nhé'); return; }
+    if (stage.walkTo(nx, ny)) sfx('click');
   };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', () => { down = null; stage && stage.release(); });
@@ -137,6 +154,7 @@ function persist() {
 const H = {
   open: a => { ui.open(a); sfx('click'); },
   close: () => ui.close(),
+  home: () => { if (!stage) return; if (stage.isHome()) { ui.toast('Bé đang ở nhà rồi'); return; } stage.walkHome(); ui.toast('Bé đang đi về nhà', 'good'); sfx('click'); },
   tab: a => { const [m, t] = a.split(':'); ui.tab[m] = t; ui.renderModal(true); sfx('click'); },
   action: a => {
     if (a === 'feed') {
@@ -225,6 +243,10 @@ setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
 if (!saved) setTimeout(() => { if (!ui.modal) ui.open('mail'); }, 900);
+if (stage && !state.settings.walkHint) setTimeout(() => {
+  ui.toast(window.matchMedia && matchMedia('(pointer: coarse)').matches ? 'Chạm vào mặt đất để bé đi tới đó' : 'Bấm vào mặt đất hoặc dùng phím mũi tên để bé đi dạo', 'good');
+  state.settings.walkHint = true; persist();
+}, 2500);
 
 // A newer save in the player's Claude storage wins over this browser's copy.
 cloud.load().then(c => {

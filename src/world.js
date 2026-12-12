@@ -178,11 +178,119 @@ export function buildPet(THREE, v) {
   return pet;
 }
 
+// Where the pet may walk, in world units.
+export const WORLD_BOUNDS = { minX: -26, maxX: 26, minZ: -11, maxZ: 26 };
+
+// The wider map around the home garden: farm to the east, pond to the west, meadow and playground to the south.
+function buildRegions(THREE, scene, K, R, opt, bk, tree, bush) {
+  const { mk, S, B, Cy, Co, G } = K;
+  const low = !!opt.low;
+  const pond = { x: -17, z: 7, rx: 5.6, rz: 4.2 };
+  const inPond = (x, z, m = 0) => ((x - pond.x) / (pond.rx + m)) ** 2 + ((z - pond.z) / (pond.rz + m)) ** 2 < 1;
+
+  // dirt paths from the plaza to each area
+  const pathPts = [];
+  const curve = (a, b, c) => { for (let t = 0; t <= 1.0001; t += 0.045) { const u = 1 - t; pathPts.push([u * u * a[0] + 2 * u * t * b[0] + t * t * c[0], u * u * a[1] + 2 * u * t * b[1] + t * t * c[1]]); } };
+  curve([2.6, 1.2], [8, 4], [13, 4.5]);
+  curve([-2.6, 1.6], [-7, 5], [-10.8, 7.5]);
+  curve([0.5, 3.0], [-1, 9], [0.5, 15]);
+  curve([0.5, 15], [3, 19], [9, 19.5]);
+  pathPts.forEach(([x, z], i) => mk(scene, Cy(0.95 + (i % 3) * 0.06, 1.0, 0.05, 14), i % 2 ? 0xd9b77a : 0xd2ad6e, [x, 0.035, z], [0, i, 0]).castShadow = false);
+  const nearPath = (x, z, d = 1.3) => pathPts.some(p => Math.abs(p[0] - x) < d && Math.abs(p[1] - z) < d);
+
+  // signpost by the plaza
+  const sign = G(scene, [3.2, 0, 3.4], [0, -0.3, 0]); bk(3.2, 3.4, 0.35);
+  mk(sign, Cy(0.08, 0.1, 2.2, 8), 0x7a5233, [0, 1.1, 0]);
+  [[1.75, 0.2, 0xe8c27a], [1.35, -0.6, 0xd9a85a], [1.0, 2.4, 0xe8c27a]].forEach(([y, a, c]) => { const b = G(sign, [0, y, 0], [0, a, 0]); mk(b, B(1.2, 0.3, 0.08), c, [0.45, 0, 0]); mk(b, Co(0.21, 0.25, 3), c, [1.15, 0, 0], [0, 0, -Math.PI / 2], [1, 1, 0.38]); });
+
+  // EAST: farm field, barn, scarecrow, hay
+  const soil = 0x7a4b2a, soil2 = 0x8f5a33;
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
+    const x = 14.5 + c * 2.6, z = 3.5 + r * 2.4;
+    mk(scene, B(2.1, 0.22, 1.7), r % 2 ? soil : soil2, [x, 0.11, z]);
+    const kind = (r + c) % 3;
+    for (let i = 0; i < 6; i++) {
+      const px = x - 0.7 + (i % 3) * 0.7, pz = z - 0.4 + Math.floor(i / 3) * 0.8;
+      if (kind === 0) { mk(scene, S(0.13, 8, 6), 0xff8a2a, [px, 0.27, pz], null, [1, 0.7, 1]); mk(scene, Co(0.12, 0.4, 5), 0x4caf50, [px, 0.5, pz]); }
+      else if (kind === 1) { mk(scene, S(0.28, 12, 8), 0xf28c28, [px, 0.4, pz], null, [1, 0.75, 1]); mk(scene, Cy(0.03, 0.04, 0.15, 5), 0x6a4a2c, [px, 0.65, pz]); }
+      else mk(scene, S(0.22, 10, 8), 0x5cc46b, [px, 0.36, pz]);
+    }
+  }
+  const barn = G(scene, [22.5, 0, -3.5], [0, -0.35, 0]); bk(22.5, -3.5, 3.0); bk(21.6, -1.6, 1.4); bk(23.4, -5.4, 1.4);
+  mk(barn, B(5, 3.2, 4.2), 0xc8443a, [0, 1.6, 0]);
+  const roof = new THREE.CylinderGeometry(2.6, 2.6, 4.6, 3, 1); roof.rotateZ(Math.PI / 2); roof.rotateX(Math.PI / 6);
+  mk(barn, roof, 0x7a3a2e, [0, 3.85, 0], [0, Math.PI / 2, 0], [1, 0.62, 1.12]);
+  mk(barn, B(1.8, 2.2, 0.1), 0xf4e4c6, [0, 1.1, 2.12]); mk(barn, B(1.5, 1.9, 0.12), 0x9a3a30, [0, 1.0, 2.15]);
+  mk(barn, B(0.12, 2.3, 0.14), 0xf4e4c6, [0, 1.0, 2.2], [0, 0, 0.67]); mk(barn, B(0.12, 2.3, 0.14), 0xf4e4c6, [0, 1.0, 2.2], [0, 0, -0.67]);
+  mk(barn, Cy(0.45, 0.45, 0.1, 20), 0xf4e4c6, [0, 3.0, 2.12], [Math.PI / 2, 0, 0]);
+  const crow = G(scene, [12.8, 0, 10.6], [0, 0.4, 0]); bk(12.8, 10.6, 0.4);
+  mk(crow, Cy(0.06, 0.07, 2.4, 6), 0x7a5233, [0, 1.2, 0]); mk(crow, B(1.6, 0.08, 0.08), 0x7a5233, [0, 1.7, 0]);
+  mk(crow, B(0.7, 0.8, 0.35), 0x4f7ad9, [0, 1.6, 0]); mk(crow, S(0.28, 12, 10), 0xf2d79a, [0, 2.3, 0]);
+  mk(crow, Co(0.55, 0.45, 12), 0xd9b25a, [0, 2.6, 0]); mk(crow, Cy(0.55, 0.55, 0.04, 14), 0xd9b25a, [0, 2.42, 0]);
+  [[19.5, 10.5], [20.8, 10.2], [20.1, 11.4]].forEach(([x, z], i) => { bk(x, z, 0.75); mk(scene, Cy(0.6, 0.6, 0.9, 16), 0xe8c55e, [x, i === 2 ? 1.25 : 0.45, z], [Math.PI / 2, 0, i * 0.5]); });
+  [[13, 1.6, 23.5, 1.6, 7], [23.5, 1.6, 23.5, 12, 6], [13, 12.3, 18.5, 12.3, 4]].forEach(f => { const [x1, z1, x2, z2, n] = f;
+    for (let i = 0; i <= n; i++) { const t = i / n, x = x1 + (x2 - x1) * t, z = z1 + (z2 - z1) * t; mk(scene, B(0.18, 0.9, 0.18), 0x9a6a3e, [x, 0.45, z]); if (i < n) for (let j = 0; j < 3; j++) { const u = (i + j / 3) / n; bk(x1 + (x2 - x1) * u, z1 + (z2 - z1) * u, 0.3); } }
+    const len = Math.hypot(x2 - x1, z2 - z1), ang = -Math.atan2(z2 - z1, x2 - x1);
+    [0.35, 0.7].forEach(h => mk(scene, B(len, 0.1, 0.07), 0xb07c47, [(x1 + x2) / 2, h, (z1 + z2) / 2], [0, ang, 0])); });
+
+  // WEST: pond with lily pads, reeds, dock and a bench
+  const water = new THREE.MeshStandardMaterial({ color: 0x5fc2ef, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.92 });
+  mk(scene, Cy(1, 1, 0.06, 40), 0xe6d39e, [pond.x, 0.03, pond.z], null, [pond.rx + 0.7, 1, pond.rz + 0.7]).castShadow = false;
+  mk(scene, Cy(1, 1, 0.06, 40), water, [pond.x, 0.07, pond.z], null, [pond.rx, 1, pond.rz]).castShadow = false;
+  for (let a = 0; a < Math.PI * 2; a += 0.28) bk(pond.x + Math.cos(a) * (pond.rx - 0.8), pond.z + Math.sin(a) * (pond.rz - 0.8), 1.3);
+  bk(pond.x, pond.z, 3.6); bk(pond.x - 2.6, pond.z, 2.6); bk(pond.x + 2.6, pond.z, 2.6);
+  for (let i = 0; i < 9; i++) { const a = R() * 6.28, d = R() * 0.75; const x = pond.x + Math.cos(a) * pond.rx * d, z = pond.z + Math.sin(a) * pond.rz * d;
+    mk(scene, Cy(0.38 + R() * 0.2, 0.38, 0.03, 12), 0x4caf50, [x, 0.11, z]).castShadow = false; if (i % 3 === 0) mk(scene, S(0.12, 8, 6), 0xff8fc0, [x + 0.1, 0.18, z]); }
+  for (let i = 0; i < (low ? 24 : 48); i++) { const a = R() * 6.28, x = pond.x + Math.cos(a) * (pond.rx + 0.3), z = pond.z + Math.sin(a) * (pond.rz + 0.3); if (Math.abs(a - 0.2) < 0.35) continue;
+    for (let j = 0; j < 3; j++) mk(scene, Cy(0.025, 0.03, 0.9 + R() * 0.5, 4), 0x5f9e3a, [x + (R() - 0.5) * 0.4, 0.5, z + (R() - 0.5) * 0.4], [(R() - 0.5) * 0.3, 0, (R() - 0.5) * 0.3]).castShadow = false; }
+  const dock = G(scene, [pond.x + pond.rx - 0.4, 0, pond.z + 0.9], [0, 0.2, 0]);
+  for (let i = 0; i < 7; i++) mk(dock, B(0.42, 0.1, 1.5), i % 2 ? 0xb07c47 : 0xa06e3e, [-i * 0.46, 0.28, 0]);
+  [[0, -0.7], [0, 0.7], [-2.8, -0.7], [-2.8, 0.7]].forEach(p => mk(dock, Cy(0.08, 0.08, 0.7, 6), 0x7a5233, [p[0], 0.15, p[1]]));
+  const bench = G(scene, [-13.2, 0, 13.2], [0, 0.5, 0]); bk(-13.2, 13.2, 0.9);
+  mk(bench, B(1.8, 0.1, 0.5), 0xb07c47, [0, 0.5, 0]); mk(bench, B(1.8, 0.4, 0.08), 0xb07c47, [0, 0.85, -0.22]);
+  [-0.75, 0.75].forEach(x => mk(bench, B(0.1, 0.5, 0.45), 0x6a4a2c, [x, 0.25, 0]));
+
+  // SOUTH: meadow, playground, mushrooms, a big tree
+  const swing = G(scene, [-5, 0, 18.5], [0, 0.2, 0]); bk(-5 - 1.3, 18.5 - 0.26, 0.5); bk(-5 + 1.3, 18.5 + 0.26, 0.5);
+  [-1.3, 1.3].forEach(x => { mk(swing, Cy(0.07, 0.07, 2.6, 6), 0xd94f4f, [x, 1.25, 0.45], [0.33, 0, 0]); mk(swing, Cy(0.07, 0.07, 2.6, 6), 0xd94f4f, [x, 1.25, -0.45], [-0.33, 0, 0]); });
+  mk(swing, Cy(0.07, 0.07, 2.8, 6), 0xd94f4f, [0, 2.45, 0], [0, 0, Math.PI / 2]);
+  [-0.55, 0.55].forEach(x => { [-0.25, 0.25].forEach(dx => mk(swing, Cy(0.015, 0.015, 1.6, 4), 0x555555, [x + dx, 1.65, 0])); mk(swing, B(0.7, 0.07, 0.32), 0x4f7ad9, [x, 0.85, 0]); });
+  const slide = G(scene, [4, 0, 16.5], [0, -0.5, 0]); bk(4, 16.5, 1.0); bk(4 + 1.4 * Math.cos(0.5), 16.5 + 1.4 * Math.sin(0.5), 0.8);
+  mk(slide, B(1.0, 0.1, 1.0), 0xffd23f, [-0.8, 1.6, 0]); [[-1.25, -0.45], [-1.25, 0.45], [-0.35, -0.45], [-0.35, 0.45]].forEach(p => mk(slide, Cy(0.06, 0.06, 1.6, 6), 0xd94f4f, [p[0], 0.8, p[1]]));
+  mk(slide, B(2.2, 0.08, 0.8), 0x4fb3e8, [0.55, 0.85, 0], [0, 0, -0.68]); for (let i = 0; i < 5; i++) mk(slide, B(0.08, 0.06, 0.8), 0xffffff, [-1.3, 0.25 + i * 0.3, 0]);
+  tree(9.5, 21.5, 2.0); tree(-11, 22, 1.5, 0x4f9e3e, 0x75c255);
+  for (let i = 0; i < (low ? 10 : 22); i++) { const x = -9 + R() * 18, z = 21 + R() * 4.5; if (nearPath(x, z)) continue; const k = 0.5 + R() * 0.6;
+    mk(scene, Cy(0.09 * k, 0.12 * k, 0.35 * k, 6), 0xfff4e0, [x, 0.17 * k, z]); mk(scene, new THREE.SphereGeometry(0.28 * k, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xe0453a, [x, 0.33 * k, z]);
+    [[0.12, 0.4], [-0.1, 0.42]].forEach(d => mk(scene, S(0.04 * k, 6, 4), 0xffffff, [x + d[0] * k, d[1] * k + 0.02, z + 0.15 * k])); }
+
+  // trees and bushes around the edge, and some inside
+  const clear = (x, z, m) => !inPond(x, z, 1.5) && Math.hypot(x, z) > 7 && !nearPath(x, z, m) && !(x > 12 && x < 25 && z > 0 && z < 13) && !(x > -8 && x < 7 && z > 14 && z < 21);
+  for (let i = 0; i < 70; i++) {
+    const side = i % 4, t = R();
+    const x = side === 0 ? -29 + R() * 3 : side === 1 ? 26 + R() * 3 : -29 + t * 58;
+    const z = side < 2 ? -10 + t * 38 : side === 2 ? 27 + R() * 3 : -12 - R() * 2;
+    if (side === 3 && Math.abs(x - 6) < 5) continue;
+    if (R() < 0.35) { const g = G(scene, [x, 0, z], null, 1.3 + R() * 0.5); bk(x, z, 0.7); mk(g, Cy(0.2, 0.25, 1.2, 8), 0x6a4a2c, [0, 0.6, 0]); [0, 1, 2].forEach(j => mk(g, Co(1.5 - j * 0.35, 1.8, 10), j % 2 ? 0x3f8a46 : 0x4a9a4e, [0, 1.6 + j * 1.0, 0])); }
+    else tree(x, z, 1.2 + R() * 0.6, R() < 0.5 ? 0x4f9e3e : 0x5fae46, R() < 0.5 ? 0x6fbf4f : 0x80c95a);
+  }
+  for (let i = 0; i < 26; i++) { const x = -24 + R() * 48, z = -8 + R() * 32; if (!clear(x, z, 2.2)) continue; R() < 0.5 ? tree(x, z, 1.1 + R() * 0.5) : bush(x, z, 0.8 + R() * 0.6); }
+
+  // flowers and grass over the whole map
+  const fl = [0xff7eb6, 0xffffff, 0xffd23f, 0xb08cff, 0xff9a5a];
+  for (let i = 0; i < (low ? 120 : 340); i++) { const x = -26 + R() * 52, z = -9 + R() * 35; if (Math.hypot(x, z) < 11 || inPond(x, z, 0.6) || nearPath(x, z, 1.0)) continue;
+    mk(scene, Cy(0.015, 0.015, 0.3, 4), 0x3f8a3a, [x, 0.15, z]); mk(scene, S(0.08, 8, 6), fl[i % 5], [x, 0.32, z]); }
+  for (let i = 0; i < (low ? 220 : 650); i++) { const x = -27 + R() * 54, z = -10 + R() * 37; if (Math.hypot(x, z) < 9 || inPond(x, z, 0.2) || nearPath(x, z, 0.9)) continue;
+    mk(scene, Co(0.05, 0.28, 3), 0x6fb84a, [x, 0.14, z], [0, R() * 3, (R() - 0.5) * 0.4]).castShadow = false; }
+}
+
 export function buildWorld(THREE, opt = {}) {
   const K = kit(THREE);
   const { mat, mk, S, B, Cy, Co, T, G, rng } = K;
   const scene = new THREE.Scene();
   const R = rng(7);
+  // Places the pet cannot walk through: { x, z, r } circles in world units.
+  const block = [];
+  const bk = (x, z, r) => block.push({ x, z, r });
 
   // sky dome
   const skyGeo = new THREE.SphereGeometry(120, 32, 16);
@@ -208,12 +316,14 @@ export function buildWorld(THREE, opt = {}) {
   scene.add(new THREE.AmbientLight(0xffffff, 0.25));
 
   // ground with vertex colour variation
-  const gg = new THREE.PlaneGeometry(90, 90, opt.low ? 50 : 90, opt.low ? 50 : 90); gg.rotateX(-Math.PI / 2);
+  // Flat inside the walkable map (WORLD_BOUNDS plus a margin), rising into hills outside it.
+  const gg = new THREE.PlaneGeometry(150, 150, opt.low ? 60 : 110, opt.low ? 60 : 110); gg.rotateX(-Math.PI / 2);
   const gp = gg.attributes.position, gc = [];
   for (let i = 0; i < gp.count; i++) {
     const x = gp.getX(i), z = gp.getZ(i), d = Math.hypot(x, z);
     const n = Math.sin(x * 0.7) * Math.cos(z * 0.6) + Math.sin(x * 0.23 + z * 0.31) * 1.5;
-    if (d > 9) gp.setY(i, Math.max(0, (d - 9) * 0.08 * (1 + n * 0.3)));
+    const out = Math.max(Math.abs(x) - 30, z - 30, -16 - z, 0);
+    if (out > 0) gp.setY(i, out * 0.14 * (1 + n * 0.3));
     const c = new THREE.Color(0x7cc451).lerp(new THREE.Color(0xb6e06a), 0.5 + n * 0.25);
     gc.push(c.r, c.g, c.b);
   }
@@ -240,6 +350,7 @@ export function buildWorld(THREE, opt = {}) {
 
   // cottage
   const house = G(scene, [-5.6, 0, -4.2], [0, 0.55, 0]);
+  bk(-5.6, -4.2, 2.5); bk(-4.3, -3.4, 1.2); bk(-6.9, -5.0, 1.2); bk(-4.6, -5.6, 1.2); bk(-6.6, -2.8, 1.2);
   mk(house, B(4.4, 1.3, 3.4), 0xb4a898, [0, 0.65, 0]);
   for (let i = 0; i < 40; i++) {
     const side = R() < 0.6 ? 0 : 1;
@@ -280,6 +391,7 @@ export function buildWorld(THREE, opt = {}) {
     for (let i = 0; i <= n; i++) {
       const t = i / n, x = x1 + (x2 - x1) * t, z = z1 + (z2 - z1) * t;
       mk(scene, B(0.2, 1.1, 0.2), 0x9a6a3e, [x, 0.55, z]);
+      if (i < n) for (let j = 0; j < 3; j++) { const u = (i + j / 3) / n; bk(x1 + (x2 - x1) * u, z1 + (z2 - z1) * u, 0.35); }
       mk(scene, Co(0.15, 0.18, 4), 0x9a6a3e, [x, 1.19, z], [0, Math.PI / 4, 0]);
     }
     const len = Math.hypot(x2 - x1, z2 - z1), ang = -Math.atan2(z2 - z1, x2 - x1);
@@ -289,6 +401,7 @@ export function buildWorld(THREE, opt = {}) {
 
   // hay bed + banner
   const bed = G(scene, [3.6, 0, -2.2], [0, -0.3, 0]);
+  bk(3.0, -2.4, 0.95); bk(4.2, -2.0, 0.95);
   mk(bed, B(2.4, 0.55, 1.5), 0x8a5a36, [0, 0.28, 0]);
   mk(bed, B(2.4, 1.1, 0.14), 0x8a5a36, [0, 0.55, -0.7]);
   for (let i = 0; i < 18; i++) mk(bed, S(0.28 + R() * 0.12, 14, 10), new THREE.Color(0xf2cf6a).offsetHSL(0, 0, (R() - 0.5) * 0.1).getHex(), [(R() - 0.5) * 2.0, 0.62 + R() * 0.12, (R() - 0.5) * 1.1], null, [1.3, 0.55, 1]);
@@ -302,6 +415,7 @@ export function buildWorld(THREE, opt = {}) {
 
   // water wheel
   const ww = G(scene, [6.0, 2.1, -5.8], [0, -0.6, 0]);
+  bk(6.0, -5.8, 1.3); bk(5.6, -5.2, 0.6); bk(6.6, -6.6, 1.2); bk(5.4, -5.0, 1.0);
   const wood = 0x8f6238;
   [-0.35, 0.35].forEach(z => mk(ww, T(1.9, 0.09), wood, [0, 0, z]));
   for (let i = 0; i < 8; i++) mk(ww, B(0.12, 3.8, 0.12), wood, [0, 0, -0.35], [0, 0, (i / 8) * Math.PI]);
@@ -312,6 +426,8 @@ export function buildWorld(THREE, opt = {}) {
   // stream
   const water = new THREE.MeshStandardMaterial({ color: 0x5fc2ef, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.9 });
   const st = mk(scene, new THREE.PlaneGeometry(3.2, 26), water, [6.5, 0.06, -10], [-Math.PI / 2, 0, 0.55]); st.castShadow = false;
+  st.updateMatrixWorld();
+  for (let y = -13; y <= 13; y += 1.2) { const v = st.localToWorld(new THREE.Vector3(0, y, 0)); bk(v.x, v.z, 1.7); }
 
   // cliffs + waterfall
   const rockM = 0xa9b09c;
@@ -336,6 +452,7 @@ export function buildWorld(THREE, opt = {}) {
   // trees
   function tree(x, z, k, c1 = 0x5fae46, c2 = 0x80c95a) {
     const t = G(scene, [x, 0, z], [0, R() * 6, 0], k);
+    bk(x, z, 0.5 * k);
     mk(t, Cy(0.22, 0.34, 2.2, 10), 0x7a5536, [0, 1.1, 0]);
     const blobs = [[0, 2.7, 0, 1.3], [0.9, 2.4, 0.2, 0.95], [-0.9, 2.5, -0.1, 1.0], [0.2, 3.5, 0.1, 0.95], [-0.3, 2.6, 0.8, 0.85], [0.4, 2.5, -0.8, 0.9]];
     blobs.forEach((b, i) => mk(t, S(b[3], 18, 14), i % 2 ? c2 : c1, [b[0], b[1], b[2]]));
@@ -344,10 +461,10 @@ export function buildWorld(THREE, opt = {}) {
   tree(10.5, -1, 1.3); tree(13, -8, 1.6, 0x4f9e3e, 0x6fbf4f); tree(-15, -9, 1.6); tree(9.5, -12, 1.2); tree(-8, -13, 1.4, 0x4f9e3e, 0x75c255);
   tree(14, 4, 1.4);
   // pines
-  [[-12, -15], [16, -14], [-17, -4], [-4, -17]].forEach(p => { const g = G(scene, [p[0], 0, p[1]], null, 1.5); mk(g, Cy(0.2, 0.25, 1.2, 8), 0x6a4a2c, [0, 0.6, 0]); [0, 1, 2].forEach(i => mk(g, Co(1.5 - i * 0.35, 1.8, 10), 0x3f8a46, [0, 1.6 + i * 1.0, 0])); });
+  [[-12, -15], [16, -14], [-17, -4], [-4, -17]].forEach(p => { bk(p[0], p[1], 0.6); const g = G(scene, [p[0], 0, p[1]], null, 1.5); mk(g, Cy(0.2, 0.25, 1.2, 8), 0x6a4a2c, [0, 0.6, 0]); [0, 1, 2].forEach(i => mk(g, Co(1.5 - i * 0.35, 1.8, 10), 0x3f8a46, [0, 1.6 + i * 1.0, 0])); });
 
   // bushes & flowers
-  function bush(x, z, k) { const g = G(scene, [x, 0, z], null, k); [[0, 0.5, 0, 0.7], [0.6, 0.4, 0.1, 0.55], [-0.6, 0.4, 0, 0.55], [0.2, 0.8, -0.2, 0.5]].forEach(b => mk(g, S(b[3], 16, 12), 0x5aa843, [b[0], b[1], b[2]])); for (let i = 0; i < 6; i++) mk(g, S(0.09, 8, 6), [0xff7eb6, 0xffffff, 0xffd23f, 0xb08cff][i % 4], [(R() - 0.5) * 1.4, 0.6 + R() * 0.5, 0.45 + R() * 0.2]); }
+  function bush(x, z, k) { bk(x, z, 0.85 * k); const g = G(scene, [x, 0, z], null, k); [[0, 0.5, 0, 0.7], [0.6, 0.4, 0.1, 0.55], [-0.6, 0.4, 0, 0.55], [0.2, 0.8, -0.2, 0.5]].forEach(b => mk(g, S(b[3], 16, 12), 0x5aa843, [b[0], b[1], b[2]])); for (let i = 0; i < 6; i++) mk(g, S(0.09, 8, 6), [0xff7eb6, 0xffffff, 0xffd23f, 0xb08cff][i % 4], [(R() - 0.5) * 1.4, 0.6 + R() * 0.5, 0.45 + R() * 0.2]); }
   bush(-3.8, 2.4, 1.0); bush(3.3, 2.8, 0.9); bush(-6.5, 3.6, 1.3); bush(6.2, 3.2, 1.2); bush(-2.6, -2.6, 0.7); bush(2.9, -3.6, 0.8);
   for (let i = 0; i < (opt.low ? 60 : 140); i++) {
     const a = R() * Math.PI * 2, d = 3.3 + R() * 7.5, x = Math.cos(a) * d, z = Math.sin(a) * d * 0.8 + 1;
@@ -358,16 +475,19 @@ export function buildWorld(THREE, opt = {}) {
   }
   for (let i = 0; i < (opt.low ? 90 : 260); i++) { const x = (R() - 0.5) * 26, z = (R() - 0.5) * 16; if (Math.hypot(x, z) < 3.1) continue; mk(scene, Co(0.05, 0.28, 3), 0x6fb84a, [x, 0.14, z], [0, R() * 3, (R() - 0.5) * 0.4]).castShadow = false; }
   // rocks
+  [[-3.2, 0.2, 0.5], [3.1, -0.8, 0.4], [-1.2, -3.6, 0.35]].forEach(p => bk(p[0], p[1], p[2] * 1.1));
   [[-3.2, 0.2, 0.5], [3.1, -0.8, 0.4], [-1.2, -3.6, 0.35]].forEach(p => mk(scene, new THREE.DodecahedronGeometry(p[2], 0), 0xb8b2a8, [p[0], p[2] * 0.4, p[1]], [R(), R(), R()], [1.2, 0.6, 1]));
   // clouds
   [[-18, 22, -50, 3], [6, 26, -60, 4], [28, 21, -55, 3.2], [-34, 18, -45, 2.8]].forEach(c => { const g = G(scene, [c[0], c[1], c[2]], null, c[3]); [[0, 0, 0, 1.2], [1.3, -0.2, 0, 0.9], [-1.3, -0.25, 0, 0.9], [0.5, 0.5, 0, 0.8]].forEach(b => { const m = mk(g, S(b[3], 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), [b[0], b[1], b[2]]); m.castShadow = false; }); });
   // distant hills
   [[-30, -45, 14], [-5, -50, 18], [25, -48, 15], [45, -40, 12]].forEach(h => mk(scene, S(h[2], 24, 12), 0x8fbf8a, [h[0], -h[2] * 0.45, h[1]], null, [1.6, 1, 1]).castShadow = false);
 
+  buildRegions(THREE, scene, K, R, opt, bk, tree, bush);
+
   const camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 300);
   camera.position.set(0.2, 4.4, 13.2);
   camera.lookAt(1.9, 1.9, -1);
-  return { scene, camera, sun, ww, fall, lamp };
+  return { scene, camera, sun, ww, fall, lamp, block, bounds: WORLD_BOUNDS };
 }
 
 export function portrait(THREE, v) {

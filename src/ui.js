@@ -39,6 +39,7 @@ export class UI {
   <div class="cur panel">${ICON.bolt}<b id="energy"></b><button class="plus" data-act="potion" aria-label="Uống nước tăng lực">${ICON.plus}</button></div>
 </div>
 <div class="sys panel">
+  <button data-act="home" aria-label="Gọi bé về nhà" title="Gọi bé về nhà">${ICON.home}</button>
   <button data-act="open" data-arg="mail" aria-label="Hộp thư">${ICON.mail}<i class="dot" id="dot-mail"></i></button>
   <button data-act="open" data-arg="alerts" aria-label="Thông báo">${ICON.bell}<i class="dot" id="dot-bell"></i></button>
   <button data-act="open" data-arg="settings" aria-label="Cài đặt">${ICON.gear}</button>
