@@ -5,6 +5,7 @@ import { buildWorld, buildPet, kit, PETS, POND, DOCK, FARM_PLOTS, RIDES, SOUTH_R
 import { trackAt } from './track.js';
 import { SLIDE_START } from './layouts.js';
 import { PET_MODELS } from './models.js';
+import { rigModel, poseRig } from './rig.js';
 
 const PET_POS = new THREE.Vector3(0, 0.14, 0.2);
 // The pet, its props and its effects are built in "pet units" (the pet is about 3.2 tall).
@@ -686,14 +687,15 @@ export class Stage {
     const v = PETS.find(p => p.id === id);
     if (this.pet) this.petRoot.remove(this.pet);
     if (this.props.halo.parent) this.props.halo.parent.remove(this.props.halo);
-    this.mixer = null;
+    this.mixer = null; this.rig = null;
     this.petId = id;
     this.pet = buildPet(THREE, v);
     this.petRoot.add(this.pet);
     const ud = this.pet.userData;
     ud.wings.forEach(w => { w.userData.rz = w.rotation.z; });
     this.setStage(pet ? pet.stage : 1, v);
-    if (PET_MODELS[id]) this.loadModel(id, PET_MODELS[id]);
+    const m = PET_MODELS[id], url = m && (typeof m === 'string' ? m : m.url);
+    if (url) this.loadModel(id, url, m.rig);
   }
 
   setStage(stage, v = PETS.find(p => p.id === this.petId)) {
@@ -707,12 +709,14 @@ export class Stage {
   }
 
   // Swap in a hand-made .glb model for this pet. The procedural pet stays if loading fails.
-  async loadModel(id, url) {
+  // With a rig config, parts of a still model are tied to bones that animatePet moves.
+  async loadModel(id, url, rigCfg) {
     try {
       if (!this.loader) { const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js'); this.loader = new GLTFLoader(); }
       const gltf = await this.loader.loadAsync(url);
       if (this.petId !== id) return;
       const model = gltf.scene;
+      const rig = rigCfg && !(gltf.animations && gltf.animations.length) ? rigModel(THREE, model, rigCfg) : null;
       const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
       model.scale.setScalar(3.2 / (size.y || 1));
       box.setFromObject(model); model.position.y -= box.min.y;
@@ -720,6 +724,7 @@ export class Stage {
       const holder = new THREE.Group(); holder.add(model);
       holder.userData = { body: holder, head: null, eyes: [], wings: [], tail: null, model: true };
       this.petRoot.remove(this.pet); this.pet = holder; this.petRoot.add(holder);
+      this.rig = rig;
       if (gltf.animations && gltf.animations.length) {
         this.mixer = new THREE.AnimationMixer(model);
         const clip = gltf.animations.find(a => /idle/i.test(a.name)) || gltf.animations[0];
@@ -1082,10 +1087,27 @@ export class Stage {
     }
     if (!kind && this.walk.moving) {
       const ph = t * 11;
-      root.position.y += Math.abs(Math.sin(ph)) * 0.32; root.rotation.z = Math.sin(ph) * 0.07; root.rotation.x = 0.1;
+      root.position.y += Math.abs(Math.sin(ph)) * (this.rig ? 0.2 : 0.32); root.rotation.z = Math.sin(ph) * 0.07; root.rotation.x = 0.1;
       ud.wings.forEach((wg, i) => { wg.rotation.z = wg.userData.rz + Math.sin(ph * 1.6) * 0.35 * (i % 2 ? -1 : 1); });
     }
+    if (this.rig) this.poseModel(dt, t, kind, fx);
     if (!kind && happy && Math.random() < dt * 0.25) this.spawn('heart', new THREE.Vector3(c.x + (Math.random() - 0.5), 3.4 * this.petRoot.scale.y, c.z), new THREE.Vector3(0, 0.6, 0), 1.4, 0.32);
+  }
+
+  // Moves the bones of a rigged model: steps, paws, head, ears and tail.
+  poseModel(dt, t, kind, fx) {
+    const st = this.rideState;
+    let ride = null, swim = false, climb = false, walk = !kind && this.walk.moving;
+    if (st) {
+      walk = false;
+      if (st.id === 'pool' || st.phase === 'swim' || st.phase === 'splash') swim = st.phase !== 'on' && st.phase !== 'off';
+      else if (st.phase === 'climb') climb = true;
+      else if (st.south && (st.phase === 'ride' || st.phase === 'top')) ride = 'fast';
+      else if (st.phase === 'ride') ride = 'sit';
+      else walk = true;
+      if (st.id === 'pool' && (st.phase === 'on' || st.phase === 'off')) { swim = false; walk = true; }
+    }
+    poseRig(this.rig, { t, dt, walk, walkPh: t * 11, climb, ride, swim, kind: st ? null : kind, ft: fx ? fx.t : 0, p: fx ? fx.t / fx.dur : 0, sleeping: this.sleeping, sad: this.mood === 'sad', happy: this.mood === 'happy' });
   }
 
   endFx(fx) {

@@ -41,6 +41,8 @@ export const PETS = [
   { id: 'sky', name: 'Thiên Điểu', fur: 0x63b8ff, acc: 0xfff2b0, acc2: 0x2f7fd8, inner: 0xffd6a0, eye: 0x1c4f9c, ears: 'tuft', wings: 'feather', tail: 'small', beak: true, gem: null, collar: 0xffb02e, bg: ['#bfe6ff', '#3f8fe0'] },
   { id: 'bunny', name: 'Thỏ Hồng', fur: 0xffe3ee, acc: 0xff8fb8, acc2: 0xff5f99, inner: 0xff9fc2, eye: 0xd63d7a, ears: 'bunny', wings: null, tail: 'small', gem: 0xff6b9a, collar: 0xffffff, bg: ['#ffd1e3', '#f07aa8'] },
   { id: 'gold', name: 'Kim Long', fur: 0xffcc3d, acc: 0xfff0b0, acc2: 0xe08a14, inner: 0xffb27a, eye: 0xc2620c, ears: 'fox', wings: 'bat', tail: 'dragon', horns: 'dragon', gem: 0x3ad1ff, collar: 0x9a4a10, bg: ['#ffe39a', '#f0a43a'] },
+  // Its look comes from the player's Meshy model (models.js); this built-in shape is the stand-in.
+  { id: 'hamster', name: 'Hamster Má Phính', fur: 0xffa53d, acc: 0xfff4e8, acc2: 0xe07a1e, inner: 0xffb3b3, eye: 0x5a2d14, ears: 'round', wings: null, tail: 'small', gem: null, collar: 0xff7aa0, bg: ['#ffe0b0', '#ff9f45'] },
 ];
 
 export function buildPet(THREE, v) {
@@ -52,7 +54,7 @@ export function buildPet(THREE, v) {
   // torso
   mk(body, S(0.72), fur, [0, 0.82, 0], null, [1, 1.08, 0.95]);
   // chest fluff
-  const chestC = v.patches ? fur : (['fire', 'leaf', 'gold', 'sky'].includes(v.id) ? acc : fur);
+  const chestC = v.patches ? fur : (['fire', 'leaf', 'gold', 'sky', 'hamster'].includes(v.id) ? acc : fur);
   [[0, 1.0, 0.42, 0.42, [1, 1.05, 0.75]], [-0.22, 0.78, 0.5, 0.26, [1, 1, 0.8]], [0.22, 0.78, 0.5, 0.26, [1, 1, 0.8]]].forEach(f =>
     mk(body, S(f[3], 24, 16), chestC, [f[0], f[1], f[2]], null, f[4]));
   // legs

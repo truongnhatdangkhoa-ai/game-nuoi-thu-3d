@@ -1,0 +1,185 @@
+// Gives a still .glb model (for example one made in Meshy) simple moving parts by code:
+// the vertices near the legs, paws, head, ears and tail are tied to bones, which the game
+// then turns every frame. The regions come from a per-model config in models.js, written in
+// the model's own units (before the game scales it).
+
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+function segDist(p, a, b) {
+  const abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2];
+  const apx = p[0] - a[0], apy = p[1] - a[1], apz = p[2] - a[2];
+  const t = Math.min(1, Math.max(0, (apx * abx + apy * aby + apz * abz) / (abx * abx + aby * aby + abz * abz)));
+  const dx = apx - abx * t, dy = apy - aby * t, dz = apz - abz * t;
+  return Math.sqrt(dx * dx + dy * dy + dz * dz);
+}
+const dist = (p, c) => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
+const mir = (v, s) => [v[0] * s, v[1], v[2]];
+
+// Bone order. Parents: body <- root; head, armL/R, tail <- body; earL/R <- head; legL/R <- root.
+export const BONES = ['root', 'body', 'head', 'earL', 'earR', 'armL', 'armR', 'legL', 'legR', 'tail'];
+
+// Weights for one vertex, as [boneIndex, weight] pairs.
+export function vertexWeights(p, c) {
+  const ax = Math.abs(p[0]), s = p[0] < 0 ? 'L' : 'R', sg = p[0] < 0 ? -1 : 1;
+  // legs: the bottom slab on each side, front half of the body
+  const L = c.legs;
+  let leg = (1 - ss(L.y0, L.y1, p[1])) * ss(L.x0, L.x1, ax) * ss(L.zBack - 0.12, L.zBack, p[2]);
+  // paws: a tube from the shoulder to the paw tip, on the front
+  const A = c.arms;
+  let arm = (1 - ss(A.r0, A.r1, segDist(p, mir(A.shoulder, sg), mir(A.paw, sg)))) * ss(A.zMin, A.zMin + 0.1, p[2]) * (1 - ss(A.yMax - 0.08, A.yMax, p[1]));
+  // tail: a small bump at the back
+  const T = c.tail;
+  let tail = T ? (1 - ss(T.r0, T.r1, dist(p, T.at))) : 0;
+  let sum = leg + arm + tail;
+  if (sum > 1) { leg /= sum; arm /= sum; tail /= sum; sum = 1; }
+  const rem = 1 - sum;
+  // ears: around each ear, but not the head next to it
+  const E = c.ears;
+  const ear = (1 - ss(E.r0, E.r1, dist(p, mir(E.at, sg)))) * ss(E.h0, E.h1, dist(p, c.headCenter));
+  // head: everything above the neck band
+  const head = ss(c.neck[0], c.neck[1], p[1]);
+  const wEar = ear * rem, wHead = head * (1 - ear) * rem, wBody = rem - wEar - wHead;
+  const out = [[1, wBody], [2, wHead], [s === 'L' ? 3 : 4, wEar], [s === 'L' ? 5 : 6, arm], [s === 'L' ? 7 : 8, leg], [9, tail]];
+  return out.filter(o => o[1] > 1e-4).sort((a, b) => b[1] - a[1]).slice(0, 4);
+}
+
+function pivots(c) {
+  return {
+    root: [0, c.ground, 0], body: c.body, head: c.head,
+    earL: mir(c.ears.pivot, -1), earR: mir(c.ears.pivot, 1),
+    armL: mir(c.arms.shoulder, -1), armR: mir(c.arms.shoulder, 1),
+    legL: mir(c.legs.hip, -1), legR: mir(c.legs.hip, 1),
+    tail: c.tail ? c.tail.pivot : c.body,
+  };
+}
+const PARENT = { root: null, body: 'root', head: 'body', earL: 'head', earR: 'head', armL: 'body', armR: 'body', legL: 'root', legR: 'root', tail: 'body' };
+
+// Turns the first mesh in the model into a skinned mesh. Call before the model is scaled.
+export function rigModel(THREE, model, c) {
+  let mesh = null;
+  model.traverse(o => { if (!mesh && o.isMesh && !o.isSkinnedMesh) mesh = o; });
+  if (!mesh) return null;
+  model.updateMatrixWorld(true);
+  const geo = mesh.geometry, pos = geo.attributes.position, n = pos.count;
+  const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+  const v = new THREE.Vector3(), toModel = new THREE.Matrix4().copy(model.matrixWorld).invert().multiply(mesh.matrixWorld);
+  for (let i = 0; i < n; i++) {
+    v.fromBufferAttribute(pos, i).applyMatrix4(toModel);
+    const w = vertexWeights([v.x, v.y, v.z], c);
+    let tot = 0; w.forEach(o => { tot += o[1]; });
+    w.forEach((o, k) => { si[i * 4 + k] = o[0]; sw[i * 4 + k] = o[1] / tot; });
+  }
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  const sm = new THREE.SkinnedMesh(geo, mesh.material);
+  sm.name = mesh.name; sm.castShadow = mesh.castShadow; sm.receiveShadow = mesh.receiveShadow;
+  sm.position.copy(mesh.position); sm.quaternion.copy(mesh.quaternion); sm.scale.copy(mesh.scale);
+  // bones live in model space; the mesh may sit under its own transform
+  const piv = pivots(c), bones = {};
+  const meshInv = new THREE.Matrix4().copy(toModel).invert();
+  for (const name of BONES) {
+    const b = new THREE.Bone(); b.name = 'rig_' + name; bones[name] = b;
+    const at = new THREE.Vector3(...piv[name]).applyMatrix4(meshInv);
+    const par = PARENT[name];
+    if (par) { const pa = new THREE.Vector3(...piv[par]).applyMatrix4(meshInv); b.position.copy(at.sub(pa)); bones[par].add(b); }
+    else b.position.copy(at);
+  }
+  sm.add(bones.root);
+  mesh.parent.add(sm); mesh.parent.remove(mesh);
+  sm.updateMatrixWorld(true);
+  sm.bind(new THREE.Skeleton(BONES.map(k => bones[k])));
+  sm.frustumCulled = false;
+  const rest = {}; for (const k of BONES) rest[k] = bones[k].position.clone();
+  const rig = { mesh: sm, bones, rest, c, twitch: { t: 9, side: 1, next: 2 + Math.random() * 3 }, look: { y: 0, x: 0, ty: 0, tx: 0, next: 1 } };
+  if (c.whiskers) addWhiskers(THREE, rig, c, toModel);
+  return rig;
+}
+
+// Thin whiskers on the muzzle (Meshy usually can't make hair this fine), tied to the head bone.
+function addWhiskers(THREE, rig, c, toModel) {
+  const W = c.whiskers, head = rig.bones.head, hp = c.head;
+  const mat = new THREE.MeshStandardMaterial({ color: W.color || 0x8a6a55, roughness: 0.6 });
+  const meshInv = new THREE.Matrix4().copy(toModel).invert();
+  const g = new THREE.Group(); g.name = 'whiskers';
+  for (const sg of [-1, 1]) {
+    W.ends.forEach(e => {
+      const a = new THREE.Vector3(W.root[0] * sg, W.root[1], W.root[2]);
+      const b = new THREE.Vector3(e[0] * sg, e[1], e[2]);
+      const m = a.clone().lerp(b, 0.5); m.y += W.sag || 0.015; m.z += 0.02;
+      const curve = new THREE.QuadraticBezierCurve3(a, m, b);
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, W.r || 0.005, 4, false), mat);
+      g.add(tube);
+    });
+  }
+  // into head-bone space: model space -> mesh space, minus the head pivot
+  g.applyMatrix4(meshInv);
+  const hpm = new THREE.Vector3(...hp).applyMatrix4(meshInv);
+  g.position.sub(hpm);
+  head.add(g);
+  rig.whiskers = g;
+}
+
+const lerp = (a, b, k) => a + (b - a) * k;
+
+// Poses the bones for this frame. s: { t, dt, walk, walkPh, kind, p, sleeping, sad, happy, ride, swim, climb }
+export function poseRig(rig, s) {
+  const B = rig.bones, R = rig.rest, t = s.t, dt = Math.min(0.1, s.dt || 0.016);
+  for (const k of ['body', 'head', 'earL', 'earR', 'armL', 'armR', 'legL', 'legR', 'tail']) { B[k].rotation.set(0, 0, 0); B[k].position.copy(R[k]); B[k].scale.set(1, 1, 1); }
+  const breath = s.sleeping ? Math.sin(t * 1.4) : Math.sin(t * 2.4);
+  B.body.scale.set(1 + breath * 0.018, 1 + breath * 0.012, 1 + breath * 0.022);
+  // head: looks around now and then, follows the walk
+  const L = rig.look;
+  L.next -= dt;
+  if (L.next <= 0) { L.ty = (Math.random() - 0.5) * 0.9; L.tx = (Math.random() - 0.5) * 0.2; L.next = 1.5 + Math.random() * 3; }
+  L.y = lerp(L.y, L.ty, Math.min(1, dt * 3)); L.x = lerp(L.x, L.tx, Math.min(1, dt * 3));
+  let hx = L.x + (s.sad ? 0.2 : 0), hy = L.y, hz = Math.sin(t * 0.8) * 0.04;
+  // ears: a quick twitch every few seconds
+  const T = rig.twitch;
+  T.next -= dt; if (T.next <= 0) { T.t = 0; T.side = Math.random() < 0.5 ? -1 : 1; T.both = Math.random() < 0.3; T.next = 2 + Math.random() * 4; }
+  T.t += dt;
+  const tw = T.t < 0.32 ? Math.sin((T.t / 0.32) * Math.PI) * Math.sin(T.t * 60) * 0.25 : 0;
+  let earL = (T.side < 0 || T.both ? tw : 0), earR = (T.side > 0 || T.both ? tw : 0), earDroop = s.sad ? 0.35 : s.sleeping ? 0.25 : 0;
+  let armLx = Math.sin(t * 1.3) * 0.05, armRx = Math.sin(t * 1.3 + 1) * 0.05, armLz = 0, armRz = 0, armLy = 0, armRy = 0;
+  let legL = 0, legR = 0, liftL = 0, liftR = 0, tailY = Math.sin(t * (s.happy ? 9 : 4)) * (s.happy ? 0.5 : 0.25);
+  const step = (ph, amp, lift) => { legL = Math.sin(ph) * amp; legR = -Math.sin(ph) * amp; liftL = Math.max(0, Math.sin(ph)) * lift; liftR = Math.max(0, -Math.sin(ph)) * lift; armLx = -Math.sin(ph) * amp * 0.6; armRx = Math.sin(ph) * amp * 0.6; };
+  const k = s.kind, p = s.p || 0;
+  if (s.swim) {
+    const ph = t * 8;
+    armLx = -0.3 + Math.sin(ph) * 0.35; armRx = -0.3 + Math.sin(ph + Math.PI) * 0.35;
+    legL = Math.sin(ph * 1.3) * 0.5; legR = -legL; hx = -0.25; earDroop = 0.15;
+  } else if (s.ride === 'fast') {
+    // hands up on the coaster and the slide
+    const wv = Math.sin(t * 14) * 0.15;
+    armLx = -0.7 + wv; armRx = -0.7 - wv; armLz = -0.25; armRz = 0.25; hx = -0.15; earDroop = -0.2;
+    legL = -0.25; legR = -0.25;
+  } else if (s.ride === 'sit') {
+    armLx = -0.35; armRx = -0.35; legL = legR = -0.2;
+  } else if (k === 'eat') {
+    const chew = Math.abs(Math.sin(s.ft * 9));
+    armLx = armRx = -0.5 + chew * 0.08; armLz = 0.12; armRz = -0.12; armLy = -0.15; armRy = 0.15;
+    hx = 0.12 + chew * 0.06; hy = 0;
+  } else if (k === 'pat' || k === 'level' || k === 'hatch' || k === 'win') {
+    armRx = -0.8; armRz = 0.1 + Math.sin(s.ft * 16) * 0.35; armLx = -0.15; hy = -0.15; hz = 0.12;
+    tailY = Math.sin(t * 12) * 0.5; earDroop = -0.15;
+  } else if (k === 'play' || k === 'train') {
+    const ph = s.ft * (k === 'train' ? 18 : 10);
+    armLx = -0.5 + Math.sin(ph) * 0.3; armRx = -0.5 - Math.sin(ph) * 0.3; armLz = -0.1; armRz = 0.1;
+    legL = Math.sin(ph) * 0.2; legR = -legL;
+  } else if (k === 'bath') {
+    armLx = -0.6; armRx = -0.6; armLz = -0.15 + Math.sin(s.ft * 18) * 0.2; armRz = 0.15 - Math.sin(s.ft * 18) * 0.2; hx = -0.1;
+  } else if (k === 'lose') {
+    armLx = armRx = 0.25; hx = 0.4; earDroop = 0.45;
+  } else if (k === 'dig') {
+    const ph = s.ft * 16; armLx = -0.3 + Math.sin(ph) * 0.3; armRx = -0.3 - Math.sin(ph) * 0.3; hx = 0.3;
+  } else if (s.walk || s.climb) {
+    step(s.walkPh, s.climb ? 0.55 : 0.42, s.climb ? 0.09 : 0.06);
+    hx += 0.05; earL += Math.sin(s.walkPh * 2) * 0.12; earR -= Math.sin(s.walkPh * 2) * 0.12;
+  } else if (s.sleeping) {
+    hx = 0.32; hy = 0.2; hz = 0.12; armLx = armRx = 0.1;
+  }
+  B.head.rotation.set(hx, hy, hz);
+  B.earL.rotation.set(0, 0, earDroop + earL); B.earR.rotation.set(0, 0, -earDroop - earR);
+  B.armL.rotation.set(armLx, armLy, armLz); B.armR.rotation.set(armRx, armRy, armRz);
+  B.legL.rotation.x = legL; B.legR.rotation.x = legR; B.legL.position.y += liftL; B.legR.position.y += liftR;
+  B.tail.rotation.set(0, tailY, 0);
+}

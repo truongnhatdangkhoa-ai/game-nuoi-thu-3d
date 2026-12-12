@@ -2,6 +2,7 @@
 import * as G from './game.js';
 import { FOODS, ITEMS, CROPS, PET_PRICES, OPPONENTS, LOGIN_REWARDS, EVOLVE, BREED, EXCHANGE, WELCOME_GIFT } from './data.js';
 import { PETS } from './world.js';
+import { MODEL_CREDITS } from './models.js';
 import { IMG } from './assets.js';
 import { ICON } from './icons.js';
 import { DEV_ACTIONS } from './devtools.js'; // TEST:
@@ -209,7 +210,7 @@ export class UI {
       <label class="lbl" for="nameInput">Tên của bạn</label>
       <div class="row"><input id="nameInput" maxlength="16" value="${esc(pl.name)}"><button class="btn" data-act="rename">Lưu tên</button></div>
       <div class="kv"><span>Cấp</span><b>${pl.level}</b><span>Kinh nghiệm</span><b>${fmt(pl.xp)}/${fmt(G.playerXpNeed(pl.level))}</b>
-      <span>Số thú</span><b>${Object.keys(s.pets).length}/8</b><span>Thi đấu thắng</span><b>${s.stats.wins}/${s.stats.battles}</b>
+      <span>Số thú</span><b>${Object.keys(s.pets).length}/${PETS.length}</b><span>Thi đấu thắng</span><b>${s.stats.wins}/${s.stats.battles}</b>
       <span>Năng lượng tối đa</span><b>${pl.energyMax}</b></div>
       <p class="muted">Lên cấp người chơi bằng cách chăm thú, thu hoạch và thi đấu. Mỗi cấp tặng 3 đá quý và nạp đầy năng lượng.</p></div></div>`;
   }
@@ -270,7 +271,7 @@ export class UI {
     return `<div class="center">${img(IMG.icons.breed, 'big')}
       <ul class="req"><li class="${p.level >= BREED.level ? 'ok' : ''}">${G.petInfo(s.active).name} đạt cấp ${BREED.level} (hiện tại cấp ${p.level})</li>
       <li class="${partners.length ? 'ok' : ''}">Có thêm một thú khác đạt cấp ${BREED.level}</li><li class="${G.canAfford(s, BREED.price) ? 'ok' : ''}">Chi phí ${priceHtml(BREED.price)}</li></ul>
-      <p class="muted">Trứng nở sau 3 phút, ra một bé bạn chưa có. Nếu đã đủ 8 bé, trứng nở ra 30 đá quý.</p>
+      <p class="muted">Trứng nở sau 3 phút, ra một bé bạn chưa có. Nếu đã đủ ${PETS.length} bé, trứng nở ra 30 đá quý.</p>
       ${partners.length ? `<div class="prow">${partners.map(id => btn('breed', id, `${img(IMG.pets[id], 'mini')} Ghép đôi với ${G.petInfo(id).name}`, '', p.level < BREED.level || !G.canAfford(s, BREED.price))).join('')}</div>` : ''}</div>`;
   }
 
@@ -389,6 +390,7 @@ export class UI {
       <p class="muted">Chọn "Nhẹ" nếu máy bị nóng hoặc giật. Đổi đồ họa sẽ tải lại khung cảnh.</p>
       <div class="li"><b class="grow1">Lưu tiến trình</b><span class="muted">${info}</span></div>
       <div class="li"><b class="grow1">Chơi lại từ đầu</b>${this.confirmReset ? btn('reset-yes', '', 'Xóa hết và chơi lại', 'danger') + btn('reset-no', '', 'Thôi') : btn('reset', '', 'Chơi lại')}</div>
-      <p class="muted">Phiên bản 1.0 · Thú và cảnh vật dựng bằng 3D trong trình duyệt.</p></div>`;
+      <p class="muted">Phiên bản 1.0 · Thú và cảnh vật dựng bằng 3D trong trình duyệt.</p>
+      ${MODEL_CREDITS.map(c => `<p class="muted">${esc(c)}</p>`).join('')}</div>`;
   }
 }

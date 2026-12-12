@@ -33,14 +33,21 @@ Mỗi con thú hiện được dựng bằng khối hình trong `src/world.js`. 
 
 1. Xuất mô hình ra file `.glb`, mặt nhìn về trục +Z. Game tự chỉnh cỡ và đặt chân bé chạm đất.
 2. Chép file vào `assets/models/`, ví dụ `assets/models/fire.glb`.
-3. Mở `src/models.js` và thêm:
+3. Mở `src/models.js`, thêm một mục cho con thú (xem mục `hamster` làm mẫu), rồi gán đường dẫn file trong `src/assets.js`:
 
    ```js
-   import fire from '../assets/models/fire.glb';
-   export const PET_MODELS = { fire };
+   import mdl_fire from '../assets/models/fire.glb';
+   PET_MODELS.fire.url = mdl_fire;
    ```
 
 4. Chạy `npm run build`.
+
+### Mô hình từ Meshy (ví dụ Hamster Má Phính)
+
+- File gốc từ Meshy rất nặng (khoảng 586 nghìn tam giác, 19 MB). Giảm còn khoảng 20 nghìn tam giác và ảnh màu 1024 px cho điện thoại, ví dụ bằng `@gltf-transform` với `simplify` (meshoptimizer). Bản hamster sau khi giảm nặng 0,8 MB.
+- Mô hình Meshy là một khối liền, không có xương. Khối `rig` trong `src/models.js` chia vùng chân, tay, đầu, tai, đuôi theo tọa độ của mô hình; `src/rig.js` gắn xương và cho các phần đó cử động khi đi, ăn, chơi, bơi và đi tàu lượn. Ria mép được vẽ thêm bằng code.
+- Kiểm tra: `tools/rig-check.mjs` (tô màu từng vùng và chụp các tư thế), `tools/hamster-check.mjs` (chạy trong game), `tools/model-portrait.mjs` (ảnh trong bộ sưu tập).
+- Mô hình từ gói miễn phí của Meshy theo giấy phép CC BY 4.0, cần ghi công. Dòng ghi công nằm trong mục Cài đặt của game.
 
 Luật chơi không đổi. Nếu file có hoạt cảnh (animation), game tự phát hoạt cảnh tên `idle` (hoặc hoạt cảnh đầu tiên); các động tác ăn, chơi, nhảy vẫn chạy như cũ. Ảnh chân dung trong menu vẫn là ảnh cũ cho tới khi bạn thay file `assets/pets/<tên>.png`.
 

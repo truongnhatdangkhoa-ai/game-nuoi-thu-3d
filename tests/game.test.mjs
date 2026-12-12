@@ -109,10 +109,21 @@ test('battle is decided by power and pays on a win', () => {
 });
 
 test('old or broken saves are repaired', () => {
-  const s = G.migrate({ player: { gold: 5 }, pets: { fire: { level: 3 }, bogus: {} }, active: 'spirit' }, T0);
+  const s = G.migrate({ player: { gold: 5 }, pets: { fire: { level: 3 }, bogus: {} }, active: 'spirit', gifts: { hamster: true } }, T0);
   assert.equal(s.player.gold, 5); assert.equal(s.player.energyMax, 120);
   assert.deepEqual(Object.keys(s.pets), ['fire']); assert.equal(s.active, 'fire');
   assert.equal(s.pets.fire.hunger, 80);
+});
+
+test('older saves get the hamster once, new games buy it', () => {
+  const s = G.migrate({ pets: { spirit: { level: 4 } }, active: 'spirit' }, T0);
+  assert.deepEqual(Object.keys(s.pets).sort(), ['hamster', 'spirit']); assert.equal(s.active, 'hamster'); assert.equal(s.newPetGift, 'hamster');
+  delete s.newPetGift; s.pets = { spirit: s.pets.spirit }; s.active = 'spirit';
+  const again = G.migrate(JSON.parse(JSON.stringify(s)), T0);
+  assert.deepEqual(Object.keys(again.pets), ['spirit']);
+  const fresh = G.migrate(JSON.parse(JSON.stringify(G.newState(T0))), T0);
+  assert.deepEqual(Object.keys(fresh.pets), ['spirit']);
+  assert.ok(G.PET_IDS.includes('hamster'));
 });
 
 test('fishing costs energy and lands a catch', async () => {

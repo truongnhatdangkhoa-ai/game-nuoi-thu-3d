@@ -154,6 +154,12 @@ body.no3d .bubble { display: none !important; }
 .plv2 { position: absolute; top: 4u; left: 6u; font-size: 16u; background: rgba(27,37,64,.7); padding: 0 6u; border-radius: 8u; }
 .pcard.locked img { filter: grayscale(1) brightness(.75); }
 .lk { position: absolute; top: 6u; right: 6u; width: 30u; height: 30u; }
+#collGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7u; }
+#collGrid .pcard { height: 140u; border-radius: 14u; }
+#collGrid .pcard img { width: 96u; height: 96u; margin-top: 6u; }
+#collGrid .pn { font-size: 15u; }
+#collGrid .plv2 { font-size: 13u; padding: 0 4u; }
+#collGrid .lk { width: 24u; height: 24u; }
 .tile { position: relative; height: 164u; border-radius: 18u; background: #2c3a63; border: 2u solid rgba(255,255,255,.2); display: grid; justify-items: center; align-content: start; transition: transform .1s; }
 .tile:active, .pcard:active { transform: scale(.96); }
 .tile img { width: 104u; height: 104u; }

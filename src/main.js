@@ -403,6 +403,7 @@ setInterval(persist, 5000);
 addEventListener('pagehide', persist);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(); music.pause(); } else music.resume(); });
 if (!saved) setTimeout(() => { if (!ui.modal) ui.open('mail'); }, 900);
+if (state.newPetGift) { delete state.newPetGift; persist(); setTimeout(() => ui.toast('Bé Hamster Má Phính đã về nhà, bé có tay chân cử động được!', 'good'), 1800); }
 if (stage && !state.settings.walkHint) setTimeout(() => {
   ui.toast(window.matchMedia && matchMedia('(pointer: coarse)').matches ? 'Chạm mặt đất để bé đi, kéo ngang để xoay góc nhìn' : 'Bấm mặt đất hoặc dùng phím mũi tên để bé đi, kéo chuột hoặc phím Q, E để xoay', 'good');
   state.settings.walkHint = true; persist();

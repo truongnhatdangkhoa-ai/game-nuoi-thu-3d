@@ -43,7 +43,7 @@ export const PLOT_PRICES = [null, null, { gold: 500 }, { gold: 1500 }, { gems: 2
 
 export const PET_PRICES = {
   fire: { gold: 3000 }, leaf: { gold: 3000 }, panda: { gold: 6000 }, bunny: { gold: 6000 },
-  sky: { gems: 80 }, dragon: { gems: 150 }, gold: { gems: 300 },
+  sky: { gems: 80 }, dragon: { gems: 150 }, gold: { gems: 300 }, hamster: { gold: 2500 },
 };
 
 export const EXCHANGE = { gold: 1000, gems: 10 };

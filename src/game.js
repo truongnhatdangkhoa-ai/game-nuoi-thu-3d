@@ -28,6 +28,7 @@ export function newState(now) {
     quests: { day: dayKey(now), progress: {}, claimed: {} },
     login: { lastDay: '', streak: 0 },
     mail: { welcome: false },
+    gifts: { hamster: true },
     egg: null,
     sleepUntil: 0,
     stats: { wins: 0, battles: 0 },
@@ -46,6 +47,9 @@ export function migrate(saved, now) {
   s.pets = {};
   for (const [id, p] of Object.entries(saved.pets || base.pets)) if (PET_IDS.includes(id)) s.pets[id] = Object.assign(newPet(), p);
   if (!Object.keys(s.pets).length) s.pets.spirit = newPet();
+  // A one-time gift for saves from before the hamster: the player's own Meshy model joins the family.
+  if (saved.pets && !(saved.gifts || {}).hamster && !s.pets.hamster) { s.pets.hamster = newPet(); s.active = 'hamster'; s.newPetGift = 'hamster'; }
+  s.gifts = Object.assign({}, saved.gifts, { hamster: true });
   if (!s.pets[s.active]) s.active = Object.keys(s.pets)[0];
   if (!Array.isArray(s.farm.plots) || s.farm.plots.length !== 6) s.farm.plots = base.farm.plots;
   s.v = SAVE_VERSION;
