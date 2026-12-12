@@ -1,5 +1,5 @@
 // Pure game logic: no DOM, no three.js. Every function takes the state and a time in ms.
-import { FOODS, ITEMS, CROPS, PLOT_PRICES, PET_PRICES, EXCHANGE, QUESTS, LOGIN_REWARDS, WELCOME_GIFT, OPPONENTS, EVOLVE, BREED, FISHING, CATCHES } from './data.js';
+import { FOODS, ITEMS, CROPS, PLOT_PRICES, PET_PRICES, EXCHANGE, QUESTS, LOGIN_REWARDS, WELCOME_GIFT, OPPONENTS, EVOLVE, BREED, FISHING, CATCHES, RIDE_INFO } from './data.js';
 import { PETS } from './world.js';
 
 export const SAVE_VERSION = 1;
@@ -275,6 +275,26 @@ export function openPlot(s, now) {
   if (!canAfford(s, price)) return fail(`Cần ${priceText(price)}`);
   spend(s, price); s.farm.open++;
   return { ok: true, msg: 'Đã mở thêm một ô đất' };
+}
+
+// ---------- amusement park ----------
+// Can the pet go on this ride now? Returns fail(...) or { ok: true }.
+export function canRide(s, id, now) {
+  tick(s, now);
+  const r = RIDE_INFO[id]; if (!r) return fail('Không có trò này');
+  if (isSleeping(s, now)) return fail('Bé đang ngủ, chờ bé dậy rồi đi chơi nhé');
+  if (s.player.energy < r.energy) return fail(`Cần ${r.energy} năng lượng để chơi ${r.name}`);
+  if (activePet(s).energy < r.tired + 2) return fail('Bé mệt rồi, cho bé nghỉ ngơi nhé');
+  return { ok: true };
+}
+// The pet gets on the ride: spends energy, gets happier, earns xp.
+export function ride(s, id, now) {
+  const c = canRide(s, id, now); if (!c.ok) return c;
+  const r = RIDE_INFO[id], p = activePet(s), ev = [];
+  s.player.energy -= r.energy;
+  p.energy = Math.max(0, p.energy - r.tired); p.happy = Math.min(100, p.happy + r.happy); p.affection = Math.min(1000, p.affection + 3);
+  addPetXp(s, s.active, r.xp, ev); addPlayerXp(s, Math.ceil(r.xp / 2), ev); quest(s, 'park');
+  return { ok: true, msg: `Bé chơi ${r.name} vui quá! (+${r.happy} vui vẻ)`, events: ev };
 }
 
 // ---------- fishing ----------

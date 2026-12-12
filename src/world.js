@@ -179,11 +179,18 @@ export function buildPet(THREE, v) {
 }
 
 // Where the pet may walk, in world units.
-export const WORLD_BOUNDS = { minX: -26, maxX: 26, minZ: -11, maxZ: 26 };
+export const WORLD_BOUNDS = { minX: -26, maxX: 26, minZ: -11, maxZ: 46 };
 // The pond and its dock (the dock runs from x, z along local -x for len, w wide).
 export const POND = { x: -17, z: 7, rx: 5.6, rz: 4.2 };
 export const DOCK = { x: POND.x + POND.rx - 0.4, z: POND.z + 0.9, ang: 0.2, len: 3.0, w: 1.5, top: 0.33 };
 // The player's six farm plots, in save order.
+// The amusement park to the south: rides the pet can play on. stand = where the pet waits to get on.
+export const PARK = { x: 0, z: 36.5 };
+export const RIDES = {
+  carousel: { x: -7.5, z: 36, r: 2.6, stand: { x: -4.4, z: 36.6 } },
+  wheel: { x: 7.8, z: 39.5, r: 4.2, stand: { x: 7.8, z: 37.3 } },
+  trampoline: { x: 0, z: 42, r: 1.7, stand: { x: 0, z: 39.6 } },
+};
 export const FARM_PLOTS = [0, 1, 2, 3, 4, 5].map(i => ({ x: 14.5 + (i % 3) * 2.6, z: 3.5 + Math.floor(i / 3) * 2.4 }));
 
 // The wider map around the home garden: farm to the east, pond to the west, meadow and playground to the south.
@@ -200,6 +207,7 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush) {
   curve([-2.6, 1.6], [-7, 5], [-10.8, 7.5]);
   curve([0.5, 3.0], [-1, 9], [0.5, 15]);
   curve([0.5, 15], [3, 19], [9, 19.5]);
+  curve([0.5, 15], [-0.5, 23], [0, 31]);
   pathPts.forEach(([x, z], i) => mk(scene, Cy(0.95 + (i % 3) * 0.06, 1.0, 0.05, 14), i % 2 ? 0xd9b77a : 0xd2ad6e, [x, 0.035, z], [0, i, 0]).castShadow = false);
   const nearPath = (x, z, d = 1.3) => pathPts.some(p => Math.abs(p[0] - x) < d && Math.abs(p[1] - z) < d);
 
@@ -269,23 +277,129 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush) {
     [[0.12, 0.4], [-0.1, 0.42]].forEach(d => mk(scene, S(0.04 * k, 6, 4), 0xffffff, [x + d[0] * k, d[1] * k + 0.02, z + 0.15 * k])); }
 
   // trees and bushes around the edge, and some inside
-  const clear = (x, z, m) => !inPond(x, z, 1.5) && Math.hypot(x, z) > 7 && !nearPath(x, z, m) && !(x > 12 && x < 25 && z > 0 && z < 13) && !(x > -8 && x < 7 && z > 14 && z < 21);
-  for (let i = 0; i < 70; i++) {
+  const clear = (x, z, m) => !inPond(x, z, 1.5) && Math.hypot(x, z) > 7 && !nearPath(x, z, m) && !(x > 12 && x < 25 && z > 0 && z < 13) && !(x > -8 && x < 7 && z > 14 && z < 21) && !(x > -15 && x < 15 && z > 21 && z < 46);
+  for (let i = 0; i < 96; i++) {
     const side = i % 4, t = R();
     const x = side === 0 ? -29 + R() * 3 : side === 1 ? 26 + R() * 3 : -29 + t * 58;
-    const z = side < 2 ? -10 + t * 38 : side === 2 ? 27 + R() * 3 : -12 - R() * 2;
+    const z = side < 2 ? -10 + t * 58 : side === 2 ? 47 + R() * 3 : -12 - R() * 2;
     if (side === 3 && Math.abs(x - 6) < 5) continue;
     if (R() < 0.35) { const g = G(scene, [x, 0, z], null, 1.3 + R() * 0.5); bk(x, z, 0.7); mk(g, Cy(0.2, 0.25, 1.2, 8), 0x6a4a2c, [0, 0.6, 0]); [0, 1, 2].forEach(j => mk(g, Co(1.5 - j * 0.35, 1.8, 10), j % 2 ? 0x3f8a46 : 0x4a9a4e, [0, 1.6 + j * 1.0, 0])); }
     else tree(x, z, 1.2 + R() * 0.6, R() < 0.5 ? 0x4f9e3e : 0x5fae46, R() < 0.5 ? 0x6fbf4f : 0x80c95a);
   }
-  for (let i = 0; i < 26; i++) { const x = -24 + R() * 48, z = -8 + R() * 32; if (!clear(x, z, 2.2)) continue; R() < 0.5 ? tree(x, z, 1.1 + R() * 0.5) : bush(x, z, 0.8 + R() * 0.6); }
+  for (let i = 0; i < 40; i++) { const x = -24 + R() * 48, z = -8 + R() * 52; if (!clear(x, z, 2.2)) continue; R() < 0.5 ? tree(x, z, 1.1 + R() * 0.5) : bush(x, z, 0.8 + R() * 0.6); }
 
   // flowers and grass over the whole map
   const fl = [0xff7eb6, 0xffffff, 0xffd23f, 0xb08cff, 0xff9a5a];
-  for (let i = 0; i < (low ? 120 : 340); i++) { const x = -26 + R() * 52, z = -9 + R() * 35; if (Math.hypot(x, z) < 11 || inPond(x, z, 0.6) || nearPath(x, z, 1.0)) continue;
+  const inPark = (x, z) => Math.hypot(x - PARK.x, z - PARK.z) < 5.2 || Object.values(RIDES).some(r => Math.hypot(x - r.x, z - r.z) < r.r + 0.8);
+  for (let i = 0; i < (low ? 170 : 480); i++) { const x = -26 + R() * 52, z = -9 + R() * 55; if (Math.hypot(x, z) < 11 || inPond(x, z, 0.6) || nearPath(x, z, 1.0) || inPark(x, z)) continue;
     mk(scene, Cy(0.015, 0.015, 0.3, 4), 0x3f8a3a, [x, 0.15, z]); mk(scene, S(0.08, 8, 6), fl[i % 5], [x, 0.32, z]); }
-  for (let i = 0; i < (low ? 220 : 650); i++) { const x = -27 + R() * 54, z = -10 + R() * 37; if (Math.hypot(x, z) < 9 || inPond(x, z, 0.2) || nearPath(x, z, 0.9)) continue;
+  for (let i = 0; i < (low ? 300 : 900); i++) { const x = -27 + R() * 54, z = -10 + R() * 57; if (Math.hypot(x, z) < 9 || inPond(x, z, 0.2) || nearPath(x, z, 0.9) || inPark(x, z)) continue;
     mk(scene, Co(0.05, 0.28, 3), 0x6fb84a, [x, 0.14, z], [0, R() * 3, (R() - 0.5) * 0.4]).castShadow = false; }
+}
+
+// The amusement park: a gate, a little plaza, a carousel, a big wheel and a trampoline.
+// Returns the moving parts so the stage can animate them and seat the pet.
+function buildPark(THREE, scene, K, bk, tree, bush) {
+  const { mk, S, B, Cy, Co, T, G, rng } = K;
+  const R = rng(11);
+  const pastel = [0xff7eb6, 0xffd23f, 0x5ec8ff, 0x8be07a, 0xb08cff, 0xff9a5a];
+  // gate over the path
+  const gate = G(scene, [0, 0, 30.2]);
+  [-2.4, 2.4].forEach((x, i) => { bk(x, 30.2, 0.45); mk(gate, Cy(0.28, 0.32, 3.6, 12), i ? 0x5ec8ff : 0xff7eb6, [x, 1.8, 0]); mk(gate, S(0.42, 16, 12), 0xffd23f, [x, 3.85, 0]);
+    for (let k = 0; k < 5; k++) mk(gate, T(0.3, 0.06), 0xffffff, [x, 0.5 + k * 0.7, 0], [Math.PI / 2, 0, 0]); });
+  mk(gate, B(5.6, 0.9, 0.3), 0xd94f8a, [0, 3.35, 0]); mk(gate, B(5.2, 0.6, 0.32), 0xffe7a8, [0, 3.35, 0]);
+  for (let k = 0; k < 7; k++) mk(gate, S(0.13, 10, 8), pastel[k % 6], [-1.95 + k * 0.65, 3.35, 0.18]);
+  // balloons tied to the gate
+  [[-2.4, 1], [2.4, -1]].forEach(([x, d]) => { for (let k = 0; k < 3; k++) { const bx = x + d * (0.2 + k * 0.35), by = 4.6 + k * 0.45; mk(scene, S(0.32, 14, 10), pastel[(k + (d > 0 ? 0 : 3)) % 6], [bx, by, 30.2], null, [1, 1.15, 1]); mk(scene, Cy(0.008, 0.008, by - 3.85, 3), 0xffffff, [(x + bx) / 2, (by + 3.85) / 2 - 0.2, 30.2], [0, 0, (x - bx) * 0.5]); } });
+  // plaza: a big round paved floor with a coloured ring
+  mk(scene, Cy(5.0, 5.0, 0.08, 56), 0xf3e2c0, [PARK.x, 0.04, PARK.z]).castShadow = false;
+  for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2; mk(scene, B(1.15, 0.03, 0.55), pastel[k % 6], [PARK.x + Math.cos(a) * 4.3, 0.09, PARK.z + Math.sin(a) * 4.3], [0, -a, 0]).castShadow = false; }
+  // fountain in the middle
+  bk(PARK.x, PARK.z, 1.3);
+  mk(scene, Cy(1.2, 1.3, 0.5, 28), 0xe6e0d4, [PARK.x, 0.25, PARK.z]);
+  mk(scene, Cy(1.0, 1.0, 0.1, 28), new THREE.MeshStandardMaterial({ color: 0x7fd3f7, roughness: 0.1, transparent: true, opacity: 0.9 }), [PARK.x, 0.48, PARK.z]).castShadow = false;
+  mk(scene, Cy(0.18, 0.25, 1.1, 12), 0xe6e0d4, [PARK.x, 0.9, PARK.z]); mk(scene, S(0.35, 16, 12), 0x9fe2ff, [PARK.x, 1.55, PARK.z], null, [1, 0.6, 1]);
+  // paths from the plaza to each ride
+  for (const r of Object.values(RIDES)) { const dx = r.stand.x - PARK.x, dz = r.stand.z - PARK.z, n = Math.ceil(Math.hypot(dx, dz) / 0.8);
+    for (let k = 3; k <= n; k++) mk(scene, Cy(0.85, 0.9, 0.05, 14), k % 2 ? 0xe9d3a6 : 0xe2c995, [PARK.x + dx * k / n, 0.035, PARK.z + dz * k / n]).castShadow = false; }
+
+  // CAROUSEL: a turning platform with six horses bobbing on poles
+  const C = RIDES.carousel; bk(C.x, C.z, C.r - 0.2);
+  mk(scene, Cy(C.r + 0.2, C.r + 0.3, 0.3, 32), 0xd9b25a, [C.x, 0.15, C.z]);
+  const carousel = G(scene, [C.x, 0.3, C.z]);
+  mk(carousel, Cy(C.r, C.r, 0.12, 32), 0xfff3dc, [0, 0.06, 0]);
+  mk(carousel, Cy(0.35, 0.35, 3.3, 16), 0xffd23f, [0, 1.7, 0]);
+  for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; mk(carousel, Co(0.68, 1.4, 3), pastel[k % 2 ? 0 : 1], [Math.cos(a) * (C.r - 0.55) * 0.5, 3.75, Math.sin(a) * (C.r - 0.55) * 0.5], [0.0, -a, 0], [1, 1, 0.4]).castShadow = false; }
+  mk(carousel, Co(C.r + 0.25, 1.4, 24), 0xff7eb6, [0, 4.1, 0]); mk(carousel, Cy(C.r + 0.25, C.r + 0.25, 0.35, 24), 0xfff3dc, [0, 3.3, 0]);
+  mk(carousel, S(0.25, 12, 10), 0xffd23f, [0, 4.95, 0]);
+  for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; mk(carousel, S(0.08, 8, 6), 0xfffbe0, [Math.cos(a) * (C.r + 0.27), 3.3, Math.sin(a) * (C.r + 0.27)]).castShadow = false; }
+  const horses = [];
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2, x = Math.cos(a) * 1.75, z = Math.sin(a) * 1.75;
+    mk(carousel, Cy(0.045, 0.045, 3.2, 8), 0xf5f5f5, [x, 1.7, z]);
+    const h = G(carousel, [x, 1.0, z], [0, -a, 0]);
+    const col = pastel[k % 6];
+    mk(h, K.capsule(0.2, 0.5), col, [0, 0, 0], [0, 0, Math.PI / 2]);
+    mk(h, K.capsule(0.11, 0.3), col, [0.38, 0.25, 0], [0, 0, -0.6]);
+    mk(h, B(0.32, 0.16, 0.18), col, [0.56, 0.42, 0]);
+    mk(h, B(0.42, 0.06, 0.34), 0xd94f4f, [-0.05, 0.2, 0]);
+    [[0.25, 0.12], [0.25, -0.12], [-0.25, 0.12], [-0.25, -0.12]].forEach(([lx, lz], j) => mk(h, Cy(0.05, 0.05, 0.42, 6), col, [lx, -0.3, lz], [0, 0, j < 2 ? 0.3 : -0.3]));
+    mk(h, Co(0.08, 0.4, 6), 0xffffff, [-0.48, 0.0, 0], [0, 0, 1.2]);
+    horses.push(h);
+  }
+
+  // BIG WHEEL: two A-frames holding a slowly turning wheel with eight cabins
+  const W = RIDES.wheel, hubY = 5.0, wr = 3.9;
+  bk(W.x - 1.6, W.z + 0.1, 0.6); bk(W.x + 1.6, W.z + 0.1, 0.6); bk(W.x, W.z + 0.5, 1.0);
+  [-0.75, 0.75].forEach(dz => [-1, 1].forEach(sx => mk(scene, Cy(0.13, 0.16, 5.6, 8), 0xf5f5f5, [W.x + sx * 1.3, 2.6, W.z + dz], [0, 0, sx * 0.27])));
+  mk(scene, Cy(0.18, 0.18, 1.8, 12), 0xb0b8c4, [W.x, hubY, W.z], [Math.PI / 2, 0, 0]);
+  mk(scene, B(4.4, 0.35, 2.6), 0xd94f8a, [W.x, 0.17, W.z]);
+  const wheel = G(scene, [W.x, hubY, W.z]);
+  [-0.45, 0.45].forEach(z => { mk(wheel, T(wr, 0.07), 0xff7eb6, [0, 0, z]); mk(wheel, T(wr * 0.55, 0.05), 0xffd23f, [0, 0, z]); });
+  for (let k = 0; k < 16; k++) mk(wheel, B(0.06, wr * 2, 0.06), 0xf5f5f5, [0, 0, k < 8 ? -0.45 : 0.45], [0, 0, ((k % 8) / 8) * Math.PI]);
+  for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2; mk(wheel, S(0.07, 8, 6), 0xfffbe0, [Math.cos(a) * wr, Math.sin(a) * wr, 0.5]).castShadow = false; }
+  const cabins = [];
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    mk(wheel, Cy(0.03, 0.03, 0.95, 6), 0xb0b8c4, [Math.cos(a) * wr, Math.sin(a) * wr, 0], [Math.PI / 2, 0, 0]);
+    const c = G(wheel, [Math.cos(a) * wr, Math.sin(a) * wr, 0]);
+    const col = pastel[k % 6];
+    mk(c, B(0.95, 0.3, 0.75), col, [0, -0.85, 0]);
+    [[0, 0.37, 1.0, 0.06], [0, -0.37, 1.0, 0.06], [0.47, 0, 0.06, 0.8], [-0.47, 0, 0.06, 0.8]].forEach(([x, z, w, d]) => mk(c, B(w, 0.07, d), 0xffffff, [x, -0.68, z]));
+    [[0.44, 0.34], [-0.44, 0.34], [0.44, -0.34], [-0.44, -0.34]].forEach(([x, z]) => mk(c, Cy(0.02, 0.02, 0.7, 4), 0xb0b8c4, [x, -0.33, z]));
+    mk(c, Co(0.6, 0.35, 4), col, [0, 0.12, 0], [0, Math.PI / 4, 0], [1, 1, 0.8]);
+    cabins.push(c);
+  }
+  // steps up to the boarding platform
+  mk(scene, B(1.4, 0.18, 0.6), 0xe0d6c4, [W.x, 0.09, W.z - 1.6]);
+
+  // TRAMPOLINE: a round frame with a springy blue mat
+  const P = RIDES.trampoline; bk(P.x, P.z, P.r - 0.1);
+  mk(scene, T(P.r, 0.1), 0x3a7bd5, [P.x, 0.55, P.z], [Math.PI / 2, 0, 0]);
+  for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; mk(scene, Cy(0.06, 0.06, 0.55, 6), 0x9aa4b0, [P.x + Math.cos(a) * P.r, 0.27, P.z + Math.sin(a) * P.r]); }
+  const mat = mk(scene, Cy(P.r - 0.08, P.r - 0.08, 0.04, 32), 0x2a3a66, [P.x, 0.52, P.z]); mat.castShadow = false;
+  for (let k = 0; k < 18; k++) { const a = (k / 18) * Math.PI * 2; mk(scene, Cy(0.02, 0.02, 0.2, 4), 0xd0d6de, [P.x + Math.cos(a) * (P.r - 0.1), 0.53, P.z + Math.sin(a) * (P.r - 0.1)], [0, 0, Math.PI / 2 + 0.2]); }
+
+  // stalls, benches, lamps, bunting and trees around the park
+  const stall = (x, z, rot, c1, c2, top) => { const g = G(scene, [x, 0, z], [0, rot, 0]); bk(x, z, 1.0);
+    mk(g, B(1.8, 1.0, 1.0), 0xfff3dc, [0, 0.5, 0]); mk(g, B(1.9, 0.12, 1.1), c1, [0, 1.05, 0]);
+    [-0.85, 0.85].forEach(sx => mk(g, Cy(0.05, 0.05, 1.2, 6), 0xffffff, [sx, 1.7, 0.45]));
+    for (let k = 0; k < 6; k++) mk(g, B(0.33, 0.12, 1.25), k % 2 ? c1 : c2, [-0.83 + k * 0.33, 2.32, 0.1], [0.25, 0, 0]);
+    top(g); };
+  stall(-4.6, 31.8, 0.5, 0xff7eb6, 0xffffff, g => { [-0.5, 0, 0.5].forEach((x, i) => { mk(g, Co(0.13, 0.35, 10), 0xe8c27a, [x, 1.25, 0.15], [Math.PI, 0, 0]); mk(g, S(0.15, 10, 8), pastel[i * 2], [x, 1.48, 0.15]); }); });
+  stall(4.8, 31.6, -0.5, 0x5ec8ff, 0xffffff, g => { [-0.5, 0.1, 0.6].forEach((x, i) => { mk(g, Cy(0.015, 0.015, 0.5, 4), 0xffffff, [x, 1.35, 0.15]); mk(g, S(0.2, 10, 8), pastel[(i * 2 + 1) % 6], [x, 1.7, 0.15], null, [1, 0.8, 1]); }); });
+  [[-3.2, 41.8, 0.9], [3.6, 42.6, -0.9], [-10.8, 40.5, 0.4]].forEach(([x, z, a]) => { const g = G(scene, [x, 0, z], [0, a, 0]); bk(x, z, 0.9);
+    mk(g, B(1.8, 0.1, 0.5), 0xff9a5a, [0, 0.5, 0]); mk(g, B(1.8, 0.4, 0.08), 0xff9a5a, [0, 0.85, -0.22]); [-0.75, 0.75].forEach(lx => mk(g, B(0.1, 0.5, 0.45), 0x555c66, [lx, 0.25, 0])); });
+  const lamps = [[-5.3, 33.5], [5.3, 33.5], [-5.3, 39.6], [5.4, 40.2], [-1.6, 29.2], [1.6, 29.2]];
+  lamps.forEach(([x, z]) => { bk(x, z, 0.25); mk(scene, Cy(0.07, 0.09, 2.8, 8), 0x3a4a6a, [x, 1.4, z]); mk(scene, S(0.22, 12, 10), new THREE.MeshStandardMaterial({ color: 0xfff1b8, emissive: 0xffd77a, emissiveIntensity: 0.6 }), [x, 2.95, z]); });
+  // bunting between the lamps around the plaza
+  [[0, 1], [1, 3], [2, 0], [3, 2]].forEach(([a, b]) => { const [x1, z1] = lamps[a], [x2, z2] = lamps[b];
+    for (let k = 1; k < 9; k++) { const t = k / 9, sag = Math.sin(t * Math.PI) * 0.5; mk(scene, Co(0.13, 0.3, 3), pastel[k % 6], [x1 + (x2 - x1) * t, 2.6 - sag, z1 + (z2 - z1) * t], [Math.PI, Math.atan2(x2 - x1, z2 - z1), 0], [1, 1, 0.25]).castShadow = false; } });
+  // a low hedge with gaps for the paths, and trees behind
+  for (let k = 0; k < 44; k++) { const a = (k / 44) * Math.PI * 2, x = PARK.x + Math.cos(a) * 14.2, z = PARK.z + Math.sin(a) * 8.6;
+    if (z < 31 && Math.abs(x) < 3.5) continue; if (z > 44.6) continue; bush(x, z, 0.75); }
+  [[-14, 42], [14, 41.5], [-9.5, 44.5], [9.8, 44.8], [0, 45.5], [-12.5, 36.5], [12.8, 35.5]].forEach(([x, z]) => tree(x, z, 1.3 + R() * 0.4));
+  return { carousel, horses, wheel, cabins, trampMat: mat, hubY };
 }
 
 export function buildWorld(THREE, opt = {}) {
@@ -327,7 +441,7 @@ export function buildWorld(THREE, opt = {}) {
   for (let i = 0; i < gp.count; i++) {
     const x = gp.getX(i), z = gp.getZ(i), d = Math.hypot(x, z);
     const n = Math.sin(x * 0.7) * Math.cos(z * 0.6) + Math.sin(x * 0.23 + z * 0.31) * 1.5;
-    const out = Math.max(Math.abs(x) - 30, z - 30, -16 - z, 0);
+    const out = Math.max(Math.abs(x) - 30, z - 50, -16 - z, 0);
     if (out > 0) gp.setY(i, out * 0.14 * (1 + n * 0.3));
     const c = new THREE.Color(0x7cc451).lerp(new THREE.Color(0xb6e06a), 0.5 + n * 0.25);
     gc.push(c.r, c.g, c.b);
@@ -488,11 +602,12 @@ export function buildWorld(THREE, opt = {}) {
   [[-30, -45, 14], [-5, -50, 18], [25, -48, 15], [45, -40, 12]].forEach(h => mk(scene, S(h[2], 24, 12), 0x8fbf8a, [h[0], -h[2] * 0.45, h[1]], null, [1.6, 1, 1]).castShadow = false);
 
   buildRegions(THREE, scene, K, R, opt, bk, tree, bush);
+  const park = buildPark(THREE, scene, K, bk, tree, bush);
 
   const camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 300);
   camera.position.set(0.2, 4.4, 13.2);
   camera.lookAt(1.9, 1.9, -1);
-  return { scene, camera, sun, ww, fall, lamp, block, bounds: WORLD_BOUNDS };
+  return { scene, camera, sun, ww, fall, lamp, block, bounds: WORLD_BOUNDS, park };
 }
 
 export function portrait(THREE, v) {

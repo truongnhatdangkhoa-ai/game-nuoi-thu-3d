@@ -147,3 +147,19 @@ test('fish can be fed to the pet', async () => {
   assert.equal(s.food.goldfish, 0);
   assert.ok(s.pets.spirit.hunger > 60);
 });
+
+test('rides in the park spend energy, cheer the pet up and count for the quest', () => {
+  const s = G.newState(T0), p = G.activePet(s);
+  p.happy = 50; const e0 = s.player.energy, pe0 = p.energy;
+  const r = G.ride(s, 'wheel', T0);
+  assert.ok(r.ok, r.msg);
+  assert.equal(s.player.energy, e0 - 5);
+  assert.equal(p.happy, 75);
+  assert.ok(p.energy < pe0);
+  assert.equal(s.quests.progress.park, 1);
+  s.player.energy = 1;
+  assert.equal(G.canRide(s, 'carousel', T0).ok, false);
+  assert.equal(G.ride(s, 'nope', T0).ok, false);
+  s.player.energy = 50; s.sleepUntil = T0 + 60000;
+  assert.match(G.canRide(s, 'trampoline', T0).msg, /ngủ/);
+});

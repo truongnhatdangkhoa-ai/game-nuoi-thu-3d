@@ -1,7 +1,7 @@
 // Live 3D stage: the garden, the active pet, its animations and effects.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildWorld, buildPet, kit, PETS, POND, DOCK, FARM_PLOTS, fishMesh } from './world.js';
+import { buildWorld, buildPet, kit, PETS, POND, DOCK, FARM_PLOTS, RIDES, fishMesh } from './world.js';
 import { PET_MODELS } from './models.js';
 
 const PET_POS = new THREE.Vector3(0, 0.14, 0.2);
@@ -157,7 +157,9 @@ export class Stage {
     this.scene = w.scene; this.camera = w.camera; this.ww = w.ww;
     this.sun = w.sun; this.scene.add(this.sun.target);
     this.block = w.block; this.bounds = w.bounds;
-    this.drawGroups = mergeStatic(this.scene, [this.ww, w.fall]);
+    this.park = w.park;
+    this.drawGroups = mergeStatic(this.scene, [this.ww, w.fall, w.park.carousel, w.park.wheel, w.park.trampMat]);
+    this.rideState = null;
     this.tex = makeTextures();
     this.props = buildProps();
     this.pen = new THREE.Group(); this.pen.position.copy(PET_POS); this.pen.scale.setScalar(PET_SCALE); this.scene.add(this.pen);
@@ -211,9 +213,108 @@ export class Stage {
     this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
     const hits = this.raycaster.intersectObjects(this.plots.map(p => p.hit), false);
     if (hits.length) return { type: 'plot', i: hits[0].object.userData.plot };
+    const rh = this.raycaster.intersectObjects([this.park.carousel, this.park.wheel], true);
+    if (rh.length && rh[0].distance < 60) { for (let o = rh[0].object; o; o = o.parent) { if (o === this.park.carousel) return { type: 'ride', id: 'carousel' }; if (o === this.park.wheel) return { type: 'ride', id: 'wheel' }; } }
     const hit = new THREE.Vector3();
+    if (this.raycaster.ray.intersectPlane(this.ground, hit)) { const rid = this.rideAt(hit.x, hit.z); if (rid) return { type: 'ride', id: rid }; }
     if (this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.1), hit) && this.inPond(hit.x, hit.z, 0) && !this.onDock(hit.x, hit.z)) return { type: 'pond' };
     return null;
+  }
+  // Which ride a ground point is on, or null.
+  rideAt(x, z) { for (const [id, r] of Object.entries(RIDES)) if (Math.hypot(x - r.x, z - r.z) < r.r + 0.2) return id; return null; }
+  get riding() { return !!this.rideState; }
+  nearPark() { const p = this.pen.position; return p.z > 29 && Math.abs(p.x) < 15; }
+  // Walk to the ride's waiting spot. From the north the pet goes through the gate first.
+  goRide(id, arrive, fail) {
+    const r = RIDES[id], pen = this.pen.position, pts = [];
+    if (pen.z < 30) { pts.push(new THREE.Vector3(0, 0, 28.5)); pts.push(new THREE.Vector3(0, 0, 32)); }
+    pts.push(new THREE.Vector3(r.stand.x, 0, r.stand.z));
+    this.goTo(pts, Math.atan2(r.x - r.stand.x, r.z - r.stand.z), arrive, fail);
+  }
+  goPark(arrive, fail) { this.goTo([new THREE.Vector3(0, 0, 28.5), new THREE.Vector3(0, 0, 32.6)], 0, arrive, fail); }
+  // Get on a ride: hop on, ride for a while, hop off, then call done.
+  startRide(id, done) {
+    const P = this.park; if (!P || this.rideState) return false;
+    this.cancelGo(); this.walk.keys.clear(); this.marker.visible = false;
+    const st = { id, t: 0, phase: 'on', done, from: this.pen.position.clone(), turned: 0, bounces: 0 };
+    if (id === 'carousel') {
+      // the horse closest to the pet
+      let best = 0, bd = 1e9; const v = new THREE.Vector3();
+      P.horses.forEach((h, k) => { h.getWorldPosition(v); const d = v.distanceTo(this.pen.position); if (d < bd) { bd = d; best = k; } });
+      st.seat = P.horses[best]; st.dur = 8; st.k = 0.72;
+    } else if (id === 'wheel') {
+      let best = 0, by = 1e9; const v = new THREE.Vector3();
+      P.cabins.forEach((c, k) => { c.getWorldPosition(v); if (v.y < by) { by = v.y; best = k; } });
+      st.seat = P.cabins[best]; st.k = 0.7;
+    } else { st.k = 1; st.dur = 5.6; }
+    // step the camera back so the whole ride shows, and put it back afterwards
+    if (!this.overview) this.facePark();
+    st.dist0 = this.distTarget; if (!this.overview) this.distTarget = Math.max(this.distTarget, id === 'wheel' ? 2.6 : 2.0);
+    this.rideState = st;
+    return true;
+  }
+  seatPos(st, out) {
+    if (st.id === 'carousel') return st.seat.localToWorld(out.set(-0.05, 0.24, 0));
+    if (st.id === 'wheel') return st.seat.localToWorld(out.set(0, -0.97, 0));
+    const r = RIDES.trampoline; return out.set(r.x, 0.56, r.z);
+  }
+  stepRide(dt) {
+    const st = this.rideState, P = this.park, pen = this.pen.position, v = new THREE.Vector3();
+    st.t += dt;
+    const hop = 0.7, base = PET_SCALE;
+    if (st.phase === 'on') {
+      const k = Math.min(1, st.t / hop); this.seatPos(st, v);
+      pen.lerpVectors(st.from, v, k); pen.y += Math.sin(k * Math.PI) * 1.2;
+      this.pen.scale.setScalar(base * (1 + (st.k - 1) * k));
+      this.petRoot.rotation.y = Math.atan2(v.x - st.from.x, v.z - st.from.z) - this.pen.rotation.y;
+      if (k >= 1) { st.phase = 'ride'; st.t = 0; st.w0 = P.wheel.rotation.z; }
+      return;
+    }
+    if (st.phase === 'ride') {
+      let end = false;
+      if (st.id === 'carousel') {
+        this.seatPos(st, v); pen.copy(v);
+        // face along the way the platform turns
+        const c = RIDES.carousel; this.petRoot.rotation.y = Math.atan2(-(v.z - c.z), v.x - c.x) + Math.PI - this.pen.rotation.y;
+        end = st.t > st.dur;
+        if (Math.random() < dt * 1.5) this.spawn('note', v.clone().add(new THREE.Vector3(0, 1.2, 0)), new THREE.Vector3(0, 0.7, 0), 1.2, 0.26);
+      } else if (st.id === 'wheel') {
+        this.seatPos(st, v); pen.copy(v);
+        this.petRoot.rotation.y = Math.PI - this.pen.rotation.y;
+        end = Math.abs(P.wheel.rotation.z - st.w0) >= Math.PI * 2;
+        if (Math.random() < dt * 0.8) this.spawn('heart', v.clone().add(new THREE.Vector3(0, 1.2, 0)), new THREE.Vector3(0, 0.6, 0), 1.3, 0.28);
+      } else {
+        // five bounces, each a little higher
+        const per = st.dur / 5, i = Math.min(4, Math.floor(st.t / per)), f = (st.t % per) / per;
+        this.seatPos(st, v); pen.copy(v); pen.y += Math.sin(f * Math.PI) * (1.4 + i * 0.25);
+        P.trampMat.position.y = 0.52 - Math.max(0, 0.12 - Math.sin(f * Math.PI) * 0.6);
+        this.petRoot.rotation.y = -this.pen.rotation.y + st.t * 1.1;
+        if (i > st.bounces) { st.bounces = i; this.burst('star', 3, 2); }
+        end = st.t >= st.dur;
+      }
+      if (end) { st.phase = 'off'; st.t = 0; st.at = pen.clone(); if (P.trampMat) P.trampMat.position.y = 0.52; }
+      return;
+    }
+    const k = Math.min(1, st.t / hop);
+    pen.lerpVectors(st.at, st.from, k); pen.y += Math.sin(k * Math.PI) * 1.2;
+    this.pen.scale.setScalar(base * (st.k + (1 - st.k) * k));
+    if (k >= 1) {
+      pen.copy(st.from); this.pen.scale.setScalar(base); this.rideState = null;
+      if (!this.overview && st.dist0 != null) this.distTarget = st.dist0;
+      this.walk.face = Math.atan2(st.from.x - st.at.x, st.from.z - st.at.z); this.walk.idle = -3;
+      this.burst('heart', 4, 3);
+      if (st.done) st.done();
+    }
+  }
+  // The rides keep turning slowly; faster while the pet is on them.
+  animateRides(dt, t) {
+    const P = this.park; if (!P) return;
+    const st = this.rideState, on = st && st.phase === 'ride';
+    P.carousel.rotation.y += dt * (on && st.id === 'carousel' ? 0.9 : 0.25);
+    P.horses.forEach((h, k) => { h.position.y = 1.0 + Math.sin(t * (on && st.id === 'carousel' ? 3 : 1.6) + k * 1.3) * 0.22; });
+    P.wheel.rotation.z -= dt * (on && st.id === 'wheel' ? 0.72 : 0.12);
+    P.cabins.forEach(c => { c.rotation.z = -P.wheel.rotation.z + Math.sin(t * 1.3 + c.id) * 0.04; });
+    P.carousel.updateMatrixWorld(true); P.wheel.updateMatrixWorld(true);
   }
   inPond(x, z, m = 0.35) { return ((x - POND.x) / (POND.rx + m)) ** 2 + ((z - POND.z) / (POND.rz + m)) ** 2 < 1; }
   // Dock coordinates: lx runs from the shore (0) out over the water (-len); lz across.
@@ -285,6 +386,7 @@ export class Stage {
     return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, d };
   }
   // Turn the camera so it looks at the farm from the south-west.
+  facePark() { const t = Math.PI; let d = ((t - this.yawTarget) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI; this.yawTarget += d; }
   faceFarm() { const t = -0.6; let d = ((t - this.yawTarget) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI; this.yawTarget += d; }
 
   // ---------- fishing ----------
@@ -542,6 +644,7 @@ export class Stage {
 
   stepWalk(dt) {
     const w = this.walk, pen = this.pen.position;
+    if (this.rideState) { this.stepRide(dt); this.pen.updateMatrixWorld(); this.followCam(dt); return; }
     let dx = 0, dz = 0;
     const busy = this.sleeping || (this.fx && this.fx.kind !== 'pat' && this.fx.kind !== 'dig');
     if (busy) { if (w.target) this.cancelGo(); w.target = null; }
@@ -588,11 +691,15 @@ export class Stage {
     let diff = Math.atan2(Math.sin(want - this.petRoot.rotation.y), Math.cos(want - this.petRoot.rotation.y));
     this.petRoot.rotation.y += diff * Math.min(1, dt * (w.moving ? 10 : 4));
     this.pen.updateMatrixWorld();
-    // the camera and the sun's shadow follow the pet
+    this.followCam(dt);
+    if (this.marker.visible) { const m = this.marker; m.userData.t = (m.userData.t || 0) + dt; const k = 1 + Math.sin(m.userData.t * 6) * 0.12; m.scale.set(k, k, k); }
+  }
+  // The camera and the sun's shadow follow the pet.
+  followCam(dt) {
+    const pen = this.pen.position;
     const pivTo = this.overview ? new THREE.Vector3((this.bounds.minX + this.bounds.maxX) / 2, 0, (this.bounds.minZ + this.bounds.maxZ) / 2) : pen;
     this.camPiv.lerp(pivTo, 1 - Math.pow(this.overview ? 0.15 : 0.03, dt));
     this.sun.position.set(this.camPiv.x - 8, 14, this.camPiv.z + 9); this.sun.target.position.copy(this.camPiv); this.sun.target.updateMatrixWorld();
-    if (this.marker.visible) { const m = this.marker; m.userData.t = (m.userData.t || 0) + dt; const k = 1 + Math.sin(m.userData.t * 6) * 0.12; m.scale.set(k, k, k); }
   }
 
   // World point just above the pet's head, for the mood bubble.
@@ -647,6 +754,7 @@ export class Stage {
     this.t += dt; const t = this.t;
     if (this.turnKeys && this.turnKeys.size) this.yawTarget += ((this.turnKeys.has('l') ? 1 : 0) - (this.turnKeys.has('r') ? 1 : 0)) * dt * 2.2;
     this.yaw += (this.yawTarget - this.yaw) * Math.min(1, dt * 8);
+    this.animateRides(dt, t);
     this.stepWalk(dt);
     this.placeCamera(dt);
     this.stepFishing(dt);

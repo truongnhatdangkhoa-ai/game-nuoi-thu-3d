@@ -58,8 +58,10 @@ const minimap = new Minimap(app, {
     if (fishing.on) fishing.stop();
     sfx('click');
     const plot = FARM_PLOTS.findIndex(p => Math.abs(p.x - x) < 1.2 && Math.abs(p.z - z) < 1.0);
+    if (stage.riding) { ui.toast('Bé đang chơi, chờ chút nhé'); return; }
     if (plot >= 0) { goPlot(plot); return; }
     if (stage.inPond(x, z, 0) && !stage.onDock(x, z)) { goFish(); return; }
+    const rid = stage.rideAt(x, z); if (rid) { goRide(rid); return; }
     stage.walkToPoint(x, z);
   },
 });
@@ -164,9 +166,11 @@ function bindCanvas() {
       return;
     }
     if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi dạo nhé'); return; }
+    if (stage.riding) return;
     const spot = stage.pickSpot(nx, ny);
     if (spot && spot.type === 'plot') { sfx('click'); goPlot(spot.i); return; }
     if (spot && spot.type === 'pond') { sfx('click'); goFish(); return; }
+    if (spot && spot.type === 'ride') { sfx('click'); goRide(spot.id); return; }
     if (stage.walkTo(nx, ny)) sfx('click');
   };
   canvas.addEventListener('pointerup', up);
@@ -209,6 +213,32 @@ function goFish() {
   stage.goFish(() => fishing.start(), () => ui.toast('Bé chưa ra được bến câu, thử chạm lại nhé'));
 }
 
+// ---------- amusement park ----------
+function goPark() {
+  if (!stage) { ui.toast('Khu vui chơi chỉ có ở chế độ 3D', 'bad'); return; }
+  if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi chơi nhé'); return; }
+  if (stage.riding) return;
+  if (fishing.on) fishing.stop();
+  ui.close();
+  if (stage.nearPark()) { ui.toast('Bé đang ở khu vui chơi rồi, chạm vào trò chơi để bé chơi'); return; }
+  ui.toast('Bé đi tới khu vui chơi', 'good');
+  stage.facePark();
+  stage.goPark(() => ui.toast('Chạm vào ngựa gỗ, đu quay hoặc bạt nhún để bé chơi', 'good'), () => ui.toast('Bé chưa tới được khu vui chơi, thử lại nhé'));
+}
+// Walk to a ride, get on, and when the ride ends show what the pet got.
+function goRide(id) {
+  if (!stage || stage.riding) return;
+  const can = G.canRide(state, id, now());
+  if (!can.ok) { ui.toast(can.msg, 'bad'); sfx('error'); return; }
+  if (fishing.on) fishing.stop();
+  stage.goRide(id, () => {
+    const res = G.ride(state, id, now());
+    if (!res.ok) { run(res); return; }
+    sfx('play'); afterChange();
+    stage.startRide(id, () => { ui.toast(res.msg, 'good'); handleEvents(res.events); afterChange(); });
+  }, () => ui.toast('Bé chưa tới được trò chơi đó, thử chạm lại nhé'));
+}
+
 // ---------- actions ----------
 const FX_SOUND = { eat: 'eat', play: 'play', bath: 'bath', train: 'train', sleep: 'sleep', pat: 'pat', evolve: 'evolve', hatch: 'level', egg: 'coin' };
 function run(res, opt = {}) {
@@ -246,6 +276,7 @@ function persist() {
 }
 
 const H = {
+  'go-park': () => goPark(),
   'fish-pull': () => fishing.pull(),
   'fish-stop': () => fishing.stop(),
   zoom: a => { if (stage) { stage.zoom(a === 'in' ? 0.75 : 1.33); sfx('click'); } },
@@ -255,9 +286,10 @@ const H = {
   'close-picker': () => ui.hidePicker(),
   dev: a => { const msg = devRun(state, a, now()); G.tick(state, now()); afterChange(); labels.refresh(state, now()); ui.toast(msg, 'good'); sfx('coin'); ui.renderModal(true); }, // TEST:
   close: () => ui.close(),
-  home: () => { if (!stage) return; if (stage.isHome()) { ui.toast('Bé đang ở nhà rồi'); return; } stage.walkHome(); ui.toast('Bé đang đi về nhà', 'good'); sfx('click'); },
+  home: () => { if (!stage) return; if (stage.riding) { ui.toast('Bé đang chơi, chờ chút nhé'); return; } if (stage.isHome()) { ui.toast('Bé đang ở nhà rồi'); return; } stage.walkHome(); ui.toast('Bé đang đi về nhà', 'good'); sfx('click'); },
   tab: a => { const [m, t] = a.split(':'); ui.tab[m] = t; ui.renderModal(true); sfx('click'); },
   action: a => {
+    if (stage && stage.riding) { ui.toast('Bé đang chơi, chờ chút nhé'); return; }
     if (a === 'feed') {
       const kinds = Object.keys(FOODS).filter(k => state.food[k] > 0);
       if (kinds.length > 1) { if (ui.pickerOpen()) ui.hidePicker(); else ui.showPicker(); return; }
@@ -333,6 +365,7 @@ function hints() {
   const set = state.settings;
   if (!set.farmHint && stage.nearFarm()) { set.farmHint = true; ui.toast('Chạm vào ô đất để bé thu hoạch hoặc gieo hạt', 'good'); persist(); }
   else if (!set.pondHint && stage.nearPond()) { set.pondHint = true; ui.toast('Chạm vào mặt ao để bé ra bến gỗ câu cá', 'good'); persist(); }
+  else if (!set.parkHint && stage.nearPark()) { set.parkHint = true; ui.toast('Chạm vào ngựa gỗ, đu quay hoặc bạt nhún để bé chơi', 'good'); persist(); }
 }
 
 // ---------- loop ----------

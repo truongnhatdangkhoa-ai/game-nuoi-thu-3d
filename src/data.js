@@ -11,6 +11,12 @@ export const FOODS = {
 
 // Fishing at the pond. Each cast costs player energy; w = chance weights for an ok, good or perfect pull.
 export const FISHING = { energy: 4, xp: 5 };
+// Rides in the amusement park. energy = the player's energy; tired = the pet's energy it uses.
+export const RIDE_INFO = {
+  carousel: { name: 'Ngựa gỗ xoay', energy: 3, tired: 4, happy: 18, xp: 4 },
+  wheel: { name: 'Đu quay', energy: 5, tired: 3, happy: 25, xp: 6 },
+  trampoline: { name: 'Bạt nhún', energy: 3, tired: 6, happy: 15, xp: 4 },
+};
 export const CATCHES = [
   { id: 'small', name: 'Cá nhỏ', w: [70, 45, 25], reward: { food: { fish: 1 } } },
   { id: 'big', name: 'Cá to', w: [20, 32, 35], reward: { food: { fish: 3 } } },
@@ -46,6 +52,7 @@ export const QUESTS = [
   { id: 'train', name: 'Huấn luyện 2 lần', goal: 2, reward: { gems: 5 } },
   { id: 'harvest', name: 'Thu hoạch ở trang trại 2 lần', goal: 2, reward: { gold: 120 } },
   { id: 'fish', name: 'Câu được 2 con cá ở ao', goal: 2, reward: { gold: 100 } },
+  { id: 'park', name: 'Chơi 2 trò ở khu vui chơi', goal: 2, reward: { gold: 120 } },
   { id: 'battle', name: 'Thắng 1 trận thi đấu', goal: 1, reward: { gems: 10 } },
 ];
 
