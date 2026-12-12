@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildWorld, buildPet, kit, PETS, POND, DOCK, FARM_PLOTS, RIDES, SOUTH_RIDES, POOL, TOWER, STAIR, inPool, fishMesh } from './world.js';
 import { trackAt } from './track.js';
 import { SLIDE_START } from './layouts.js';
-import { PET_MODELS } from './models.js';
+import { PET_MODELS, PROP_MODELS } from './models.js';
 import { rigModel, poseRig } from './rig.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -163,7 +163,11 @@ export class Stage {
     this.block = w.block; this.bounds = w.bounds;
     this.park = w.park;
     this.south = w.park.south;
-    this.drawGroups = mergeStatic(this.scene, [this.ww, w.fall, w.park.carousel, w.park.wheel, w.park.trampMat, ...w.park.south.cars]);
+    this.drawGroups = mergeStatic(this.scene, [this.ww, w.fall, w.park.carousel, w.park.wheel, w.park.trampMat, ...w.park.south.cars, w.flora.tree, w.flora.mushroom]);
+    // built-in trees and mushrooms stay (merged) until their Meshy model is ready, and if it fails
+    this.flora = w.flora; this.spots = w.spots;
+    for (const k in w.flora) this.drawGroups += mergeStatic(w.flora[k], []);
+    this.propsReady = Promise.all(Object.keys(PROP_MODELS).filter(k => PROP_MODELS[k].data && w.spots[k] && w.spots[k].length).map(k => this.loadProp(k, PROP_MODELS[k])));
     this.rideState = null;
     this.tex = makeTextures();
     this.props = buildProps();
@@ -740,6 +744,49 @@ export class Stage {
         this.mixer.clipAction(clip).play();
       }
     } catch (e) { console.warn('Không tải được mô hình', id, e); if (this.onModelError) this.onModelError(id, e); }
+  }
+
+  // Swap the built-in trees or mushrooms for a Meshy model, one instanced copy per spot.
+  async loadProp(kind, cfg) {
+    try {
+      if (!this.loader) this.loader = new GLTFLoader();
+      const src = cfg.data;
+      const gltf = typeof src === 'string' ? await this.loader.loadAsync(src)
+        : await new Promise((res, rej) => this.loader.parse(src.buffer.slice(src.byteOffset, src.byteOffset + src.byteLength), '', res, rej));
+      let tex = null;
+      if (cfg.texture) { tex = await new THREE.TextureLoader().loadAsync(cfg.texture); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; }
+      const root = gltf.scene; root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+      const s = cfg.height / (size.y || 1);
+      // model space -> standing on the ground, centred, cfg.height tall
+      const norm = new THREE.Matrix4().makeScale(s, s, s).multiply(new THREE.Matrix4().makeTranslation(-c.x, -box.min.y - size.y * (cfg.sink || 0), -c.z));
+      const list = this.spots[kind], out = new THREE.Group();
+      const spot = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), m = new THREE.Matrix4(), col = new THREE.Color();
+      // one instanced mesh per 16-unit patch of the map, so patches out of view (and out of the sun's shadow box) are skipped
+      const cells = new Map();
+      list.forEach((p, i) => { const key = Math.floor(p.x / 16) + ',' + Math.floor(p.z / 16); if (!cells.has(key)) cells.set(key, []); cells.get(key).push(i); });
+      root.traverse(o => {
+        if (!o.isMesh) return;
+        const mat = o.material.clone(); if (tex) { mat.map = tex; mat.needsUpdate = true; }
+        for (const idx of cells.values()) {
+          const inst = new THREE.InstancedMesh(o.geometry, mat, idx.length);
+          idx.forEach((i, n) => {
+            const p = list[i];
+            spot.compose(new THREE.Vector3(p.x, 0, p.z), q.setFromAxisAngle(up, p.ry), new THREE.Vector3(p.k, p.k, p.k));
+            inst.setMatrixAt(n, m.copy(spot).multiply(norm).multiply(o.matrixWorld));
+            const v = p.dark ? 0.82 : 0.92 + ((i * 37) % 9) / 100; inst.setColorAt(n, col.setRGB(v, v, v));
+          });
+          inst.castShadow = true; inst.receiveShadow = true;
+          inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+          inst.computeBoundingSphere();
+          out.add(inst);
+        }
+      });
+      out.userData.kind = kind;
+      this.scene.add(out);
+      this.flora[kind].visible = false;
+      this.propModels = this.propModels || {}; this.propModels[kind] = out;
+    } catch (e) { console.warn('Không tải được mô hình cảnh vật', kind, e); }
   }
 
   setMood(m) { this.mood = m; this.sleeping = m === 'sleep'; }

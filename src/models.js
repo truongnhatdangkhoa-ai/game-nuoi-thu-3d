@@ -36,5 +36,13 @@ export const PET_MODELS = {
   },
 };
 
+// Scenery from Meshy's free community library (CC0), reduced for phones. Each one replaces the built-in shape of the same
+// kind everywhere on the map (see spots in world.js). height is how tall it stands for a size-1 spot, in world units,
+// matching the built-in shape it replaces.
+export const PROP_MODELS = {
+  tree: { data: null, texture: null, height: 4.3, sink: 0.03, credit: 'Mô hình Cây tròn của boyspider92 trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  mushroom: { data: null, texture: null, height: 0.62, sink: 0.01, credit: 'Mô hình Nấm đỏ trong thư viện cộng đồng Meshy, giấy phép CC0' },
+};
+
 // Credits for the models in use, for the settings screen.
-export const MODEL_CREDITS = Object.values(PET_MODELS).map(m => m.credit).filter(Boolean);
+export const MODEL_CREDITS = [...Object.values(PET_MODELS), ...Object.values(PROP_MODELS)].map(m => m.credit).filter(Boolean);

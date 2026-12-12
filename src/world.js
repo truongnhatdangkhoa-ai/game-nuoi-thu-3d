@@ -204,7 +204,7 @@ export const RIDES = {
 export const FARM_PLOTS = [0, 1, 2, 3, 4, 5].map(i => ({ x: 14.5 + (i % 3) * 2.6, z: 3.5 + Math.floor(i / 3) * 2.4 }));
 
 // The wider map around the home garden: farm to the east, pond to the west, meadow and playground to the south.
-function buildRegions(THREE, scene, K, R, opt, bk, tree, bush) {
+function buildRegions(THREE, scene, K, R, opt, bk, tree, bush, shroom) {
   const { mk, S, B, Cy, Co, G } = K;
   const low = !!opt.low;
   const pond = POND;
@@ -285,8 +285,7 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush) {
   mk(slide, B(2.2, 0.08, 0.8), 0x4fb3e8, [0.55, 0.85, 0], [0, 0, -0.68]); for (let i = 0; i < 5; i++) mk(slide, B(0.08, 0.06, 0.8), 0xffffff, [-1.3, 0.25 + i * 0.3, 0]);
   tree(9.5, 21.5, 2.0); tree(-11, 22, 1.5, 0x4f9e3e, 0x75c255);
   for (let i = 0; i < (low ? 10 : 22); i++) { const x = -9 + R() * 18, z = 21 + R() * 4.5; if (nearPath(x, z)) continue; const k = 0.5 + R() * 0.6;
-    mk(scene, Cy(0.09 * k, 0.12 * k, 0.35 * k, 6), 0xfff4e0, [x, 0.17 * k, z]); mk(scene, new THREE.SphereGeometry(0.28 * k, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xe0453a, [x, 0.33 * k, z]);
-    [[0.12, 0.4], [-0.1, 0.42]].forEach(d => mk(scene, S(0.04 * k, 6, 4), 0xffffff, [x + d[0] * k, d[1] * k + 0.02, z + 0.15 * k])); }
+    shroom(x, z, k); }
 
   // trees and bushes around the edge, and some inside
   const clear = (x, z, m) => !inPond(x, z, 1.5) && Math.hypot(x, z) > 7 && !nearPath(x, z, m) && !(x > 12 && x < 25 && z > 0 && z < 13) && !(x > -8 && x < 7 && z > 14 && z < 21) && !(x > -15 && x < 15 && z > 21 && z < 46);
@@ -742,8 +741,13 @@ export function buildWorld(THREE, opt = {}) {
   const pond = mk(scene, Cy(3.4, 3.4, 0.05, 40), water, [4.2, 0.05, -16.5], null, [1.4, 1, 0.8]); pond.castShadow = false;
 
   // trees
+  // Trees and mushrooms go in their own groups so a Meshy model can replace them (see PROP_MODELS in models.js);
+  // spots keeps where each one stands, how big it is and which way it turns.
+  const flora = { tree: G(scene), mushroom: G(scene) };
+  const spots = { tree: [], mushroom: [] };
   function tree(x, z, k, c1 = 0x5fae46, c2 = 0x80c95a) {
-    const t = G(scene, [x, 0, z], [0, R() * 6, 0], k);
+    const t = G(flora.tree, [x, 0, z], [0, R() * 6, 0], k);
+    spots.tree.push({ x, z, k, ry: t.rotation.y, dark: c1 === 0x4f9e3e });
     bk(x, z, 0.5 * k);
     mk(t, Cy(0.22, 0.34, 2.2, 10), 0x7a5536, [0, 1.1, 0]);
     const blobs = [[0, 2.7, 0, 1.3], [0.9, 2.4, 0.2, 0.95], [-0.9, 2.5, -0.1, 1.0], [0.2, 3.5, 0.1, 0.95], [-0.3, 2.6, 0.8, 0.85], [0.4, 2.5, -0.8, 0.9]];
@@ -774,14 +778,20 @@ export function buildWorld(THREE, opt = {}) {
   // distant hills
   [[-30, -45, 14], [-5, -50, 18], [25, -48, 15], [45, -40, 12]].forEach(h => mk(scene, S(h[2], 24, 12), 0x8fbf8a, [h[0], -h[2] * 0.45, h[1]], null, [1.6, 1, 1]).castShadow = false);
 
-  buildRegions(THREE, scene, K, R, opt, bk, tree, bush);
+  function shroom(x, z, k) {
+    const g = G(flora.mushroom, [x, 0, z], null, k);
+    spots.mushroom.push({ x, z, k, ry: (x * 7.3 + z * 3.1) % (Math.PI * 2), dark: false });
+    mk(g, Cy(0.09, 0.12, 0.35, 6), 0xfff4e0, [0, 0.17, 0]); mk(g, new THREE.SphereGeometry(0.28, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xe0453a, [0, 0.33, 0]);
+    [[0.12, 0.4], [-0.1, 0.42]].forEach(d => mk(g, S(0.04, 6, 4), 0xffffff, [d[0], d[1] + 0.02 / k, 0.15]));
+  }
+  buildRegions(THREE, scene, K, R, opt, bk, tree, bush, shroom);
   const park = buildPark(THREE, scene, K, bk, tree, bush);
   park.south = buildSouth(THREE, scene, K, bk, tree, bush);
 
   const camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 300);
   camera.position.set(0.2, 4.4, 13.2);
   camera.lookAt(1.9, 1.9, -1);
-  return { scene, camera, sun, ww, fall, lamp, block, bounds: WORLD_BOUNDS, park };
+  return { scene, camera, sun, ww, fall, lamp, block, bounds: WORLD_BOUNDS, park, flora, spots };
 }
 
 export function portrait(THREE, v) {

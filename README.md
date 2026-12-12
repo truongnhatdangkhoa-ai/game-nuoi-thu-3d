@@ -49,6 +49,12 @@ Mỗi con thú hiện được dựng bằng khối hình trong `src/world.js`. 
 - Kiểm tra: `tools/rig-check.mjs` (tô màu từng vùng và chụp các tư thế), `tools/pet-model-check.mjs id` (chạy trong game), `tools/model-portrait.mjs` (ảnh trong bộ sưu tập).
 - Mô hình từ gói miễn phí của Meshy theo giấy phép CC BY 4.0, cần ghi công. Dòng ghi công nằm trong mục Cài đặt của game.
 
+### Cảnh vật từ thư viện miễn phí của Meshy (cây, nấm...)
+
+- Khai báo trong `PROP_MODELS` (`src/models.js`), gắn file trong `src/assets.js`. Mỗi mô hình thay cho khối hình cùng loại ở mọi chỗ trên bản đồ (danh sách chỗ đứng là `spots` trong `src/world.js`). Nếu mô hình không tải được, khối hình cũ vẫn hiện.
+- Giảm còn khoảng 1.000–2.600 tam giác, ảnh màu 512 px, chỉ giữ ảnh màu chính. Mỗi loại vẽ bằng `InstancedMesh`, chia theo từng ô 16 m để phần ngoài màn hình được bỏ qua.
+- Kiểm tra: `tools/prop-check.mjs` (đặt ảnh màu thô 512×512 `<loại>.rgba` vào `/tmp/props`).
+
 Luật chơi không đổi. Nếu file có hoạt cảnh (animation), game tự phát hoạt cảnh tên `idle` (hoặc hoạt cảnh đầu tiên); các động tác ăn, chơi, nhảy vẫn chạy như cũ. Ảnh chân dung trong menu vẫn là ảnh cũ cho tới khi bạn thay file `assets/pets/<tên>.png`.
 
 ## Dành cho người sửa code
