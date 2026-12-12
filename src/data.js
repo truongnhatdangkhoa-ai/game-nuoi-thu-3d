@@ -5,7 +5,18 @@ export const FOODS = {
   berry: { name: 'Dâu rừng', hunger: 12, happy: 10 },
   pumpkin: { name: 'Bí ngô', hunger: 32, happy: 12 },
   cake: { name: 'Bánh kem', hunger: 35, happy: 22, price: { gold: 80 } },
+  fish: { name: 'Cá tươi', hunger: 22, happy: 10 },
+  goldfish: { name: 'Cá chép vàng', hunger: 30, happy: 25 },
 };
+
+// Fishing at the pond. Each cast costs player energy; w = chance weights for an ok, good or perfect pull.
+export const FISHING = { energy: 4, xp: 5 };
+export const CATCHES = [
+  { id: 'small', name: 'Cá nhỏ', w: [70, 45, 25], reward: { food: { fish: 1 } } },
+  { id: 'big', name: 'Cá to', w: [20, 32, 35], reward: { food: { fish: 3 } } },
+  { id: 'carp', name: 'Cá chép vàng', w: [9, 20, 30], reward: { food: { goldfish: 1 } } },
+  { id: 'chest', name: 'Rương kho báu', w: [1, 3, 10], reward: { gold: 150, gems: 3 } },
+];
 
 export const ITEMS = {
   soap: { name: 'Xà phòng', desc: 'Dùng để tắm cho bé', price: { gold: 30 } },
@@ -34,6 +45,7 @@ export const QUESTS = [
   { id: 'bath', name: 'Tắm cho thú 1 lần', goal: 1, reward: { gold: 60 } },
   { id: 'train', name: 'Huấn luyện 2 lần', goal: 2, reward: { gems: 5 } },
   { id: 'harvest', name: 'Thu hoạch ở trang trại 2 lần', goal: 2, reward: { gold: 120 } },
+  { id: 'fish', name: 'Câu được 2 con cá ở ao', goal: 2, reward: { gold: 100 } },
   { id: 'battle', name: 'Thắng 1 trận thi đấu', goal: 1, reward: { gems: 10 } },
 ];
 

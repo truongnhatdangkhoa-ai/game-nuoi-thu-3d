@@ -1,7 +1,7 @@
 // Live 3D stage: the garden, the active pet, its animations and effects.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildWorld, buildPet, kit, PETS } from './world.js';
+import { buildWorld, buildPet, kit, PETS, POND, DOCK, FARM_PLOTS, fishMesh } from './world.js';
 import { PET_MODELS } from './models.js';
 
 const PET_POS = new THREE.Vector3(0, 0.14, 0.2);
@@ -115,6 +115,39 @@ function buildProps() {
   return { bowl, ball, tub, dumb, egg, aura, halo };
 }
 
+// Live farm plots: soil, a lock for unopened plots, crops that grow with the save.
+const CROP_MATS = {};
+function cropMat(c) { return CROP_MATS[c] || (CROP_MATS[c] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 })); }
+function cropModel(kind) {
+  const { mk, S, Co, Cy, G } = kit(THREE);
+  const g = G(null);
+  for (let i = 0; i < 6; i++) {
+    const px = -0.7 + (i % 3) * 0.7, pz = -0.4 + Math.floor(i / 3) * 0.8;
+    if (kind === 'carrot') { mk(g, S(0.13, 8, 6), cropMat(0xff8a2a), [px, 0.27, pz], null, [1, 0.7, 1]); mk(g, Co(0.12, 0.42, 5), cropMat(0x4caf50), [px, 0.52, pz]); }
+    else if (kind === 'berry') { mk(g, S(0.24, 10, 8), cropMat(0x3f9e4a), [px, 0.38, pz]); [[0.12, 0.45, 0.14], [-0.13, 0.5, 0.1], [0.02, 0.62, -0.05], [0.15, 0.36, -0.12]].forEach(b => mk(g, S(0.06, 8, 6), cropMat(0xd83a5c), [px + b[0], b[1], pz + b[2]])); }
+    else if (kind === 'pumpkin') { mk(g, S(0.28, 12, 8), cropMat(0xf28c28), [px, 0.4, pz], null, [1, 0.75, 1]); mk(g, Cy(0.03, 0.04, 0.15, 5), cropMat(0x6a4a2c), [px, 0.65, pz]); }
+    else mk(g, Co(0.07, 0.24, 5), cropMat(0x6fcf5a), [px, 0.32, pz]);
+  }
+  return g;
+}
+function buildPlots(scene) {
+  const { mk, B, Cy, T, G } = kit(THREE);
+  const hitMat = new THREE.MeshBasicMaterial();
+  return FARM_PLOTS.map((p, i) => {
+    const g = G(scene, [p.x, 0, p.z]);
+    const soil = mk(g, B(2.1, 0.22, 1.7), i % 2 ? 0x7a4b2a : 0x8f5a33, [0, 0.11, 0]);
+    soil.material = soil.material.clone();
+    const lock = G(g, [0, 0, 0]);
+    mk(lock, Cy(0.05, 0.06, 0.9, 6), 0x7a5233, [0, 0.45, 0.55]);
+    mk(lock, B(0.8, 0.42, 0.06), 0xe8c27a, [0, 0.82, 0.55]);
+    mk(lock, B(0.26, 0.22, 0.1), 0xffc93d, [0, 0.8, 0.6]); mk(lock, T(0.08, 0.025, Math.PI), 0xb8bec9, [0, 0.92, 0.6]);
+    for (let k = 0; k < 7; k++) mk(lock, new THREE.ConeGeometry(0.06, 0.3, 4), 0x6fbf4f, [-0.8 + k * 0.27, 0.36, -0.3 + (k % 2) * 0.35]);
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.0, 1.8), hitMat);
+    hit.position.set(0, 0.5, 0); hit.visible = false; hit.userData.plot = i; g.add(hit);
+    return { g, soil, lock, hit, crop: null, sig: '', p };
+  });
+}
+
 export class Stage {
   // renderer: a THREE.WebGLRenderer the caller made. opts.low trims detail for weaker devices.
   constructor(renderer, opts = {}) {
@@ -133,7 +166,7 @@ export class Stage {
     this.props.egg.visible = false; this.scene.add(this.props.egg);
     this.props.egg.position.set(PET_POS.x + 2.7 * PET_SCALE, PET_POS.y, PET_POS.z + 1.0 * PET_SCALE); this.props.egg.scale.setScalar(PET_SCALE);
     // walking: a tap target or held arrow keys
-    this.walk = { target: null, keys: new Set(), speed: 2.6, moving: false, face: 0, idle: 9, stuck: 0 };
+    this.walk = { target: null, path: [], arrive: null, fail: null, arriveFace: 0, keys: new Set(), speed: 2.6, moving: false, face: 0, idle: 9, stuck: 0 };
     this.camPiv = PET_POS.clone();
     this.marker = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, depthWrite: false }));
     this.marker.rotation.x = -Math.PI / 2; this.marker.visible = false; this.scene.add(this.marker);
@@ -146,7 +179,162 @@ export class Stage {
     this.nextBlink = 2; this.blinkT = -1;
     this.mixer = null; this.loader = null;
     this.raycaster = new THREE.Raycaster();
+    this.plots = buildPlots(this.scene);
+    this.flyers = [];
+    this.fishing = null;
     this.t = 0;
+  }
+
+  // ---------- farm ----------
+  // list[i] = { status: locked|empty|growing|ready, crop, progress }
+  setFarm(list) {
+    this.plots.forEach((pl, i) => {
+      const st = list[i] || { status: 'locked' };
+      const sig = st.status + ':' + (st.crop || '');
+      if (sig !== pl.sig) {
+        pl.sig = sig;
+        if (pl.crop) { pl.g.remove(pl.crop); pl.crop = null; }
+        pl.lock.visible = st.status === 'locked';
+        pl.soil.material.color.set(st.status === 'locked' ? 0x9a7a52 : i % 2 ? 0x7a4b2a : 0x8f5a33);
+        if (st.status === 'growing' || st.status === 'ready') { pl.crop = cropModel(st.crop); pl.g.add(pl.crop); }
+        else if (st.status === 'empty') { pl.crop = cropModel('sprout'); pl.crop.visible = false; pl.g.add(pl.crop); }
+      }
+      pl.status = st.status; pl.cropKind = st.crop;
+      if (pl.crop && st.status === 'growing') pl.crop.scale.setScalar(0.3 + 0.6 * (st.progress || 0));
+      if (pl.crop && st.status === 'ready') pl.crop.scale.setScalar(1);
+    });
+  }
+  // Which plot, or the pond, is under the screen point. null when neither.
+  pickSpot(nx, ny) {
+    this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+    const hits = this.raycaster.intersectObjects(this.plots.map(p => p.hit), false);
+    if (hits.length) return { type: 'plot', i: hits[0].object.userData.plot };
+    const hit = new THREE.Vector3();
+    if (this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.1), hit) && this.inPond(hit.x, hit.z, 0) && !this.onDock(hit.x, hit.z)) return { type: 'pond' };
+    return null;
+  }
+  inPond(x, z, m = 0.35) { return ((x - POND.x) / (POND.rx + m)) ** 2 + ((z - POND.z) / (POND.rz + m)) ** 2 < 1; }
+  // Dock coordinates: lx runs from the shore (0) out over the water (-len); lz across.
+  dockLocal(x, z) { const c = Math.cos(DOCK.ang), s = Math.sin(DOCK.ang), dx = x - DOCK.x, dz = z - DOCK.z; return { lx: dx * c - dz * s, lz: dx * s + dz * c }; }
+  dockWorld(lx, lz = 0) { const c = Math.cos(DOCK.ang), s = Math.sin(DOCK.ang); return new THREE.Vector3(DOCK.x + lx * c + lz * s, 0, DOCK.z - lx * s + lz * c); }
+  onDock(x, z) { const d = this.dockLocal(x, z); return d.lx <= 1.2 && d.lx >= -DOCK.len + 0.2 && Math.abs(d.lz) <= DOCK.w / 2 - 0.2; }
+  inWater(x, z) { return this.inPond(x, z) && !this.onDock(x, z); }
+
+  // Walk through points, then call arrive (or fail if the pet gets stuck or is sent elsewhere).
+  goTo(points, face, arrive, fail) {
+    const w = this.walk;
+    w.keys.clear(); w.path = points.slice(1); w.target = points[0].clone(); w.stuck = 0;
+    w.arrive = arrive; w.fail = fail || null; w.arriveFace = face;
+    this.marker.position.set(points[points.length - 1].x, 0.08, points[points.length - 1].z); this.marker.visible = true; this.marker.userData.t = 0;
+  }
+  // Drop a planned trip. Only a trip that got stuck tells the caller.
+  cancelGo(notify = false) { const w = this.walk, f = w.fail; w.path = []; w.arrive = null; w.fail = null; if (notify && f) f(); }
+  goPlot(i, arrive, fail) {
+    const p = FARM_PLOTS[i], pen = this.pen.position, pts = [];
+    const inside = pen.x > 13 && pen.x < 23.5 && pen.z > 1.6 && pen.z < 12.3;
+    if (!inside) pts.push(new THREE.Vector3(12.0, 0, THREE.MathUtils.clamp(p.z, 2.6, 11)));
+    pts.push(new THREE.Vector3(p.x - 1.35, 0, p.z));
+    this.goTo(pts, Math.PI / 2, arrive, fail);
+  }
+  goFish(arrive, fail) {
+    const pen = this.pen.position, pts = [];
+    if (pen.x < DOCK.x - 0.5 && !this.onDock(pen.x, pen.z)) {
+      const side = pen.z < POND.z ? -1 : 1;
+      if (pen.x < POND.x + 1) pts.push(new THREE.Vector3(POND.x, 0, POND.z + side * (POND.rz + 1.4)));
+      pts.push(new THREE.Vector3(POND.x + POND.rx * 0.75, 0, POND.z + side * (POND.rz * 0.75 + 1.3)));
+    }
+    if (!this.onDock(pen.x, pen.z)) pts.push(this.dockWorld(1.0));
+    pts.push(this.dockWorld(-DOCK.len + 0.45));
+    this.goTo(pts, Math.atan2(-Math.cos(DOCK.ang), Math.sin(DOCK.ang)), arrive, fail);
+  }
+  isFishSpot() { const d = this.dockLocal(this.pen.position.x, this.pen.position.z); return d.lx < -DOCK.len + 1.2 && Math.abs(d.lz) < 0.6; }
+  nearFarm() { const p = this.pen.position; return p.x > 11 && p.x < 24 && p.z > 0 && p.z < 13; }
+  nearPond() { const p = this.pen.position; return this.inPond(p.x, p.z, 3.5); }
+
+  // Crops pop out of the plot and fly to the pet.
+  harvestFx(i, kind) {
+    const pl = this.plots[i]; if (!pl) return;
+    const from = pl.g.position, to = this.pen.position;
+    for (let k = 0; k < 5; k++) {
+      const m = cropModel(kind).children[kind === 'berry' ? 1 : 0].clone();
+      m.position.set(0, 0, 0); m.scale.multiplyScalar(kind === 'berry' ? 3 : 1.4);
+      const o = new THREE.Group(); o.add(m); this.scene.add(o);
+      this.flyers.push({ o, a: new THREE.Vector3(from.x + (Math.random() - 0.5) * 1.4, 0.4, from.z + (Math.random() - 0.5) * 1.1), t: -k * 0.09, dur: 0.75, h: 1.6 + Math.random() * 0.6, follow: true });
+    }
+    this.fx = { kind: 'dig', t: 0, dur: 0.9, emitted: 0 };
+    for (let k = 0; k < 8; k++) this.spawn('sparkle', new THREE.Vector3(from.x + (Math.random() - 0.5) * 2, 0.5, from.z + (Math.random() - 0.5) * 1.5), new THREE.Vector3(0, 1.2, 0), 0.9, 0.22, true);
+  }
+
+  // ---------- fishing ----------
+  fishStart() {
+    this.fishStop();
+    const { mk, Cy, S, G } = kit(THREE);
+    const rod = G(this.petRoot, [0.85, 1.35, 0.5], [-0.75, 0, 0]);
+    mk(rod, Cy(0.05, 0.08, 4.2, 8), 0x9a6a3e, [0, 2.1, 0]); mk(rod, Cy(0.12, 0.12, 0.3, 10), 0x4f7ad9, [0, 0.5, 0]);
+    const tip = new THREE.Object3D(); tip.position.set(0, 4.2, 0); rod.add(tip);
+    const bob = G(this.scene); mk(bob, S(0.09, 12, 10), 0xffffff, [0, 0, 0]); mk(bob, new THREE.SphereGeometry(0.092, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0xe8403c, [0, 0, 0]);
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xf4f4f4 }));
+    line.frustumCulled = false; this.scene.add(line);
+    const spot = this.dockWorld(-DOCK.len - 2.4, (Math.random() - 0.5) * 1.2); spot.y = 0.1;
+    this.fishing = { phase: 'cast', t: 0, rod, tip, bob, line, spot, ripT: 0, rings: [] };
+    this.walk.idle = -999;
+  }
+  fishPhase(ph) { if (this.fishing) { this.fishing.phase = ph; this.fishing.t = 0; } }
+  fishCatch(id) {
+    const f = this.fishing; if (!f) return;
+    const from = f.bob.position.clone();
+    for (let k = 0; k < 10; k++) this.spawn('drop', from.clone(), new THREE.Vector3((Math.random() - 0.5) * 2, 2 + Math.random() * 1.5, (Math.random() - 0.5) * 2), 0.8, 0.16, true);
+    if (id) {
+      let o;
+      if (id === 'chest') { const { mk, B, G } = kit(THREE); o = G(null); mk(o, B(0.5, 0.32, 0.36), 0x9a5a2a, [0, 0, 0]); mk(o, B(0.52, 0.12, 0.38), 0xffc93d, [0, 0.2, 0]); }
+      else o = fishMesh(THREE, id === 'carp' ? 0xffa62b : 0x6fa8dc, id === 'carp' ? 0xffd23f : 0xbfe0f5, id === 'big' ? 0.42 : 0.28);
+      const w = new THREE.Group(); w.add(o); o = w;
+      this.scene.add(o);
+      this.flyers.push({ o, a: from, t: 0, dur: 1.0, h: 1.3, follow: true, spin: true, sparkle: id === 'carp' || id === 'chest' });
+    }
+    f.phase = 'idle'; f.t = 0;
+  }
+  fishStop() {
+    const f = this.fishing; if (!f) return;
+    f.rod.parent && f.rod.parent.remove(f.rod); this.scene.remove(f.bob); this.scene.remove(f.line);
+    f.rings.forEach(r => this.scene.remove(r.m));
+    this.fishing = null; this.walk.idle = 0;
+  }
+  stepFishing(dt) {
+    const f = this.fishing; if (!f) return;
+    f.t += dt;
+    const tip = f.tip.getWorldPosition(new THREE.Vector3()), b = f.bob.position, t = f.t;
+    if (f.phase === 'cast') { const k = Math.min(1, t / 0.7); b.lerpVectors(tip, f.spot, k); b.y = THREE.MathUtils.lerp(tip.y, f.spot.y, k) + Math.sin(k * Math.PI) * 1.4; }
+    else if (f.phase === 'wait') { b.copy(f.spot); b.y = 0.1 + Math.sin(this.t * 3) * 0.02; }
+    else if (f.phase === 'bite') { b.copy(f.spot); b.y = 0.06 - Math.abs(Math.sin(t * 16)) * 0.08; b.x += Math.sin(t * 23) * 0.04; }
+    else if (f.phase === 'reel') { b.lerp(new THREE.Vector3(tip.x, 0.08, tip.z), dt * 0.25); b.y = 0.06 - Math.abs(Math.sin(t * 20)) * 0.05; if (Math.random() < dt * 8) this.spawn('drop', b.clone(), new THREE.Vector3((Math.random() - 0.5) * 1.2, 1.2, (Math.random() - 0.5) * 1.2), 0.5, 0.1, true); }
+    else { b.lerp(tip.clone().add(new THREE.Vector3(0, -0.5, 0)), Math.min(1, dt * 6)); }
+    // ripples
+    if (f.phase === 'wait' || f.phase === 'bite' || f.phase === 'reel') {
+      f.ripT -= dt;
+      if (f.ripT <= 0) {
+        f.ripT = f.phase === 'wait' ? 1.4 : 0.3;
+        const m = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.015, 6, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false }));
+        m.rotation.x = -Math.PI / 2; m.position.set(b.x, 0.11, b.z); this.scene.add(m); f.rings.push({ m, age: 0 });
+      }
+    }
+    for (let i = f.rings.length - 1; i >= 0; i--) { const r = f.rings[i]; r.age += dt; r.m.scale.setScalar(1 + r.age * 4); r.m.material.opacity = Math.max(0, 0.8 - r.age * 0.8); if (r.age > 1) { this.scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); f.rings.splice(i, 1); } }
+    const pos = f.line.geometry.attributes.position; pos.setXYZ(0, tip.x, tip.y, tip.z); pos.setXYZ(1, b.x, b.y + 0.08, b.z); pos.needsUpdate = true;
+    f.rod.rotation.x = -0.75 + (f.phase === 'reel' ? Math.sin(t * 18) * 0.12 - 0.3 : f.phase === 'bite' ? Math.sin(t * 16) * 0.08 : 0);
+  }
+  stepFlyers(dt) {
+    const head = this.headAnchor(new THREE.Vector3());
+    for (let i = this.flyers.length - 1; i >= 0; i--) {
+      const f = this.flyers[i]; f.t += dt;
+      if (f.t < 0) { f.o.visible = false; continue; }
+      f.o.visible = true;
+      const k = Math.min(1, f.t / f.dur), to = head.clone().add(new THREE.Vector3(-0.4, -0.3, 0));
+      f.o.position.lerpVectors(f.a, to, k); f.o.position.y += Math.sin(k * Math.PI) * f.h;
+      if (f.spin) f.o.rotation.set(0, k * 6, Math.sin(k * 12) * 0.5); else f.o.rotation.y += dt * 6;
+      f.o.scale.setScalar(k > 0.85 ? Math.max(0.01, (1 - k) / 0.15) : 1);
+      if (f.sparkle && Math.random() < dt * 20) this.spawn('sparkle', f.o.position.clone(), new THREE.Vector3(0, 0.3, 0), 0.6, 0.18, true);
+      if (k >= 1) { this.scene.remove(f.o); this.flyers.splice(i, 1); this.spawn('star', to.clone(), new THREE.Vector3((Math.random() - 0.5), 1, 0), 0.7, 0.2, true); }
+    }
   }
 
   setPet(id, pet) {
@@ -201,7 +389,7 @@ export class Stage {
   play(kind) {
     const dur = { eat: 2.4, play: 2.6, bath: 2.6, train: 2.3, sleep: 1.0, pat: 0.8, evolve: 3.2, hatch: 2.2, level: 1.6, win: 2, lose: 1.5, egg: 1.5 }[kind] || 1.5;
     this.fx = { kind, t: 0, dur, emitted: 0 };
-    if (kind !== 'pat') { this.walk.target = null; this.marker.visible = false; this.pen.rotation.y = this.yaw; this.petRoot.rotation.y = 0; this.walk.face = this.yaw; this.pen.updateMatrixWorld(); }
+    if (kind !== 'pat') { this.cancelGo(); this.walk.target = null; this.marker.visible = false; this.pen.rotation.y = this.yaw; this.petRoot.rotation.y = 0; this.walk.face = this.yaw; this.pen.updateMatrixWorld(); }
     const P = this.props, f = this.petRoot.position;
     P.bowl.visible = kind === 'eat'; P.ball.visible = kind === 'play'; P.tub.visible = kind === 'bath'; P.dumb.visible = kind === 'train';
     if (kind === 'eat') { P.bowl.position.set(f.x, 0, f.z + 1.35); P.bowl.userData.food.scale.setScalar(1); }
@@ -248,10 +436,27 @@ export class Stage {
     cam.updateProjectionMatrix();
     this.placeCamera();
   }
-  placeCamera() {
+  // How far out the camera can sit (0..1 of its normal distance) before a tree, house or prop gets in the way.
+  camRoom(piv, off) {
+    const ox = off.x, oz = off.z, len2 = ox * ox + oz * oz;
+    if (len2 < 1e-6) return 1;
+    let f = 1;
+    for (const o of this.block) {
+      const r = o.r * 1.15 + 0.2, px = o.x - piv.x, pz = o.z - piv.z;
+      const t = (px * ox + pz * oz) / len2;
+      if (t <= 0.08 || t > 1.15) continue;
+      const cx = px - ox * t, cz = pz - oz * t;
+      if (cx * cx + cz * cz < r * r) f = Math.min(f, Math.max(0.62, t - r / Math.sqrt(len2)));
+    }
+    return f;
+  }
+  placeCamera(dt = 0) {
     const { pos, look } = this.base, cam = this.camera;
     const piv = this.camPiv;
     const off = pos.clone().sub(PET_POS).multiplyScalar(CAM_K[this.layout]).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
+    const room = this.camRoom(piv, off);
+    this.camZoom = this.camZoom == null || !dt ? room : this.camZoom + (room - this.camZoom) * Math.min(1, dt * (room < this.camZoom ? 6 : 2));
+    off.multiplyScalar(this.camZoom);
     cam.position.copy(piv).add(off);
     const lk = look.clone().sub(PET_POS).multiplyScalar(CAM_K[this.layout]).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).add(piv);
     cam.lookAt(lk);
@@ -264,27 +469,35 @@ export class Stage {
     const b = this.bounds;
     if (hit.x < b.minX - 1 || hit.x > b.maxX + 1 || hit.z < b.minZ - 1 || hit.z > b.maxZ + 1) return false;
     hit.x = THREE.MathUtils.clamp(hit.x, b.minX, b.maxX); hit.z = THREE.MathUtils.clamp(hit.z, b.minZ, b.maxZ);
+    this.cancelGo();
     this.walk.target = hit; this.walk.stuck = 0;
     this.marker.position.set(hit.x, 0.08, hit.z); this.marker.visible = true; this.marker.userData.t = 0;
     return true;
   }
-  walkHome() { this.walk.target = new THREE.Vector3(PET_POS.x, 0, PET_POS.z); this.walk.stuck = 0; this.marker.visible = false; }
-  setKey(k, down) { if (down) { this.walk.keys.add(k); this.walk.target = null; this.marker.visible = false; } else this.walk.keys.delete(k); }
+  walkHome() { this.cancelGo(); this.walk.target = new THREE.Vector3(PET_POS.x, 0, PET_POS.z); this.walk.stuck = 0; this.marker.visible = false; }
+  setKey(k, down) { if (down) { if (!this.walk.keys.size) this.cancelGo(); this.walk.keys.add(k); this.walk.target = null; this.marker.visible = false; } else this.walk.keys.delete(k); }
   clearKeys() { this.walk.keys.clear(); }
   isHome() { return Math.hypot(this.pen.position.x - PET_POS.x, this.pen.position.z - PET_POS.z) < 3; }
 
   stepWalk(dt) {
     const w = this.walk, pen = this.pen.position;
     let dx = 0, dz = 0;
-    const busy = this.sleeping || (this.fx && this.fx.kind !== 'pat');
-    if (busy) { w.target = null; }
+    const busy = this.sleeping || (this.fx && this.fx.kind !== 'pat' && this.fx.kind !== 'dig');
+    if (busy) { if (w.target) this.cancelGo(); w.target = null; }
     else if (w.keys.size) {
       const k = w.keys, f = (k.has('up') ? 1 : 0) - (k.has('down') ? 1 : 0), r = (k.has('right') ? 1 : 0) - (k.has('left') ? 1 : 0);
       const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
       dx = -f * sy + r * cy; dz = -f * cy - r * sy;
     } else if (w.target) {
       dx = w.target.x - pen.x; dz = w.target.z - pen.z;
-      if (Math.hypot(dx, dz) < 0.1) { w.target = null; this.marker.visible = false; dx = dz = 0; }
+      if (Math.hypot(dx, dz) < 0.1) {
+        dx = dz = 0;
+        if (w.path && w.path.length) w.target = w.path.shift();
+        else {
+          w.target = null; this.marker.visible = false;
+          if (w.arrive) { const a = w.arrive; w.arrive = null; w.fail = null; w.face = w.arriveFace; w.idle = -4; a(); }
+        }
+      }
     }
     const len = Math.hypot(dx, dz);
     if (len > 0.001) {
@@ -296,17 +509,19 @@ export class Stage {
       }
       const b = this.bounds;
       nx = THREE.MathUtils.clamp(nx, b.minX, b.maxX); nz = THREE.MathUtils.clamp(nz, b.minZ, b.maxZ);
+      // keep out of the pond, sliding along its edge
+      if (this.inWater(nx, nz)) { if (!this.inWater(nx, pen.z)) nz = pen.z; else if (!this.inWater(pen.x, nz)) nx = pen.x; else { nx = pen.x; nz = pen.z; } }
       const moved = Math.hypot(nx - pen.x, nz - pen.z);
-      if (w.target && moved < step * 0.2) { w.stuck += dt; if (w.stuck > 0.5) { w.target = null; this.marker.visible = false; } } else w.stuck = 0;
+      if (w.target && moved < step * 0.2) { w.stuck += dt; if (w.stuck > 0.5) { w.target = null; this.marker.visible = false; this.cancelGo(true); } } else w.stuck = 0;
       pen.x = nx; pen.z = nz;
       w.moving = moved > step * 0.2; w.face = Math.atan2(dx, dz); w.idle = 0;
     } else {
       w.moving = false; w.idle += dt;
-      if (w.idle > 1.5 && !busy) w.face = this.yaw;
+      if (w.idle > 1.5 && !busy && !this.fishing) w.face = this.yaw;
     }
     // stand on the plaza stones near home, on the grass elsewhere
-    const onPlaza = Math.hypot(pen.x, pen.z) < 3.0;
-    pen.y += ((onPlaza ? PET_POS.y : 0.02) - pen.y) * Math.min(1, dt * 10);
+    const onPlaza = Math.hypot(pen.x, pen.z) < 3.0, onBoards = this.inPond(pen.x, pen.z, 0.1) && this.onDock(pen.x, pen.z);
+    pen.y += ((onPlaza ? PET_POS.y : onBoards ? DOCK.top : 0.02) - pen.y) * Math.min(1, dt * 10);
     // turn to face where it walks
     const want = w.face - this.pen.rotation.y;
     let diff = Math.atan2(Math.sin(want - this.petRoot.rotation.y), Math.cos(want - this.petRoot.rotation.y));
@@ -336,7 +551,10 @@ export class Stage {
     if (!this.dragging) this.yawTarget *= Math.pow(0.25, dt);
     this.yaw += (this.yawTarget - this.yaw) * Math.min(1, dt * 8);
     this.stepWalk(dt);
-    this.placeCamera();
+    this.placeCamera(dt);
+    this.stepFishing(dt);
+    this.stepFlyers(dt);
+    for (const pl of this.plots) if (pl.status === 'ready' && Math.random() < dt * 1.6) this.spawn('sparkle', new THREE.Vector3(pl.p.x + (Math.random() - 0.5) * 1.8, 0.7 + Math.random() * 0.4, pl.p.z + (Math.random() - 0.5) * 1.4), new THREE.Vector3(0, 0.5, 0), 1.0, 0.2, true);
     if (this.ww) this.ww.rotation.z -= dt * 0.5;
     if (this.mixer) this.mixer.update(dt);
     this.animatePet(dt, t);
@@ -424,6 +642,8 @@ export class Stage {
       this.props.dumb.position.set(c.x, 2.6 * this.petRoot.scale.y + Math.sin(fx.t * 9.4) * 0.35, c.z + 0.9);
       this.props.dumb.rotation.z = Math.sin(fx.t * 4) * 0.2;
       emit(0.3, () => this.spawn('star', new THREE.Vector3(c.x + (Math.random() - 0.5) * 2, 1.5, c.z + 0.5), new THREE.Vector3((Math.random() - 0.5) * 2, 2, 0), 0.9, 0.3));
+    } else if (kind === 'dig') {
+      root.position.y = Math.abs(Math.sin(p * Math.PI * 2)) * 0.5; if (ud.head) ud.head.rotation.x = 0.3;
     } else if (kind === 'pat') {
       root.position.y = Math.sin(p * Math.PI) * 0.35; root.scale.set(1 + Math.sin(p * Math.PI) * 0.05, 1 - Math.sin(p * Math.PI) * 0.03, 1);
     } else if (kind === 'evolve') {

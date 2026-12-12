@@ -1,5 +1,5 @@
 // Pure game logic: no DOM, no three.js. Every function takes the state and a time in ms.
-import { FOODS, ITEMS, CROPS, PLOT_PRICES, PET_PRICES, EXCHANGE, QUESTS, LOGIN_REWARDS, WELCOME_GIFT, OPPONENTS, EVOLVE, BREED } from './data.js';
+import { FOODS, ITEMS, CROPS, PLOT_PRICES, PET_PRICES, EXCHANGE, QUESTS, LOGIN_REWARDS, WELCOME_GIFT, OPPONENTS, EVOLVE, BREED, FISHING, CATCHES } from './data.js';
 import { PETS } from './world.js';
 
 export const SAVE_VERSION = 1;
@@ -22,7 +22,7 @@ export function newState(now) {
     player: { name: 'Người chơi', level: 1, xp: 0, gold: 300, gems: 5, energy: 120, energyMax: 120 },
     pets: { spirit: newPet() },
     active: 'spirit',
-    food: { kibble: 4, carrot: 0, berry: 0, pumpkin: 0, cake: 0 },
+    food: { kibble: 4, carrot: 0, berry: 0, pumpkin: 0, cake: 0, fish: 0, goldfish: 0 },
     items: { soap: 2, potion: 0 },
     farm: { open: 2, plots: [null, null, null, null, null, null] },
     quests: { day: dayKey(now), progress: {}, claimed: {} },
@@ -275,6 +275,28 @@ export function openPlot(s, now) {
   if (!canAfford(s, price)) return fail(`Cần ${priceText(price)}`);
   spend(s, price); s.farm.open++;
   return { ok: true, msg: 'Đã mở thêm một ô đất' };
+}
+
+// ---------- fishing ----------
+// Casting the line costs energy. grade: -1 missed, 0 ok, 1 good, 2 perfect.
+export function castLine(s, now) {
+  tick(s, now);
+  if (isSleeping(s, now)) return fail('Bé đang ngủ, chờ bé dậy rồi đi câu nhé');
+  if (s.player.energy < FISHING.energy) return fail(`Cần ${FISHING.energy} năng lượng để thả câu`);
+  s.player.energy -= FISHING.energy;
+  return { ok: true };
+}
+export function landFish(s, grade, now, rand = Math.random) {
+  tick(s, now);
+  if (grade < 0) return { ok: true, catch: null, msg: 'Cá thoát mất rồi, thử lại nhé' };
+  const g = clamp(Math.round(grade), 0, 2), total = CATCHES.reduce((a, c) => a + c.w[g], 0);
+  let r = rand() * total, c = CATCHES[0];
+  for (const x of CATCHES) { if (r < x.w[g]) { c = x; break; } r -= x.w[g]; }
+  give(s, c.reward);
+  const ev = [];
+  addPlayerXp(s, FISHING.xp, ev); addPetXp(s, s.active, 3, ev); quest(s, 'fish');
+  const p = activePet(s); p.happy = Math.min(100, p.happy + 4);
+  return { ok: true, catch: c.id, msg: `Câu được ${c.name}! Nhận ${rewardText(c.reward)}`, events: ev };
 }
 
 // ---------- quests, login, mail ----------

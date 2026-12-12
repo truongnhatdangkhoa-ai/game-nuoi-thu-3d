@@ -180,12 +180,17 @@ export function buildPet(THREE, v) {
 
 // Where the pet may walk, in world units.
 export const WORLD_BOUNDS = { minX: -26, maxX: 26, minZ: -11, maxZ: 26 };
+// The pond and its dock (the dock runs from x, z along local -x for len, w wide).
+export const POND = { x: -17, z: 7, rx: 5.6, rz: 4.2 };
+export const DOCK = { x: POND.x + POND.rx - 0.4, z: POND.z + 0.9, ang: 0.2, len: 3.0, w: 1.5, top: 0.33 };
+// The player's six farm plots, in save order.
+export const FARM_PLOTS = [0, 1, 2, 3, 4, 5].map(i => ({ x: 14.5 + (i % 3) * 2.6, z: 3.5 + Math.floor(i / 3) * 2.4 }));
 
 // The wider map around the home garden: farm to the east, pond to the west, meadow and playground to the south.
 function buildRegions(THREE, scene, K, R, opt, bk, tree, bush) {
   const { mk, S, B, Cy, Co, G } = K;
   const low = !!opt.low;
-  const pond = { x: -17, z: 7, rx: 5.6, rz: 4.2 };
+  const pond = POND;
   const inPond = (x, z, m = 0) => ((x - pond.x) / (pond.rx + m)) ** 2 + ((z - pond.z) / (pond.rz + m)) ** 2 < 1;
 
   // dirt paths from the plaza to each area
@@ -207,6 +212,7 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush) {
   const soil = 0x7a4b2a, soil2 = 0x8f5a33;
   for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
     const x = 14.5 + c * 2.6, z = 3.5 + r * 2.4;
+    if (r < 2 && c < 3) continue; // the player's six plots, drawn live by the stage
     mk(scene, B(2.1, 0.22, 1.7), r % 2 ? soil : soil2, [x, 0.11, z]);
     const kind = (r + c) % 3;
     for (let i = 0; i < 6; i++) {
@@ -237,13 +243,12 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush) {
   const water = new THREE.MeshStandardMaterial({ color: 0x5fc2ef, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.92 });
   mk(scene, Cy(1, 1, 0.06, 40), 0xe6d39e, [pond.x, 0.03, pond.z], null, [pond.rx + 0.7, 1, pond.rz + 0.7]).castShadow = false;
   mk(scene, Cy(1, 1, 0.06, 40), water, [pond.x, 0.07, pond.z], null, [pond.rx, 1, pond.rz]).castShadow = false;
-  for (let a = 0; a < Math.PI * 2; a += 0.28) bk(pond.x + Math.cos(a) * (pond.rx - 0.8), pond.z + Math.sin(a) * (pond.rz - 0.8), 1.3);
-  bk(pond.x, pond.z, 3.6); bk(pond.x - 2.6, pond.z, 2.6); bk(pond.x + 2.6, pond.z, 2.6);
+  // the stage keeps the pet out of the water itself (see POND and DOCK), so the dock stays walkable
   for (let i = 0; i < 9; i++) { const a = R() * 6.28, d = R() * 0.75; const x = pond.x + Math.cos(a) * pond.rx * d, z = pond.z + Math.sin(a) * pond.rz * d;
     mk(scene, Cy(0.38 + R() * 0.2, 0.38, 0.03, 12), 0x4caf50, [x, 0.11, z]).castShadow = false; if (i % 3 === 0) mk(scene, S(0.12, 8, 6), 0xff8fc0, [x + 0.1, 0.18, z]); }
-  for (let i = 0; i < (low ? 24 : 48); i++) { const a = R() * 6.28, x = pond.x + Math.cos(a) * (pond.rx + 0.3), z = pond.z + Math.sin(a) * (pond.rz + 0.3); if (Math.abs(a - 0.2) < 0.35) continue;
+  for (let i = 0; i < (low ? 24 : 48); i++) { const a = R() * 6.28, x = pond.x + Math.cos(a) * (pond.rx + 0.3), z = pond.z + Math.sin(a) * (pond.rz + 0.3); if (a > 6.1 || a < 1.75) continue; // keep the dock and the camera's side clear
     for (let j = 0; j < 3; j++) mk(scene, Cy(0.025, 0.03, 0.9 + R() * 0.5, 4), 0x5f9e3a, [x + (R() - 0.5) * 0.4, 0.5, z + (R() - 0.5) * 0.4], [(R() - 0.5) * 0.3, 0, (R() - 0.5) * 0.3]).castShadow = false; }
-  const dock = G(scene, [pond.x + pond.rx - 0.4, 0, pond.z + 0.9], [0, 0.2, 0]);
+  const dock = G(scene, [DOCK.x, 0, DOCK.z], [0, DOCK.ang, 0]);
   for (let i = 0; i < 7; i++) mk(dock, B(0.42, 0.1, 1.5), i % 2 ? 0xb07c47 : 0xa06e3e, [-i * 0.46, 0.28, 0]);
   [[0, -0.7], [0, 0.7], [-2.8, -0.7], [-2.8, 0.7]].forEach(p => mk(dock, Cy(0.08, 0.08, 0.7, 6), 0x7a5233, [p[0], 0.15, p[1]]));
   const bench = G(scene, [-13.2, 0, 13.2], [0, 0.5, 0]); bk(-13.2, 13.2, 0.9);
@@ -459,7 +464,7 @@ export function buildWorld(THREE, opt = {}) {
   }
   tree(-9.8, -3, 1.4); tree(-11, 2, 1.2, 0x4f9e3e, 0x6fbf4f); tree(-3.5, -9, 1.3); tree(-1.8, -12, 1.5, 0x4f9e3e, 0x75c255);
   tree(10.5, -1, 1.3); tree(13, -8, 1.6, 0x4f9e3e, 0x6fbf4f); tree(-15, -9, 1.6); tree(9.5, -12, 1.2); tree(-8, -13, 1.4, 0x4f9e3e, 0x75c255);
-  tree(14, 4, 1.4);
+  tree(8.6, 9.2, 1.4); // moved off the farm field
   // pines
   [[-12, -15], [16, -14], [-17, -4], [-4, -17]].forEach(p => { bk(p[0], p[1], 0.6); const g = G(scene, [p[0], 0, p[1]], null, 1.5); mk(g, Cy(0.2, 0.25, 1.2, 8), 0x6a4a2c, [0, 0.6, 0]); [0, 1, 2].forEach(i => mk(g, Co(1.5 - i * 0.35, 1.8, 10), 0x3f8a46, [0, 1.6 + i * 1.0, 0])); });
 
@@ -602,6 +607,19 @@ export function farmScene(THREE) {
   return { scene, camera: cam };
 }
 
+// A chunky cartoon fish, nose toward +x, about 2*k long.
+export function fishMesh(THREE, body, belly, k = 1) {
+  const { mk, S, Co, G } = kit(THREE);
+  const f = G(null);
+  mk(f, S(0.62, 24, 18), body, [0, 0, 0], null, [1.25, 0.82, 0.55]);
+  mk(f, S(0.5, 20, 14), belly, [0.08, -0.16, 0], null, [1.05, 0.55, 0.5]);
+  mk(f, Co(0.5, 0.62, 4), body, [-0.98, 0, 0], [0, 0, Math.PI / 2], [1, 1, 0.3]);
+  mk(f, Co(0.24, 0.42, 4), body, [-0.05, 0.52, 0], [0, 0, -0.5], [1, 1, 0.25]);
+  [-1, 1].forEach(s => { mk(f, S(0.13, 12, 10), 0xffffff, [0.48, 0.12, s * 0.26]); mk(f, S(0.075, 10, 8), 0x1d1d2b, [0.54, 0.13, s * 0.31]); });
+  f.scale.setScalar(k);
+  return f;
+}
+
 // Small 3D item icons (shop, inventory, farm crops)
 export function itemScene(THREE, kind) {
   const { mk, S, B, Cy, Co, T, G } = kit(THREE);
@@ -652,6 +670,10 @@ export function itemScene(THREE, kind) {
     g.scale.setScalar(1.25);
   } else if (kind === 'gems') {
     [[0, 0.8, 0, 0.6], [-0.7, 0.45, 0.2, 0.4], [0.7, 0.45, 0.1, 0.42]].forEach(p => mk(g, new THREE.OctahedronGeometry(p[3], 0), shiny(0x55c8ff, 0.25), [p[0], p[1], p[2]], [0, 0.4, 0], [0.9, 1.25, 0.9]));
+  } else if (kind === 'fish' || kind === 'goldfish') {
+    const gold = kind === 'goldfish', f = fishMesh(THREE, gold ? 0xffa62b : 0x6fa8dc, gold ? 0xffd23f : 0xbfe0f5, 1.7);
+    f.position.set(0, 0.95, 0); f.rotation.set(0, -0.45, 0.25); g.add(f);
+    if (gold) for (let i = 0; i < 3; i++) mk(g, new THREE.OctahedronGeometry(0.1, 0), shiny(0xffffff, 0.6), [-0.8 + i * 0.75, 1.75 - (i % 2) * 0.3, 0.3]);
   } else if (kind === 'plot') {
     mk(g, B(2.2, 0.4, 2.2), 0x8a5a36, [0, 0.2, 0]); mk(g, B(1.9, 0.42, 1.9), 0x6b4226, [0, 0.22, 0]);
     [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]].forEach(p => mk(g, Co(0.15, 0.5, 6), 0x5cc46b, [p[0], 0.65, p[1]]));

@@ -327,7 +327,7 @@ export class UI {
         <span class="muted">${tab === 'food' ? `+${d.hunger} no bụng, +${d.happy} vui vẻ` : d.desc} · Đang có ${(tab === 'food' ? s.food : s.items)[k] || 0}</span>
         <div class="row">${btn('buy', `${tab}:${k}:1`, `Mua 1 ${priceHtml(d.price)}`, 'buy', !G.canAfford(s, d.price))}${btn('buy', `${tab}:${k}:5`, 'Mua 5', '', !G.canAfford(s, { gold: (d.price.gold || 0) * 5, gems: (d.price.gems || 0) * 5 }))}</div></div>`).join('')}
         ${tab === 'items' ? `<div class="card shop">${img(IMG.icons.potion)}<b>Uống nước tăng lực</b><span class="muted">Bạn đang có ${s.items.potion || 0} chai</span>${btn('potion', '', 'Uống ngay', '', !s.items.potion)}</div>` : ''}</div>
-        ${tab === 'food' ? '<p class="muted">Cà rốt, dâu rừng và bí ngô không bán, bạn tự trồng ở Trang trại.</p>' : ''}`;
+        ${tab === 'food' ? '<p class="muted">Cà rốt, dâu rừng và bí ngô không bán, bạn tự trồng ở Trang trại. Cá thì cho bé ra ao câu.</p>' : ''}`;
     } else if (tab === 'pets') {
       body = this.m_pets();
     } else {

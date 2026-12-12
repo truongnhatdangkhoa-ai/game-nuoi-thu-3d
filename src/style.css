@@ -99,6 +99,15 @@ body.no3d .bubble { display: none !important; }
 .abtn.dim { filter: saturate(.35) brightness(.92); }
 .picker { position: absolute; left: 296u; bottom: 200u; z-index: 5; background: #fffaf0; color: #4a2a10; border: 5u solid #e0a43a; border-radius: 26u; padding: 12u 16u; box-shadow: 0 10u 30u rgba(0,0,0,.3); max-width: 840u; }
 .picker > b { font-size: 24u; }
+.fishui { position: absolute; left: 50%; transform: translateX(-50%); bottom: 210u; z-index: 6; width: 640u; background: #fffaf0; color: #4a2a10; border: 5u solid #4fb3e8; border-radius: 26u; padding: 14u 20u 16u; box-shadow: 0 10u 30u rgba(0,0,0,.3); text-align: center; }
+.fishui p { margin: 0 0 10u; font-size: 24u; font-weight: 800; min-height: 1.3em; }
+.fishui .row { justify-content: center; gap: 14u; }
+.fishui .btn.hot { animation: fishpulse .5s ease-in-out infinite alternate; background: linear-gradient(#ffd96a, #f0a43a); box-shadow: 0 5u 0 #a8651c; }
+@keyframes fishpulse { to { transform: scale(1.08); } }
+.meter { position: relative; height: 34u; margin: 4u 6u 14u; border-radius: 17u; background: #e9dcc3; border: 3u solid #c9a46a; overflow: hidden; }
+.meter .z { position: absolute; top: 0; bottom: 0; }
+.meter .z.ok { background: #a8e08a; } .meter .z.good { background: #5cc46b; } .meter .z.best { background: #ffd23f; }
+.meter b { position: absolute; top: -2u; bottom: -2u; width: 6u; margin-left: -3u; background: #e8403c; border-radius: 3u; box-shadow: 0 0 0 2u #fff; }
 .hidden { display: none !important; }
 .prow { display: flex; flex-wrap: wrap; gap: 10u; margin-top: 6u; }
 .fchip { display: flex; align-items: center; gap: 6u; padding: 6u 14u 6u 6u; border-radius: 18u; background: #fff; border: 3u solid #f0c070; color: #4a2a10; font-size: 22u; }
@@ -276,6 +285,9 @@ h4.lose { color: #a83a2a; font-size: 40u; }
   .tag svg { width: 12u; height: 12u; }
   .picker { left: 8u; right: 8u; bottom: 262u; max-width: none; border-width: 3u; padding: 8u 10u; border-radius: 18u; }
   .picker > b { font-size: 15u; }
+  .fishui { left: 8u; right: 8u; width: auto; transform: none; bottom: 262u; border-width: 3u; padding: 8u 10u 10u; border-radius: 18u; }
+  .fishui p { font-size: 15u; margin-bottom: 6u; }
+  .meter { height: 24u; margin: 2u 4u 10u; border-width: 2u; }
   .fchip { font-size: 13u; padding: 3u 8u 3u 3u; border-radius: 12u; border-width: 2u; }
   .fchip img { width: 32u; height: 32u; }
   .bubble { width: 58u; height: 50u; padding: 7u 10u; margin: -50u 0 0 -12u; }

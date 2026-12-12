@@ -114,3 +114,36 @@ test('old or broken saves are repaired', () => {
   assert.deepEqual(Object.keys(s.pets), ['fire']); assert.equal(s.active, 'fire');
   assert.equal(s.pets.fire.hunger, 80);
 });
+
+test('fishing costs energy and lands a catch', async () => {
+  const G = await import('../src/game.js');
+  const t0 = Date.UTC(2026, 11, 12, 3);
+  const s = G.newState(t0);
+  const e0 = s.player.energy;
+  assert.equal(G.castLine(s, t0).ok, true);
+  assert.equal(Math.round(s.player.energy), e0 - 4);
+  const miss = G.landFish(s, -1, t0);
+  assert.equal(miss.catch, null);
+  assert.equal(s.quests.progress.fish || 0, 0);
+  const r = G.landFish(s, 2, t0, () => 0);
+  assert.equal(r.catch, 'small');
+  assert.equal(s.food.fish, 1);
+  assert.equal(s.quests.progress.fish, 1);
+  const chest = G.landFish(s, 2, t0, () => 0.9999);
+  assert.equal(chest.catch, 'chest');
+  s.player.energy = 1;
+  assert.equal(G.castLine(s, t0).ok, false);
+  s.player.energy = 50; s.sleepUntil = t0 + 10000;
+  assert.equal(G.castLine(s, t0).ok, false);
+});
+
+test('fish can be fed to the pet', async () => {
+  const G = await import('../src/game.js');
+  const t0 = Date.UTC(2026, 11, 12, 3);
+  const s = G.newState(t0);
+  s.food.goldfish = 1; s.pets.spirit.hunger = 40;
+  const r = G.act(s, 'feed', t0, 'goldfish');
+  assert.equal(r.ok, true);
+  assert.equal(s.food.goldfish, 0);
+  assert.ok(s.pets.spirit.hunger > 60);
+});

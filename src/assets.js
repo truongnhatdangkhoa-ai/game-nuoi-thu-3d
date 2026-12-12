@@ -28,9 +28,11 @@ import ic_pumpkin from '../assets/icons/pumpkin.png';
 import ic_sleep from '../assets/icons/sleep.png';
 import ic_soap from '../assets/icons/soap.png';
 import ic_train from '../assets/icons/train.png';
+import ic_fish from '../assets/icons/fish.png';
+import ic_goldfish from '../assets/icons/goldfish.png';
 import farm from '../assets/farm.jpg';
 export const IMG = {
   pets: { spirit: pet_spirit, fire: pet_fire, leaf: pet_leaf, dragon: pet_dragon, panda: pet_panda, sky: pet_sky, bunny: pet_bunny, gold: pet_gold },
-  icons: { bath: ic_bath, battle: ic_battle, berry: ic_berry, breed: ic_breed, cake: ic_cake, carrot: ic_carrot, coins: ic_coins, egg: ic_egg, evolve: ic_evolve, feed: ic_feed, gems: ic_gems, gift: ic_gift, kibble: ic_kibble, play: ic_play, plot: ic_plot, potion: ic_potion, pumpkin: ic_pumpkin, sleep: ic_sleep, soap: ic_soap, train: ic_train },
+  icons: { bath: ic_bath, battle: ic_battle, berry: ic_berry, breed: ic_breed, cake: ic_cake, carrot: ic_carrot, coins: ic_coins, egg: ic_egg, evolve: ic_evolve, feed: ic_feed, gems: ic_gems, gift: ic_gift, kibble: ic_kibble, play: ic_play, plot: ic_plot, potion: ic_potion, pumpkin: ic_pumpkin, sleep: ic_sleep, soap: ic_soap, train: ic_train, fish: ic_fish, goldfish: ic_goldfish },
   farm,
 };

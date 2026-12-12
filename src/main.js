@@ -1,7 +1,8 @@
 // Starts the game: loads the save, builds the 3D garden and the interface, and runs the loop.
 import * as THREE from 'three';
 import * as G from './game.js';
-import { FOODS } from './data.js';
+import { FOODS, CROPS } from './data.js';
+import { Fishing } from './fishing.js';
 import { UI } from './ui.js';
 import { Stage, makeRenderer } from './scene3d.js';
 import { IMG } from './assets.js';
@@ -33,6 +34,11 @@ const ui = new UI(app, {
 
 // ---------- 3D ----------
 let stage = null, renderer = null, canvas = null;
+const fishing = new Fishing({
+  state: () => state, now, stage: () => stage, ui, sfx,
+  spent: () => afterChange(),
+  done: res => { handleEvents(res.events); afterChange(); },
+});
 function isLow() {
   const q = state.settings.quality;
   if (q === 'low') return true;
@@ -78,10 +84,12 @@ addEventListener('resize', onResize);
 // Arrow keys or W A S D walk the pet on a computer.
 const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
 addEventListener('keydown', e => {
+  if (fishing.on && !ui.modal && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); if (!e.repeat) fishing.pull(); return; }
   const k = KEYS[e.code]; if (!k || !stage || ui.modal) return;
   const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
   e.preventDefault();
   if (G.isSleeping(state, now())) return;
+  if (fishing.on) fishing.stop();
   stage.setKey(k, true);
 });
 addEventListener('keyup', e => { const k = KEYS[e.code]; if (k && stage) stage.setKey(k, false); });
@@ -102,6 +110,7 @@ function bindCanvas() {
     if (!tap) return;
     const r = canvas.getBoundingClientRect();
     const nx = ((e.clientX - r.left) / r.width) * 2 - 1, ny = -((e.clientY - r.top) / r.height) * 2 + 1;
+    if (fishing.on) { if (fishing.phase !== 'done') { fishing.pull(); return; } fishing.stop(); }
     if (stage.hitPet(nx, ny)) {
       if (now() - lastPat < 700) return;
       lastPat = now();
@@ -110,10 +119,35 @@ function bindCanvas() {
       return;
     }
     if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi dạo nhé'); return; }
+    const spot = stage.pickSpot(nx, ny);
+    if (spot && spot.type === 'plot') { sfx('click'); goPlot(spot.i); return; }
+    if (spot && spot.type === 'pond') { sfx('click'); goFish(); return; }
     if (stage.walkTo(nx, ny)) sfx('click');
   };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', () => { down = null; stage && stage.release(); });
+}
+
+// ---------- farm and pond ----------
+function goPlot(i) {
+  const st = G.plotState(state, i, now());
+  if (st.status === 'growing') { const sec = Math.ceil(st.left / 1000); ui.toast(`${CROPS[st.crop].name} còn ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} nữa mới chín`); }
+  stage.goPlot(i, () => doPlot(i), () => ui.toast('Bé chưa tới được ô đất đó, thử chạm lại nhé'));
+}
+function doPlot(i) {
+  const st = G.plotState(state, i, now());
+  if (st.status === 'ready') {
+    const res = G.harvest(state, i, now());
+    if (res.ok && stage) stage.harvestFx(i, st.crop);
+    run(res);
+  } else if (st.status === 'empty') { ui.open('farm'); ui.toast(`Chọn hạt để gieo vào ô đất ${i + 1}`); }
+  else if (st.status === 'locked') { ui.open('farm'); ui.toast('Ô đất này chưa mở, mở thêm ô ở cuối danh sách'); }
+  else if (st.status === 'growing') { const sec = Math.ceil(st.left / 1000); ui.toast(`Cây đang lớn, còn ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`); }
+}
+function goFish() {
+  if (stage.isFishSpot()) { fishing.start(); return; }
+  ui.toast('Bé ra bến gỗ câu cá', 'good');
+  stage.goFish(() => fishing.start(), () => ui.toast('Bé chưa ra được bến câu, thử chạm lại nhé'));
 }
 
 // ---------- actions ----------
@@ -140,6 +174,7 @@ function syncStage() {
   if (stage.stage !== G.activePet(state).stage) stage.setStage(G.activePet(state).stage);
   stage.setMood(G.mood(state, now()));
   stage.setEgg(state.egg, state.egg && state.egg.readyAt <= now());
+  stage.setFarm(state.farm.plots.map((_, i) => G.plotState(state, i, now())));
 }
 function afterChange(save = true) {
   syncStage();
@@ -152,6 +187,8 @@ function persist() {
 }
 
 const H = {
+  'fish-pull': () => fishing.pull(),
+  'fish-stop': () => fishing.stop(),
   open: a => { ui.open(a); sfx('click'); },
   close: () => ui.close(),
   home: () => { if (!stage) return; if (stage.isHome()) { ui.toast('Bé đang ở nhà rồi'); return; } stage.walkHome(); ui.toast('Bé đang đi về nhà', 'good'); sfx('click'); },
@@ -214,8 +251,17 @@ document.addEventListener('click', e => {
     return;
   }
   const f = H[el.dataset.act];
+  if (fishing.on && !el.dataset.act.startsWith('fish-')) fishing.stop();
   if (f) f(el.dataset.arg || '');
 });
+
+// One-time tips when the pet first reaches the farm or the pond.
+function hints() {
+  if (!stage || ui.modal) return;
+  const set = state.settings;
+  if (!set.farmHint && stage.nearFarm()) { set.farmHint = true; ui.toast('Chạm vào ô đất để bé thu hoạch hoặc gieo hạt', 'good'); persist(); }
+  else if (!set.pondHint && stage.nearPond()) { set.pondHint = true; ui.toast('Chạm vào mặt ao để bé ra bến gỗ câu cá', 'good'); persist(); }
+}
 
 // ---------- loop ----------
 const head = new THREE.Vector3();
@@ -225,8 +271,9 @@ function frame(t) {
   if (document.hidden) { last = t; return; }
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
   slow += dt;
-  if (slow > 0.5) { slow = 0; G.tick(state, now()); syncStage(); ui.refresh(); }
+  if (slow > 0.5) { slow = 0; G.tick(state, now()); syncStage(); ui.refresh(); hints(); }
   if (!stage) return;
+  fishing.update(dt);
   stage.update(dt);
   stage.render();
   // keep the mood bubble above the pet's head

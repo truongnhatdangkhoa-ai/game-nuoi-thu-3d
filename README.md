@@ -11,7 +11,9 @@ Có gì trong game:
 - **8 loài thú**: Tinh Linh Hồ, Hỏa Long Con, Lá Xanh, Rồng Thần, Gấu Trúc, Thiên Điểu, Thỏ Bông, Kim Long. Mỗi con có 3 cấp tiến hóa.
 - **Chăm sóc**: cho ăn, chơi, tắm, huấn luyện, ngủ. Chạm vào bé để vuốt ve, kéo để xoay góc nhìn.
 - **Chỉ số**: no, vui, sạch, năng lượng giảm dần theo thời gian thật, kể cả khi đóng game (không tụt dưới mức an toàn).
-- **Trang trại**: 6 ô đất, trồng cà rốt, dâu, bí ngô làm thức ăn.
+- **Bản đồ rộng**: chạm mặt đất (hoặc phím mũi tên, W A S D) để bé đi dạo; nút ngôi nhà gọi bé về.
+- **Trang trại** (phía đông): 6 ô đất ngay trên bản đồ, trồng cà rốt, dâu, bí ngô. Chạm ô đất, bé chạy tới thu hoạch khi cây chín hoặc mở chỗ gieo hạt.
+- **Câu cá** (ao phía tây): chạm mặt ao, bé ra bến gỗ thả câu. Chờ phao giật thì kéo, rồi dừng kim trong vùng xanh. Câu được cá tươi, cá chép vàng (cho bé ăn) hoặc rương kho báu. Mỗi lần thả câu tốn 4 năng lượng.
 - **Tiến hóa, sinh sản, thi đấu** với 3 đối thủ.
 - **Nhiệm vụ hằng ngày**, quà đăng nhập 7 ngày, cửa hàng, đổi vàng lấy đá quý.
 - Tiến trình tự lưu trên trình duyệt, và vào tài khoản Claude khi chơi trong Claude.
@@ -49,6 +51,7 @@ npm run smoke     # dựng rồi bấm thử mọi nút trong trình duyệt gi�
 - `src/scene3d.js`, `src/world.js`: cảnh 3D (three.js).
 - `src/ui.js`, `src/style.css`: giao diện. Kích thước trong CSS viết bằng đơn vị `u` (điểm thiết kế), bước build đổi sang `calc(var(--u) * N)`.
 - `tools/render-icons.mjs`: vẽ lại ảnh món đồ từ mô hình 3D (cần `xvfb-run`).
+- `src/fishing.js`: trò câu cá. `tools/activity-check.mjs`: cho bé đi thu hoạch và câu cá rồi chụp ảnh để kiểm tra (cần `xvfb-run`).
 - `tools/model-check.mjs`: thử nạp một mô hình .glb mẫu để chắc cách thay nhân vật vẫn chạy.
 
 Sau này có thể đóng gói thành ứng dụng điện thoại bằng Capacitor, dùng chính `dist/index.html`.
