@@ -1,6 +1,6 @@
 // Offline check of a rigged pet model in the game: loads the .glb through Stage.loadModel with its rig,
 // then takes pictures standing, walking, eating, waving and on the coaster.
-// Run: xvfb-run -a -s "-screen 0 4096x2400x24" node tools/hamster-check.mjs [outPrefix] [w] [h]
+// Run: TEX=raw.rgba xvfb-run -a -s "-screen 0 4096x2400x24" node tools/pet-model-check.mjs [id] [outPrefix] [w] [h]
 import fs from 'fs';
 import * as THREE from 'three';
 import { makeRenderer } from './glr.mjs';
@@ -9,14 +9,14 @@ import { PET_MODELS } from '../src/models.js';
 import { bake } from './rig-bake.mjs';
 globalThis.self ??= globalThis;
 globalThis.ProgressEvent ??= class extends Event { constructor(t, o = {}) { super(t); Object.assign(this, o); } };
-const [pre = '/tmp/ham', w = 960, h = 640] = process.argv.slice(2);
+const [id = 'hamster', pre = '/tmp/' + id, w = 960, h = 640] = process.argv.slice(2);
 const R = makeRenderer(THREE, +w, +h, 1);
 const st = new Stage(R.r, {});
-st.setPet('hamster', { stage: 1 }); st.resize(+w, +h);
-const glb = fs.readFileSync(new URL('../assets/models/hamster.glb', import.meta.url));
+st.setPet(id, { stage: 1 }); st.resize(+w, +h);
+const glb = fs.readFileSync(new URL(`../assets/models/${id}.glb`, import.meta.url));
 const orig = console.warn; let warns = 0; console.warn = (...a) => { warns++; orig(...a); };
 const oe = console.error; console.error = () => {};
-await st.loadModel('hamster', new Uint8Array(glb), PET_MODELS.hamster.rig);
+await st.loadModel(id, new Uint8Array(glb), PET_MODELS[id].rig);
 console.error = oe;
 console.log('rigged', !!st.rig, 'bones', st.rig && Object.keys(st.rig.bones).length);
 // texture: headless has no image decoder, so give it the raw pixels

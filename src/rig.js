@@ -33,9 +33,11 @@ export function vertexWeights(p, c) {
   let sum = leg + arm + tail;
   if (sum > 1) { leg /= sum; arm /= sum; tail /= sum; sum = 1; }
   const rem = 1 - sum;
-  // ears: around each ear, but not the head next to it
+  // ears: around each ear, but not the head next to it; long ears (y0..) are everything above a line
   const E = c.ears;
-  const ear = (1 - ss(E.r0, E.r1, dist(p, mir(E.at, sg)))) * ss(E.h0, E.h1, dist(p, c.headCenter));
+  const ear = E.y0 !== undefined
+    ? ss(E.y0, E.y1, p[1]) * ss(E.x0, E.x1, ax)
+    : (1 - ss(E.r0, E.r1, dist(p, mir(E.at, sg)))) * ss(E.h0, E.h1, dist(p, c.headCenter));
   // head: everything above the neck band
   const head = ss(c.neck[0], c.neck[1], p[1]);
   const wEar = ear * rem, wHead = head * (1 - ear) * rem, wBody = rem - wEar - wHead;
@@ -138,7 +140,7 @@ export function poseRig(rig, s) {
   T.next -= dt; if (T.next <= 0) { T.t = 0; T.side = Math.random() < 0.5 ? -1 : 1; T.both = Math.random() < 0.3; T.next = 2 + Math.random() * 4; }
   T.t += dt;
   const tw = T.t < 0.32 ? Math.sin((T.t / 0.32) * Math.PI) * Math.sin(T.t * 60) * 0.25 : 0;
-  let earL = (T.side < 0 || T.both ? tw : 0), earR = (T.side > 0 || T.both ? tw : 0), earDroop = s.sad ? 0.35 : s.sleeping ? 0.25 : 0;
+  let earL = (T.side < 0 || T.both ? tw : 0), earR = (T.side > 0 || T.both ? tw : 0), earDroop = s.sad ? 0.35 : s.sleeping ? 0.25 : 0, earX = 0;
   let armLx = Math.sin(t * 1.3) * 0.05, armRx = Math.sin(t * 1.3 + 1) * 0.05, armLz = 0, armRz = 0, armLy = 0, armRy = 0;
   let legL = 0, legR = 0, liftL = 0, liftR = 0, tailY = Math.sin(t * (s.happy ? 9 : 4)) * (s.happy ? 0.5 : 0.25);
   const step = (ph, amp, lift) => { legL = Math.sin(ph) * amp; legR = -Math.sin(ph) * amp; liftL = Math.max(0, Math.sin(ph)) * lift; liftR = Math.max(0, -Math.sin(ph)) * lift; armLx = -Math.sin(ph) * amp * 0.6; armRx = Math.sin(ph) * amp * 0.6; };
@@ -171,6 +173,13 @@ export function poseRig(rig, s) {
     armLx = armRx = 0.25; hx = 0.4; earDroop = 0.45;
   } else if (k === 'dig') {
     const ph = s.ft * 16; armLx = -0.3 + Math.sin(ph) * 0.3; armRx = -0.3 - Math.sin(ph) * 0.3; hx = 0.3;
+  } else if (s.walk && rig.c.gait === 'hop') {
+    // bunny hop: both back feet kick together, paws tuck in, long ears sweep back in the air
+    const q = (s.walkPh % Math.PI) / Math.PI, air = Math.sin(q * Math.PI);
+    legL = legR = air * 0.45; liftL = liftR = air * 0.03;
+    armLx = armRx = -0.25 * air; armLz = 0.08; armRz = -0.08;
+    earX = -0.32 * air + (q > 0.85 ? Math.sin((q - 0.85) / 0.15 * Math.PI) * 0.12 : 0);
+    hx += -0.06 * air; tailY = Math.sin(t * 9) * 0.3;
   } else if (s.walk || s.climb) {
     step(s.walkPh, s.climb ? 0.55 : 0.42, s.climb ? 0.09 : 0.06);
     hx += 0.05; earL += Math.sin(s.walkPh * 2) * 0.12; earR -= Math.sin(s.walkPh * 2) * 0.12;
@@ -178,7 +187,7 @@ export function poseRig(rig, s) {
     hx = 0.32; hy = 0.2; hz = 0.12; armLx = armRx = 0.1;
   }
   B.head.rotation.set(hx, hy, hz);
-  B.earL.rotation.set(0, 0, earDroop + earL); B.earR.rotation.set(0, 0, -earDroop - earR);
+  B.earL.rotation.set(earX, 0, earDroop + earL); B.earR.rotation.set(earX, 0, -earDroop - earR);
   B.armL.rotation.set(armLx, armLy, armLz); B.armR.rotation.set(armRx, armRy, armRz);
   B.legL.rotation.x = legL; B.legR.rotation.x = legR; B.legL.position.y += liftL; B.legR.position.y += liftR;
   B.tail.rotation.set(0, tailY, 0);

@@ -11,6 +11,8 @@ import pet_gold from '../assets/pets/gold.png';
 import pet_hamster from '../assets/pets/hamster.png';
 import mdl_hamster from '../assets/models/hamster.glb';
 import tex_hamster from '../assets/models/hamster.jpg';
+import mdl_bunny from '../assets/models/bunny.glb';
+import tex_bunny from '../assets/models/bunny.jpg';
 import { PET_MODELS } from './models.js';
 import ic_bath from '../assets/icons/bath.png';
 import ic_battle from '../assets/icons/battle.png';
@@ -44,3 +46,5 @@ export const IMG = {
 // The page may not fetch() even its own data: URLs, so models come as bytes and textures as images.
 PET_MODELS.hamster.data = mdl_hamster;
 PET_MODELS.hamster.texture = tex_hamster;
+PET_MODELS.bunny.data = mdl_bunny;
+PET_MODELS.bunny.texture = tex_bunny;

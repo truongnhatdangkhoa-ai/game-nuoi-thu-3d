@@ -1094,7 +1094,11 @@ export class Stage {
     } else if (kind === 'lose') {
       if (ud.head) ud.head.rotation.x = 0.4; root.rotation.y = Math.sin(fx.t * 3) * 0.2;
     }
-    if (!kind && this.walk.moving) {
+    if (!kind && this.walk.moving && this.rig && this.rig.c.gait === 'hop') {
+      // hops: up and forward, nose up on take-off and down on landing
+      const ph = t * 7, q = (ph % Math.PI) / Math.PI;
+      root.position.y += Math.sin(q * Math.PI) * 0.5; root.rotation.x = 0.1 - Math.cos(q * Math.PI) * 0.12; root.rotation.z = 0;
+    } else if (!kind && this.walk.moving) {
       const ph = t * 11;
       root.position.y += Math.abs(Math.sin(ph)) * (this.rig ? 0.2 : 0.32); root.rotation.z = Math.sin(ph) * 0.07; root.rotation.x = 0.1;
       ud.wings.forEach((wg, i) => { wg.rotation.z = wg.userData.rz + Math.sin(ph * 1.6) * 0.35 * (i % 2 ? -1 : 1); });
@@ -1116,7 +1120,7 @@ export class Stage {
       else walk = true;
       if (st.id === 'pool' && (st.phase === 'on' || st.phase === 'off')) { swim = false; walk = true; }
     }
-    poseRig(this.rig, { t, dt, walk, walkPh: t * 11, climb, ride, swim, kind: st ? null : kind, ft: fx ? fx.t : 0, p: fx ? fx.t / fx.dur : 0, sleeping: this.sleeping, sad: this.mood === 'sad', happy: this.mood === 'happy' });
+    poseRig(this.rig, { t, dt, walk, walkPh: t * (this.rig.c.gait === 'hop' ? 7 : 11), climb, ride, swim, kind: st ? null : kind, ft: fx ? fx.t : 0, p: fx ? fx.t / fx.dur : 0, sleeping: this.sleeping, sad: this.mood === 'sad', happy: this.mood === 'happy' });
   }
 
   endFx(fx) {
