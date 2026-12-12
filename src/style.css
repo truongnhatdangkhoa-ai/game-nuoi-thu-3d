@@ -106,6 +106,10 @@ body.no3d .bubble { display: none !important; }
 .mm-n { position: absolute; top: 4u; left: 50%; transform: translateX(-50%); font-size: 15u; font-weight: 900; color: #fff; text-shadow: 0 0 3u #1b2540, 0 0 3u #1b2540; pointer-events: none; }
 .mm-turn { position: absolute; bottom: 6u; width: 40u; height: 40u; border-radius: 50%; background: rgba(27,37,64,.8); color: #fff; font-size: 24u; font-weight: 900; line-height: 1; display: grid; place-items: center; border: 2u solid rgba(255,255,255,.7); }
 .mm-turn.l { left: 6u; } .mm-turn.r { right: 6u; }
+.mm-cam { position: absolute; width: 40u; height: 40u; border-radius: 12u; background: rgba(27,37,64,.8); color: #fff; font-size: 28u; font-weight: 900; line-height: 1; display: grid; place-items: center; border: 2u solid rgba(255,255,255,.7); padding: 0; }
+.mm-cam.zin { left: 6u; top: 6u; } .mm-cam.zout { left: 6u; top: 52u; } .mm-cam.ov { right: 6u; top: 6u; }
+.mm-cam svg { width: 26u; height: 26u; }
+.mm-cam.on { background: #f0a43a; }
 .no3d .minimap { display: none; }
 .fishui { position: absolute; left: 50%; transform: translateX(-50%); bottom: 210u; z-index: 6; width: 640u; background: #fffaf0; color: #4a2a10; border: 5u solid #4fb3e8; border-radius: 26u; padding: 14u 20u 16u; box-shadow: 0 10u 30u rgba(0,0,0,.3); text-align: center; }
 .fishui p { margin: 0 0 10u; font-size: 24u; font-weight: 800; min-height: 1.3em; }
@@ -312,6 +316,9 @@ h4.lose { color: #a83a2a; font-size: 40u; }
   .mm-n { font-size: 10u; top: 1u; }
   .mm-turn { width: 24u; height: 24u; font-size: 14u; bottom: 3u; border-width: 1u; }
   .mm-turn.l { left: 3u; } .mm-turn.r { right: 3u; }
+  .mm-cam { width: 22u; height: 22u; font-size: 15u; border-radius: 7u; border-width: 1u; }
+  .mm-cam.zin { left: 3u; top: 3u; } .mm-cam.zout { left: 3u; top: 28u; } .mm-cam.ov { right: 3u; top: 3u; }
+  .mm-cam svg { width: 15u; height: 15u; }
   .fishui { left: 8u; right: 8u; width: auto; transform: none; bottom: 262u; border-width: 3u; padding: 8u 10u 10u; border-radius: 18u; }
   .fishui p { font-size: 15u; margin-bottom: 6u; }
   .meter { height: 24u; margin: 2u 4u 10u; border-width: 2u; }

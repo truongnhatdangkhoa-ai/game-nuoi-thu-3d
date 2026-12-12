@@ -47,6 +47,7 @@ const fishing = new Fishing({
   spent: () => afterChange(),
   done: res => { handleEvents(res.events); afterChange(); },
 });
+let camWasOverview = false;
 const labels = new FarmLabels(app); app.prepend(labels.el);
 const minimap = new Minimap(app, {
   stage: () => stage,
@@ -109,6 +110,8 @@ addEventListener('resize', onResize);
 const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
 addEventListener('keydown', e => {
   if (fishing.on && !ui.modal && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); if (!e.repeat) fishing.pull(); return; }
+  const CAMK = { Equal: () => stage.zoom(0.85), NumpadAdd: () => stage.zoom(0.85), Minus: () => stage.zoom(1.18), NumpadSubtract: () => stage.zoom(1.18), KeyR: () => stage.tilt(0.12), KeyF: () => stage.tilt(-0.12), KeyM: () => H.overview() };
+  if (CAMK[e.code] && stage && !ui.modal) { const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return; e.preventDefault(); CAMK[e.code](); return; }
   if ((e.code === 'KeyQ' || e.code === 'KeyE') && stage && !ui.modal) { const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return; stage.setTurnKey(e.code === 'KeyQ' ? 'l' : 'r', true); return; }
   const k = KEYS[e.code]; if (!k || !stage || ui.modal) return;
   const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
@@ -126,14 +129,27 @@ addEventListener('blur', () => { if (!stage) return; stage.clearKeys(); stage.se
 // Tap the pet to pat it, tap the ground to walk there, drag to look around.
 let down = null, lastPat = 0;
 function bindCanvas() {
-  canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, moved: 0 }; canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId); ui.hidePicker(); });
-  canvas.addEventListener('pointermove', e => {
-    if (!down) return;
-    const dx = e.clientX - down.x; down.moved += Math.abs(dx); down.x = e.clientX;
-    if (down.moved > 6) stage.drag(dx);
+  // two fingers pinch to zoom; one finger drags to turn (sideways) and tilt (up and down)
+  const touches = new Map();
+  const spread = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  canvas.addEventListener('pointerdown', e => {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId); ui.hidePicker();
+    if (touches.size === 2) { down = { pinch: spread(), moved: 99 }; return; }
+    if (touches.size === 1) down = { x: e.clientX, y: e.clientY, moved: 0 };
   });
-  const up = e => {
+  canvas.addEventListener('pointermove', e => {
+    const t = touches.get(e.pointerId); if (t) { t.x = e.clientX; t.y = e.clientY; }
     if (!down) return;
+    if (down.pinch != null) { if (touches.size === 2) { const s = spread(); if (s > 0 && down.pinch > 0) stage.zoom(down.pinch / s); down.pinch = s; } return; }
+    const dx = e.clientX - down.x, dy = e.clientY - down.y; down.moved += Math.abs(dx) + Math.abs(dy); down.x = e.clientX; down.y = e.clientY;
+    if (down.moved > 6) stage.drag(dx, dy);
+  });
+  canvas.addEventListener('wheel', e => { e.preventDefault(); if (stage) stage.zoom(Math.exp(e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015))); }, { passive: false });
+  const up = e => {
+    touches.delete(e.pointerId);
+    if (!down) return;
+    if (down.pinch != null) { if (!touches.size) { down = null; stage.release(); } return; }
     const tap = down.moved <= 6; down = null; stage.release();
     if (!tap) return;
     const r = canvas.getBoundingClientRect();
@@ -153,7 +169,7 @@ function bindCanvas() {
     if (stage.walkTo(nx, ny)) sfx('click');
   };
   canvas.addEventListener('pointerup', up);
-  canvas.addEventListener('pointercancel', () => { down = null; stage && stage.release(); });
+  canvas.addEventListener('pointercancel', e => { touches.delete(e.pointerId); down = null; stage && stage.release(); });
 }
 
 // ---------- farm and pond ----------
@@ -171,6 +187,7 @@ function doPlot(i) {
   } else if (st.status === 'empty' || st.status === 'locked') { ui.showPlotSheet(i); sfx('click'); }
   else if (st.status === 'growing') { const sec = Math.ceil(st.left / 1000); ui.toast(`Cây đang lớn, còn ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`); }
 }
+function syncCamBtn() { const b = document.getElementById('camOverview'); if (b && stage) b.classList.toggle('on', stage.overview); }
 // The farm menu button takes the pet to the farm on the map, to the plot that needs it most.
 function goFarm() {
   if (!stage) { ui.open('farm:list'); return; }
@@ -230,6 +247,8 @@ function persist() {
 const H = {
   'fish-pull': () => fishing.pull(),
   'fish-stop': () => fishing.stop(),
+  zoom: a => { if (stage) { stage.zoom(a === 'in' ? 0.75 : 1.33); sfx('click'); } },
+  overview: () => { if (!stage) return; const on = stage.toggleOverview(); ui.toast(on ? 'Đang xem toàn cảnh, bấm lại để về gần bé' : 'Về gần bé'); sfx('click'); syncCamBtn(); },
   turn: a => { if (stage) { stage.turn(a === 'l' ? Math.PI / 4 : -Math.PI / 4); sfx('click'); } },
   open: a => { if (a === 'farm' && stage) { sfx('click'); ui.close(); goFarm(); return; } ui.open(a); sfx('click'); },
   'close-picker': () => ui.hidePicker(),
@@ -302,7 +321,7 @@ document.addEventListener('click', e => {
     return;
   }
   const f = H[el.dataset.act];
-  if (fishing.on && !el.dataset.act.startsWith('fish-') && el.dataset.act !== 'turn') fishing.stop();
+  if (fishing.on && !el.dataset.act.startsWith('fish-') && !['turn', 'zoom', 'overview'].includes(el.dataset.act)) fishing.stop();
   if (f) f(el.dataset.arg || '');
 });
 
@@ -327,6 +346,7 @@ function frame(t) {
   fishing.update(dt);
   minimap.draw(dt);
   labels.place(stage, !!ui.modal);
+  if (stage.overview !== camWasOverview) { camWasOverview = stage.overview; syncCamBtn(); }
   stage.update(dt);
   stage.render();
   // keep the mood bubble above the pet's head

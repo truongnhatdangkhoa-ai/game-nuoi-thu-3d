@@ -168,6 +168,8 @@ export class Stage {
     // walking: a tap target or held arrow keys
     this.walk = { target: null, path: [], arrive: null, fail: null, arriveFace: 0, keys: new Set(), speed: 2.6, moving: false, face: 0, idle: 9, stuck: 0 };
     this.camPiv = PET_POS.clone();
+    // free camera: tilt (radians above the ground), distance (times the normal distance) and the whole-map view
+    this.pitch = null; this.pitchTarget = null; this.dist = 1; this.distTarget = 1; this.overview = false; this.shadowK = 1;
     this.marker = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, depthWrite: false }));
     this.marker.rotation.x = -Math.PI / 2; this.marker.visible = false; this.scene.add(this.marker);
     this.ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -471,16 +473,55 @@ export class Stage {
     return f;
   }
   placeCamera(dt = 0) {
-    const { pos, look } = this.base, cam = this.camera;
-    const piv = this.camPiv;
-    const off = pos.clone().sub(PET_POS).multiplyScalar(CAM_K[this.layout]).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
-    const room = this.camRoom(piv, off);
+    const { pos, look } = this.base, cam = this.camera, K = CAM_K[this.layout];
+    const piv = this.camPiv, up = new THREE.Vector3(0, 1, 0);
+    const base = pos.clone().sub(PET_POS).multiplyScalar(K);
+    const r0 = base.length(), e0 = Math.atan2(base.y, Math.hypot(base.x, base.z));
+    if (this.pitch == null) { this.pitch = this.pitchTarget = e0; }
+    this.pitch += (this.pitchTarget - this.pitch) * Math.min(1, dt * 8 || 1);
+    this.dist += (this.distTarget - this.dist) * Math.min(1, dt * 7 || 1);
+    // direction from the pet to the camera: around by yaw, up by pitch
+    const h = Math.cos(this.pitch), b0 = Math.atan2(base.x, base.z);
+    const off = new THREE.Vector3(Math.sin(b0) * h, Math.sin(this.pitch), Math.cos(b0) * h).multiplyScalar(r0 * this.dist).applyAxisAngle(up, this.yaw);
+    // trees and houses only get in the way when the camera is low
+    const room = this.pitch > 0.75 || this.dist > 2.2 ? 1 : this.camRoom(piv, off);
     this.camZoom = this.camZoom == null || !dt ? room : this.camZoom + (room - this.camZoom) * Math.min(1, dt * (room < this.camZoom ? 6 : 2));
     off.multiplyScalar(this.camZoom);
     cam.position.copy(piv).add(off);
-    const lk = look.clone().sub(PET_POS).multiplyScalar(CAM_K[this.layout]).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).add(piv);
+    if (cam.position.y < 0.35) cam.position.y = 0.35;
+    // look a little ahead of the pet as designed; looking down from high up, look straight at it
+    const high = THREE.MathUtils.clamp((this.pitch - e0) / (1.4 - e0), 0, 1), far = THREE.MathUtils.clamp((this.dist - 1) / 3, 0, 1);
+    const lk = look.clone().sub(PET_POS).multiplyScalar(K * (1 - 0.85 * Math.max(high, far))).applyAxisAngle(up, this.yaw).add(piv);
+    if (this.pitch > 1.35) cam.up.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); else cam.up.set(0, 1, 0);
     cam.lookAt(lk);
+    // push the fog back and widen the sun's shadow when far away
+    const d = off.length(), fog = this.scene.fog;
+    if (fog) { const extra = Math.max(0, d - r0 * 1.2); fog.near = 28 + extra; fog.far = 80 + extra * 1.3; }
+    const sk = THREE.MathUtils.clamp(d / (r0 * 1.6), 1, 2.8);
+    if (this.sun && Math.abs(sk - this.shadowK) > 0.05) {
+      this.shadowK = sk; const sc = this.sun.shadow.camera, e = 13 * sk;
+      Object.assign(sc, { left: -e, right: e, top: e, bottom: -e, far: 50 + e }); sc.updateProjectionMatrix();
+    }
   }
+  // Tilt (dy) and zoom (factor) the camera; values are kept in a comfortable range.
+  tilt(dy) { this.pitchTarget = THREE.MathUtils.clamp((this.pitchTarget ?? 0.4) + dy, 0.12, 1.5); }
+  zoom(f) {
+    this.distTarget = THREE.MathUtils.clamp(this.distTarget * f, 0.45, this.overview ? 15 : 4.5);
+    if (this.overview && this.distTarget < 3) this.overview = false;
+  }
+  // Fly up to see the whole garden from above, or come back down to the pet.
+  toggleOverview() {
+    if (this.overview) { this.overview = false; this.distTarget = this.saved ? this.saved.d : 1; this.pitchTarget = this.saved ? this.saved.p : null; if (this.pitchTarget == null) this.pitch = null; return false; }
+    this.saved = { d: this.distTarget, p: this.pitchTarget };
+    this.overview = true;
+    const span = Math.max((this.bounds.maxX - this.bounds.minX) / this.camera.aspect, this.bounds.maxZ - this.bounds.minZ);
+    const r0 = this.base.pos.clone().sub(PET_POS).multiplyScalar(CAM_K[this.layout]).length();
+    this.distTarget = THREE.MathUtils.clamp((span * 0.62) / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / r0, 3, 15);
+    this.pitchTarget = 1.45;
+    return true;
+  }
+  resetView() { this.overview = false; this.distTarget = 1; this.pitch = null; this.pitchTarget = null; }
+
   // Walk to the ground point under the screen point (nx, ny in -1..1). Returns false when off the map.
   walkTo(nx, ny) {
     this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
@@ -548,7 +589,8 @@ export class Stage {
     this.petRoot.rotation.y += diff * Math.min(1, dt * (w.moving ? 10 : 4));
     this.pen.updateMatrixWorld();
     // the camera and the sun's shadow follow the pet
-    this.camPiv.lerp(pen, 1 - Math.pow(0.03, dt));
+    const pivTo = this.overview ? new THREE.Vector3((this.bounds.minX + this.bounds.maxX) / 2, 0, (this.bounds.minZ + this.bounds.maxZ) / 2) : pen;
+    this.camPiv.lerp(pivTo, 1 - Math.pow(this.overview ? 0.15 : 0.03, dt));
     this.sun.position.set(this.camPiv.x - 8, 14, this.camPiv.z + 9); this.sun.target.position.copy(this.camPiv); this.sun.target.updateMatrixWorld();
     if (this.marker.visible) { const m = this.marker; m.userData.t = (m.userData.t || 0) + dt; const k = 1 + Math.sin(m.userData.t * 6) * 0.12; m.scale.set(k, k, k); }
   }
@@ -559,7 +601,7 @@ export class Stage {
     return this.pen.localToWorld(v);
   }
   // Turn the camera around the pet, all the way round.
-  drag(dx) { this.yawTarget -= dx * 0.008; this.dragging = true; }
+  drag(dx, dy = 0) { this.yawTarget -= dx * 0.008; if (dy) this.tilt(dy * 0.006); this.dragging = true; }
   turn(rad) { this.yawTarget += rad; }
   setTurnKey(dir, down) { this.turnKeys = this.turnKeys || new Set(); if (down) this.turnKeys.add(dir); else this.turnKeys.delete(dir); }
 

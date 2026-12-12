@@ -12,7 +12,7 @@ Có gì trong game:
 - **Chăm sóc**: cho ăn, chơi, tắm, huấn luyện, ngủ. Chạm vào bé để vuốt ve.
 - **Chỉ số**: no, vui, sạch, năng lượng giảm dần theo thời gian thật, kể cả khi đóng game (không tụt dưới mức an toàn).
 - **Bản đồ rộng**: chạm mặt đất (hoặc phím mũi tên, W A S D) để bé đi dạo; nút ngôi nhà gọi bé về.
-- **Xoay 360 độ**: kéo ngang màn hình, phím Q / E, hoặc nút ⟲ ⟳ trên bản đồ nhỏ. Phím mũi tên luôn đi theo hướng đang nhìn.
+- **Góc nhìn tự do**: kéo ngang để xoay 360 độ (hoặc phím Q / E, nút ⟲ ⟳), kéo lên xuống để nghiêng từ sát mặt đất tới nhìn thẳng từ trên xuống (hoặc phím R / F). Lăn chuột, chụm hai ngón tay, phím + / - hoặc nút + − để lại gần hay ra xa bé. Nút ngọn núi (phím M) bay lên xem toàn cảnh cả bản đồ, bấm lại để về như cũ. Phím mũi tên luôn đi theo hướng đang nhìn.
 - **Bản đồ nhỏ** (góc dưới trái, trên điện thoại ở góc phải): mũi tên đỏ là bé và chỉ hướng bé đang quay mặt, vệt trắng là hướng đang nhìn. Chạm vào bản đồ để bé đi tới đó (chạm ô ruộng hay mặt ao thì bé đi thu hoạch hoặc câu cá). Kiểm tra offline: `xvfb-run -a node tools/map-check.mjs`.
 - **Trang trại** (phía đông): 6 ô đất ngay trên bản đồ, trồng cà rốt, dâu, bí ngô. Chạm ô đất, bé chạy tới thu hoạch khi cây chín hoặc mở chỗ gieo hạt.
 - **Trang trại trên bản đồ**: nút Trang trại đưa bé ra ruộng, tới ô cần làm nhất. Chạm ô đất ngay trên bản đồ: ô chín thì hái, ô trống thì hiện bảng chọn hạt để gieo, ô khóa thì hiện giá để mở. Trên mỗi ô có nhãn nổi ghi cây gì, còn bao lâu nữa chín. Danh sách đầy đủ vẫn mở được bằng nút "Xem cả trang trại". Kiểm tra offline: `xvfb-run -a node tools/farm-check.mjs`.

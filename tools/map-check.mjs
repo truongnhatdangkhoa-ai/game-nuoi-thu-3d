@@ -27,6 +27,16 @@ for (const [name, yaw] of [['yaw90', Math.PI / 2], ['yaw180', Math.PI], ['yaw270
   st.yaw = st.yawTarget = yaw; run(4);
   R.r.setSize(+w, +h, false); fs.writeFileSync(`${pre}-${name}.png`, R.png(st.scene, st.camera));
 }
+// free camera: tilt, zoom and the whole-map view
+const snap = name => { R.r.setSize(+w, +h, false); fs.writeFileSync(`${pre}-${name}.png`, R.png(st.scene, st.camera)); console.log(name, 'cam', st.camera.position.toArray().map(v => v.toFixed(1)).join(',')); };
+st.yaw = st.yawTarget = 0; st.resetView(); run(40); snap('cam-default');
+st.tilt(0.6); run(40); snap('cam-high');
+st.tilt(-2); run(40); snap('cam-low');
+st.resetView(); st.zoom(0.45); run(40); snap('cam-near');
+st.resetView(); st.zoom(4); st.tilt(0.4); run(40); snap('cam-far');
+st.toggleOverview(); run(90); snap('cam-overview');
+st.toggleOverview(); run(60); snap('cam-back');
+st.resetView(); run(30);
 // turning keys keep spinning past a full circle
 st.yaw = st.yawTarget = 0; st.setTurnKey('l', true); run(90); st.setTurnKey('l', false); run(30);
 console.log('yaw after 3 s of Q', st.yaw.toFixed(2));

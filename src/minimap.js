@@ -9,7 +9,10 @@ export class Minimap {
     el.className = 'minimap panel'; el.id = 'minimap';
     el.innerHTML = `<canvas aria-label="Bản đồ, chạm để bé đi tới đó"></canvas><b class="mm-n">B</b>
 <button class="mm-turn l" data-act="turn" data-arg="l" aria-label="Xoay góc nhìn sang trái" title="Xoay trái (phím Q)">⟲</button>
-<button class="mm-turn r" data-act="turn" data-arg="r" aria-label="Xoay góc nhìn sang phải" title="Xoay phải (phím E)">⟳</button>`;
+<button class="mm-turn r" data-act="turn" data-arg="r" aria-label="Xoay góc nhìn sang phải" title="Xoay phải (phím E)">⟳</button>
+<button class="mm-cam zin" data-act="zoom" data-arg="in" aria-label="Lại gần bé" title="Lại gần (phím +, con lăn chuột)">+</button>
+<button class="mm-cam zout" data-act="zoom" data-arg="out" aria-label="Ra xa" title="Ra xa (phím -, con lăn chuột)">−</button>
+<button class="mm-cam ov" id="camOverview" data-act="overview" aria-label="Xem toàn cảnh từ trên cao" title="Toàn cảnh (phím M)"><svg viewBox="-12 -12 24 24"><path d="M-9 6 L-3 -4 L1 2 L4 -2 L9 6 Z" fill="#fff"/><circle cx="5" cy="-7" r="2.6" fill="#ffd23f"/></svg></button>`;
     root.appendChild(el);
     this.el = el; this.cv = el.querySelector('canvas');
     this.ctx = this.cv.getContext && this.cv.getContext('2d');
