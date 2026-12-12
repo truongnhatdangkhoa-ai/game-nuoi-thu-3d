@@ -7,6 +7,7 @@ import { SLIDE_START } from './layouts.js';
 import { PET_MODELS, PROP_MODELS } from './models.js';
 import { rigModel, poseRig } from './rig.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 const PET_POS = new THREE.Vector3(0, 0.14, 0.2);
 // The pet, its props and its effects are built in "pet units" (the pet is about 3.2 tall).
@@ -718,7 +719,7 @@ export class Stage {
   // src is the .glb as bytes (Uint8Array) or a URL; texUrl is an optional colour picture (data: URL) for it.
   async loadModel(id, src, rigCfg, texUrl) {
     try {
-      if (!this.loader) this.loader = new GLTFLoader();
+      if (!this.loader) this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
       const gltf = typeof src === 'string' ? await this.loader.loadAsync(src)
         : await new Promise((res, rej) => this.loader.parse(src.buffer.slice(src.byteOffset, src.byteOffset + src.byteLength), '', res, rej));
       if (this.petId !== id) return;
@@ -749,7 +750,7 @@ export class Stage {
   // Swap the built-in trees or mushrooms for a Meshy model, one instanced copy per spot.
   async loadProp(kind, cfg) {
     try {
-      if (!this.loader) this.loader = new GLTFLoader();
+      if (!this.loader) this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
       const src = cfg.data;
       const gltf = typeof src === 'string' ? await this.loader.loadAsync(src)
         : await new Promise((res, rej) => this.loader.parse(src.buffer.slice(src.byteOffset, src.byteOffset + src.byteLength), '', res, rej));
@@ -758,8 +759,8 @@ export class Stage {
       const root = gltf.scene; root.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
       const s = cfg.height / (size.y || 1);
-      // model space -> standing on the ground, centred, cfg.height tall
-      const norm = new THREE.Matrix4().makeRotationY(cfg.yaw || 0).multiply(new THREE.Matrix4().makeScale(s, s, s)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -box.min.y - size.y * (cfg.sink || 0), -c.z));
+      // model space -> standing on the ground (or lift above it, for things on water), centred, cfg.height tall
+      const norm = new THREE.Matrix4().makeTranslation(0, cfg.lift || 0, 0).multiply(new THREE.Matrix4().makeRotationY(cfg.yaw || 0)).multiply(new THREE.Matrix4().makeScale(s, s, s)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -box.min.y - size.y * (cfg.sink || 0), -c.z));
       const list = this.spots[kind], out = new THREE.Group();
       const spot = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), m = new THREE.Matrix4(), col = new THREE.Color();
       // one instanced mesh per 16-unit patch of the map, so patches out of view (and out of the sun's shadow box) are skipped

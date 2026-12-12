@@ -29,7 +29,21 @@ const views = {
   west2: [[-12, 5, 6], [-19, 1, 16]],
   park: [[0, 4, 26], [0, 1, 36]],
   benches: [[0, 5, 36], [-4, 0.5, 42]],
+  garden: [[2, 5, 8], [-5, 0.5, -1]],
+  garden2: [[-2, 4, 4], [5, 0.5, -3]],
+  farmS: [[13, 5, 9], [18, 1, 16]],
+  windmill: [[7, 4, -1], [11, 2, -9]],
+  pond2: [[-10, 4, 13], [-17, 0, 6]],
+  gate: [[0, 3, 20], [0, 1.5, 28]],
+  carts: [[0, 5, 38], [0, 1, 31]],
+  pool2: [[4, 6, 44], [12, 1, 54]],
+  slide2: [[14, 6, 50], [10, 2, 60]],
+  meadow: [[-2, 4, 12], [-8, 1, 18]],
+  pool3: [[15, 8, 41], [15, 0.5, 50]],
+  bumper: [[0, 4, 46], [4.5, 0.5, 51]],
 };
+const only = process.argv[3] ? process.argv[3].split(',') : null;
+for (const k of Object.keys(views)) if (only && !only.includes(k)) delete views[k];
 for (const [name, [p, l]] of Object.entries(views)) {
   cam.position.set(...p); cam.lookAt(...l);
   // keep the sun's shadow box on the place being looked at

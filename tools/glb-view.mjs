@@ -3,6 +3,7 @@
 import fs from 'fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { makeRenderer } from './glr.mjs';
 import { PNG } from 'pngjs';
 globalThis.self ??= globalThis;
@@ -12,7 +13,7 @@ export async function loadGlb(file, rawTex, size) {
   const buf = fs.readFileSync(file);
   const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
   const orig = console.error; console.error = () => {};
-  const gltf = await new Promise((res, rej) => new GLTFLoader().parse(ab, '', res, rej));
+  const gltf = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(ab, '', res, rej));
   console.error = orig;
   if (rawTex) {
     const t = new THREE.DataTexture(new Uint8Array(fs.readFileSync(rawTex)), size, size, THREE.RGBAFormat);
