@@ -182,6 +182,12 @@ export function poseRig(rig, s) {
     armLx = -0.25 - air * 0.3; armRx = -0.25 - air * 0.3;
     legL = legR = -0.12 - air * 0.55; hy = 0.95; hx = -0.08; hz = -lean * 0.3;
     earDroop = -0.3 - air * 0.15; tailY = Math.sin(t * 6) * 0.35;
+  } else if (s.ride === 'bow') {
+    // archery: the front paw holds the bow straight out, the other paw draws the string back to the cheek
+    const d = s.draw || 0;
+    armLx = -1.45; armLz = -0.4; armLy = 0.15;
+    armRx = -1.35 + d * 0.45; armRz = -0.45 - d * 0.25; armRy = 0.25 + d * 0.3;
+    legL = 0.14; legR = -0.14; hx = -0.04; hy = -0.12; hz = 0; earDroop = -0.1 - d * 0.15; tailY = Math.sin(t * 2) * 0.12 * (1 - d);
   } else if (s.ride === 'chair') {
     // sitting on the chair lift: legs forward and dangling, paws on the bar, looking around
     armLx = armRx = -0.8; armLz = 0.12; armRz = -0.12; legL = -1.25 + Math.sin(t * 2.2) * 0.12; legR = -1.25 - Math.sin(t * 2.2) * 0.12;

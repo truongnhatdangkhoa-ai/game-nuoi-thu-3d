@@ -33,7 +33,7 @@ for (const k of ['feed', 'play', 'bath', 'train']) {
   if (pick) { pick.click(); log.push(k + ': picked ' + pick.dataset.arg); }
   log.push(k + ' toast: ' + [...d.querySelectorAll('.toast')].map(t => t.textContent).pop());
 }
-const windows = ['profile', 'pets', 'care', 'activities', 'evolve', 'breed', 'battle', 'farm', 'quests', 'events', 'shop', 'shop:pets', 'shop:exchange', 'mail', 'alerts', 'settings'];
+const windows = ['profile', 'pets', 'care', 'activities', 'evolve', 'breed', 'battle', 'farm', 'quests', 'events', 'shop', 'shop:pets', 'shop:exchange', 'mail', 'alerts', 'settings', 'travel'];
 for (const w of windows) {
   if (!click('open', w)) continue;
   await wait(20);
@@ -44,6 +44,9 @@ for (const w of windows) {
 }
 click('open', 'shop'); await wait(20); d.querySelector('[data-act="tab"][data-arg="shop:items"]').click(); await wait(20);
 log.push('shop items tab: ' + d.querySelectorAll('#mBody [data-act="buy"]').length + ' buy buttons'); click('close');
+// travel window: without 3D the other zones say so
+click('open', 'travel'); await wait(20); click('go-zone', 'archery'); await wait(20); log.push('travel archery: ' + [...d.querySelectorAll('.toast')].map(t => t.textContent).pop());
+click('open', 'activities'); await wait(20); click('go-ride', 'archery'); await wait(20); log.push('ride archery: ' + [...d.querySelectorAll('.toast')].map(t => t.textContent).pop()); click('close');
 // test panel: every shortcut runs
 click('open', 'test'); await wait(20);
 const devs = [...d.querySelectorAll('#mBody [data-act="dev"]')].map(b => b.dataset.arg);

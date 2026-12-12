@@ -8,6 +8,7 @@ import { PET_MODELS, PROP_MODELS } from './models.js';
 import { rigModel, poseRig } from './rig.js';
 import { Crowd } from './npcs.js';
 import { SNOW, snowH, snowGrad, snowU, buildSnow } from './snow.js';
+import { ARCH, buildArchery, laneMark, nearestLane } from './archery.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
@@ -174,7 +175,18 @@ function buildProps() {
   }
   mk(board, B(3.3, 0.04, 0.3), 0x3fb8ff, [0, 0.01, 0]);
   board.visible = false;
-  return { bowl, ball, tub, dumb, egg, aura, halo, board };
+  // bow: an arc in the y-z plane bulging forward (+z), the grip at the origin; the string is a line
+  // whose middle point is pulled back while drawing; an arrow rides on the string
+  const bow = G(null), BR = 1.6, BA = 0.78;
+  const limb = new THREE.TorusGeometry(BR, 0.07, 6, 24, BA * 2); limb.rotateZ(-BA); limb.rotateY(-Math.PI / 2); limb.translate(0, 0, -BR);
+  mk(bow, limb, 0x8a4f22);
+  mk(bow, Cy(0.11, 0.11, 0.5, 10), 0x3a2416, [0, 0, 0]);
+  for (const sy of [-1, 1]) mk(bow, S(0.09, 8, 6), 0xffd23f, [0, sy * BR * Math.sin(BA), BR * (Math.cos(BA) - 1)]);
+  const sg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, BR * Math.sin(BA), BR * (Math.cos(BA) - 1)), new THREE.Vector3(0, 0, BR * (Math.cos(BA) - 1)), new THREE.Vector3(0, -BR * Math.sin(BA), BR * (Math.cos(BA) - 1))]);
+  const string = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: 0xffffff })); bow.add(string);
+  bow.userData = { string, nock0: BR * (Math.cos(BA) - 1), tipY: BR * Math.sin(BA) };
+  bow.visible = false;
+  return { bowl, ball, tub, dumb, egg, aura, halo, board, bow };
 }
 
 // Live farm plots: soil, a lock for unopened plots, crops that grow with the save.
@@ -268,6 +280,22 @@ export class Stage {
     this.snow.group.visible = false; this.scene.add(this.snow.group);
     this.zone = 'home'; this.homeBlock = this.block; this.homeBounds = this.bounds;
     this.props.board.visible = false; this.petRoot.add(this.props.board);
+    // the archery field: another map of its own, far to the south
+    this.arch = buildArchery(THREE, { low: this.low });
+    this.drawGroups += mergeStatic(this.arch.stat, []);
+    this.arch.group.visible = false; this.scene.add(this.arch.group);
+    this.arch.onHit = (hit, a) => this.arrowHit(hit, a);
+    this.petRoot.add(this.props.bow);
+    {
+      // an arrow on the bow while drawing (pet units), and the aiming ring
+      const na = this.arch.makeArrow(0xff5f99); na.scale.setScalar(1 / PET_SCALE); na.visible = false; this.props.bow.add(na); this.props.bow.userData.arrow = na;
+      const ret = new THREE.Group();
+      const rm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false });
+      ret.add(new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 32), rm));
+      for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.3), rm); const a = k * Math.PI / 2; b.position.set(Math.cos(a) * 0.72, Math.sin(a) * 0.72, 0); b.rotation.z = a + Math.PI / 2; ret.add(b); }
+      const dot = new THREE.Mesh(new THREE.CircleGeometry(0.07, 12), new THREE.MeshBasicMaterial({ color: 0xff4f5e, depthTest: false })); ret.add(dot);
+      ret.renderOrder = 10; ret.traverse(o => { o.renderOrder = 10; }); ret.visible = false; this.scene.add(ret); this.reticle = ret;
+    }
     // other pets run by the computer, who play around the map like players do
     this.crowd = opts.crowd === false ? null : new Crowd(this, this.low ? 6 : 10);
   }
@@ -336,6 +364,7 @@ export class Stage {
   pickSpot(nx, ny) {
     this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
     if (this.zone === 'snow') { const h = this.snowHit(); return h && this.rideAt(h.x, h.z) ? { type: 'ride', id: 'board' } : null; }
+    if (this.zone === 'archery') { const h = this.archHit(); if (h && this.rideAt(h.point.x, h.point.z)) { this.archLane = nearestLane(h.point.x); return { type: 'ride', id: 'archery' }; } return null; }
     const hits = this.raycaster.intersectObjects(this.plots.map(p => p.hit), false);
     if (hits.length) return { type: 'plot', i: hits[0].object.userData.plot };
     if (this.raycaster.intersectObjects(this.south.cars, true).length) return { type: 'ride', id: 'coaster' };
@@ -349,6 +378,8 @@ export class Stage {
   // Which ride a ground point is on, or null.
   rideAt(x, z) {
     if (this.zone === 'snow') { const L = SNOW.lift; return Math.abs(x - L.x) < 4 && Math.abs(z - L.zb) < 3.5 ? 'board' : null; }
+    if (this.zone === 'archery') return z > ARCH.line - 1.6 && Math.abs(x) < 36 ? 'archery' : null;
+    if (this.zone !== 'home') return null;
     for (const [id, r] of Object.entries(RIDES)) if (Math.hypot(x - r.x, z - r.z) < r.r + 0.2) return id;
     for (const [id, r] of Object.entries(SOUTH_RIDES)) if (r.r && Math.hypot(x - r.x, z - r.z) < r.r) return id;
     if (inPool(x, z, -0.6)) return 'pool';
@@ -372,7 +403,7 @@ export class Stage {
   // instead of straight through hedges and rides. Returns the waypoints, ending at (x, z).
   route(x, z, from) {
     const V = (a, b) => new THREE.Vector3(a, 0, b), p = from || this.pen.position;
-    if (this.zone === 'snow') return [V(x, z)];
+    if (this.zone !== 'home') return [V(x, z)];
     // the deck behind the pool (where the loungers are) is reached round the pool's east end
     const behind = (px, pz) => pz > 55.3 && px > 8.5 && px < 23.4;
     if (behind(p.x, p.z) !== behind(x, z)) {
@@ -414,6 +445,7 @@ export class Stage {
       this.goTo(pts, Math.PI / 2, arrive, fail); return;
     }
     if (id === 'bumper') { const pts = this.route(BUMPER.stand.x, BUMPER.stand.z); this.goTo(pts, 0, arrive, fail); return; }
+    if (id === 'archery') { if (this.zone !== 'archery') { fail && fail(); return; } const i = this.archLane != null ? this.archLane : nearestLane(this.pen.position.x); this.archLane = i; const m = laneMark(i); this.goTo([new THREE.Vector3(m.x, 0, m.z - 2.5), new THREE.Vector3(m.x, 0, m.z)], 0, arrive, fail); return; }
     if (id === 'board') { if (this.zone !== 'snow') { fail && fail(); return; } const L = SNOW.lift.stand; this.goTo([new THREE.Vector3(L.x, 0, L.z)], Math.PI, arrive, fail); return; }
     if (id === 'boat') { const b = this.boatSpot(); if (!b) { fail && fail(); return; } const s = this.shoreOf(b.x, b.z); this.goTo(this.pondWalk(s.x, s.z), Math.atan2(b.x - s.x, b.z - s.z), arrive, fail); return; }
     const r = RIDES[id] || SOUTH_RIDES[id];
@@ -430,6 +462,7 @@ export class Stage {
     if (id === 'bumper') return this.startBumper(done);
     if (id === 'boat') return this.startBoat(done);
     if (id === 'board') return this.startBoard(done);
+    if (id === 'archery') return this.startArchery(done);
     this.cancelGo(); this.walk.keys.clear(); this.marker.visible = false;
     const st = { id, t: 0, phase: 'on', done, from: this.pen.position.clone(), turned: 0, bounces: 0 };
     if (id === 'carousel') {
@@ -458,6 +491,7 @@ export class Stage {
     if (this.rideState.id === 'lounger') { this.stepLounger(dt); return; }
     if (this.rideState.id === 'bumper') { this.stepBumper(dt); return; }
     if (this.rideState.id === 'boat') { this.stepBoat(dt); return; }
+    if (this.rideState.id === 'archery') { this.stepArchery(dt); return; }
     if (this.rideState.id === 'board') { this.stepBoard(dt); return; }
     const st = this.rideState, P = this.park, pen = this.pen.position, v = new THREE.Vector3();
     st.t += dt;
@@ -526,8 +560,10 @@ export class Stage {
   // swimming or driving a bumper car: the player steers, and a tap outside gets the pet out
   get rowing() { const s = this.rideState; return !!s && s.id === 'boat' && s.phase === 'free'; }
   get boarding() { const s = this.rideState; return !!s && s.id === 'board' && s.phase === 'free'; }
-  get steering() { return this.swimming || this.driving || this.rowing || this.boarding; }
+  get aiming() { const s = this.rideState; return !!s && s.id === 'archery' && s.phase !== 'end'; }
+  get steering() { return this.swimming || this.driving || this.rowing || this.boarding || this.aiming; }
   steerTap(nx, ny) {
+    if (this.aiming) { this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera); const h = this.archHit(); return h ? this.archTo(h) : null; }
     if (this.swimming) return this.swimTap(nx, ny);
     if (this.boarding) { this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera); const h = this.snowHit(); return h ? this.boardToPoint(h.x, h.z) : null; }
     if (!this.driving && !this.rowing) return null;
@@ -535,7 +571,7 @@ export class Stage {
     const hit = new THREE.Vector3(); if (!this.raycaster.ray.intersectPlane(this.ground, hit)) return null;
     return this.rowing ? this.rowToPoint(hit.x, hit.z) : this.driveToPoint(hit.x, hit.z);
   }
-  steerToPoint(x, z) { return this.boarding ? this.boardToPoint(x, z) : this.swimming ? this.swimToPoint(x, z) : this.driving ? this.driveToPoint(x, z) : this.rowing ? this.rowToPoint(x, z) : null; }
+  steerToPoint(x, z) { if (this.aiming) return this.archTo({ kind: 'ground', point: new THREE.Vector3(x, 0, z) }); return this.boarding ? this.boardToPoint(x, z) : this.swimming ? this.swimToPoint(x, z) : this.driving ? this.driveToPoint(x, z) : this.rowing ? this.rowToPoint(x, z) : null; }
 
   // ---------- pool lounger: hop on, lie back in the sun for a while, hop off ----------
   startLounger(done) {
@@ -793,11 +829,12 @@ export class Stage {
   setZone(z) {
     if (z === this.zone || this.rideState) return false;
     if (this.fishing) this.fishStop();
-    const snow = z === 'snow', w = this.walk, pen = this.pen.position;
+    const from = this.zone, snow = z === 'snow', arch = z === 'archery', home = z === 'home', w = this.walk, pen = this.pen.position;
     this.zone = z;
-    for (const o of this.homeObjs) { if (snow) { o.userData.zv = o.visible; o.visible = false; } else o.visible = o.userData.zv !== false; }
-    this.snow.group.visible = snow;
-    this.block = snow ? this.snow.block : this.homeBlock; this.bounds = snow ? SNOW.bounds : this.homeBounds;
+    if (from === 'home') for (const o of this.homeObjs) { o.userData.zv = o.visible; o.visible = false; }
+    if (home) for (const o of this.homeObjs) o.visible = o.userData.zv !== false;
+    this.snow.group.visible = snow; this.arch.group.visible = arch;
+    this.block = snow ? this.snow.block : arch ? this.arch.block : this.homeBlock; this.bounds = snow ? SNOW.bounds : arch ? ARCH.bounds : this.homeBounds;
     this.scene.fog.color.set(snow ? 0xe4eefa : 0xd9ecff);
     // a cooler, hazier sky over the mountain (its low half shows below the far ridges)
     if (this.sky) {
@@ -811,16 +848,152 @@ export class Stage {
     }
     if (this.hemi) this.hemi.groundColor.set(snow ? 0xc4d4ec : 0x6a9a4a);
     this.cancelGo(); w.target = null; w.path = []; w.keys.clear(); w.moving = false; w.idle = -3; this.marker.visible = false;
-    if (snow) pen.set(SNOW.arrive.x, snowH(SNOW.arrive.x, SNOW.arrive.z) + 0.02, SNOW.arrive.z); else pen.copy(PET_POS);
+    if (snow) pen.set(SNOW.arrive.x, snowH(SNOW.arrive.x, SNOW.arrive.z) + 0.02, SNOW.arrive.z); else if (arch) pen.set(ARCH.arrive.x, 0.02, ARCH.arrive.z); else pen.copy(PET_POS);
     this.camPiv.copy(pen);
-    // at the mountain the camera looks up the slope, at home the usual way; the pet faces that way too
-    const d = Math.atan2(Math.sin(-this.yawTarget), Math.cos(-this.yawTarget));
+    // at the mountain the camera looks up the slope, at the archery field down the range
+    const want = arch ? Math.PI : 0, d = Math.atan2(Math.sin(want - this.yawTarget), Math.cos(want - this.yawTarget));
     this.yawTarget += d; this.yaw = this.yawTarget;
-    this.overview = false; this.distTarget = snow ? 1.25 : 1; this.pitch = null; this.pitchTarget = null;
+    this.overview = false; this.distTarget = snow ? 1.25 : arch ? 1.15 : 1; this.pitch = null; this.pitchTarget = null;
     w.face = snow ? Math.PI : 0; this.petRoot.rotation.set(0, w.face - this.pen.rotation.y, 0);
     this.pen.updateMatrixWorld();
     this.placeCamera();
     return true;
+  }
+  // ---------- archery: stand at the line with a bow, ten arrows a round ----------
+  // What a screen ray points at on the field: a target face or balloon first, then the grass.
+  archHit() {
+    const hits = this.raycaster.intersectObjects(this.arch.hittables(), true);
+    if (hits.length) {
+      const o = hits[0].object; let b = null; for (let p = o; p; p = p.parent) { const bb = this.arch.balloons.find(x => x.g === p); if (bb) { b = bb; break; } }
+      return { kind: b ? 'balloon' : 'target', b, point: b ? b.g.position.clone() : hits[0].point.clone() };
+    }
+    const h = new THREE.Vector3(); if (!this.raycaster.ray.intersectPlane(this.ground, h)) {
+      // pointing at the sky: aim along the ray, well down the range
+      const r = this.raycaster.ray; if (r.direction.z <= 0.05) return null;
+      const t = (ARCH.line + 45 - r.origin.z) / r.direction.z; return { kind: 'air', point: r.origin.clone().addScaledVector(r.direction, t) };
+    }
+    return { kind: 'ground', point: h };
+  }
+  startArchery(done) {
+    if (this.zone !== 'archery') return false;
+    this.cancelGo(); this.walk.keys.clear(); this.marker.visible = false;
+    const lane = this.archLane != null ? this.archLane : nearestLane(this.pen.position.x), L = ARCH.lanes[lane];
+    const st = { id: 'archery', phase: 'aim', t: 0, done, lane, draw: 0, left: 10, cool: 0.3, want: false, endT: 0, aim: new THREE.Vector3(L.x, ARCH.cy, ARCH.line + L.d), stats: { shots: 0, score: 0, bulls: 0, balloons: 0, best: 0, hits: 0 } };
+    st.dist0 = this.distTarget; st.pitch0 = this.pitchTarget;
+    if (!this.overview) { this.distTarget = 0.9; this.pitchTarget = 0.15; }
+    this.props.bow.visible = true;
+    this.rideState = st;
+    return true;
+  }
+  // Aim at a tapped point and loose an arrow. A tap behind the line puts the bow away.
+  archTo(h) {
+    const st = this.rideState; if (!this.aiming) return null;
+    const p = h.point.clone();
+    if (h.kind === 'ground' && p.z < ARCH.line - 1.2) { this.endArchery(); return 'leave'; }
+    if (h.kind === 'ground' || h.kind === 'air') {
+      // close to a target: aim at its middle; otherwise at target height over that spot
+      let best = null, bd = 2.4; for (const tg of this.arch.targets) { const dd = Math.hypot(tg.x - p.x, tg.z - p.z); if (dd < bd) { bd = dd; best = tg; } }
+      if (best) best.face.getWorldPosition(p); else if (h.kind === 'ground') p.y = ARCH.cy;
+    }
+    if (p.z < ARCH.line + 2) p.z = ARCH.line + 2;
+    // aiming at the rail target: the shot leads it, so a tap on it can hit
+    const mv = this.arch.targets.find(tg => tg.moving);
+    st.lead = !!mv && (h.tg === mv || (Math.abs(p.z - mv.z) < 2.4 && Math.abs(p.x - mv.x) < 2.4));
+    st.ball = h.kind === 'balloon' ? h.b : null;
+    st.aim.copy(p); st.want = true;
+    return 'shoot';
+  }
+  // Space or Enter while aiming with the keys.
+  archFire() { if (this.aiming) this.rideState.want = true; }
+  endArchery() { const st = this.rideState; if (!st || st.id !== 'archery') return; st.left = 0; st.phase = 'end'; st.endT = 0.01; }
+  finishArchery(st) {
+    this.props.bow.visible = false; this.reticle.visible = false; this.props.bow.userData.arrow.visible = false;
+    this.rideState = null;
+    if (!this.overview && st.dist0 != null) { this.distTarget = st.dist0; this.pitchTarget = st.pitch0; }
+    const w = this.walk; w.idle = -3; w.moving = false; w.face = 0;
+    if (st.done) st.done(st.stats);
+  }
+  arrowHit(hit, arrow) {
+    const st = this.rideState, ok = st && st.id === 'archery', S = ok ? st.stats : null;
+    const at = hit.point, burst = (kind, n, sp) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28; this.spawn(kind, at.clone(), new THREE.Vector3(Math.cos(a) * sp, 1 + Math.random() * 2, Math.sin(a) * sp), 0.9, 0.35, true); } };
+    let info = { kind: hit.kind, score: 0 };
+    if (hit.kind === 'target') {
+      info.score = hit.score; info.moving = hit.tg.moving; info.lane = hit.tg.lane;
+      if (S) { S.score += hit.score; if (hit.score > 0) S.hits++; if (hit.score === 10) S.bulls++; S.best = Math.max(S.best, hit.score); }
+      if (hit.score >= 9) burst('star', 6, 1.6); else if (hit.score > 0) burst('sparkle', 4, 1.2);
+    } else if (hit.kind === 'balloon') {
+      info.score = 5; if (S) { S.score += 5; S.balloons++; }
+      burst('sparkle', 8, 2.2); burst('heart', 3, 1.4);
+    }
+    if (ok) info.left = st.left;
+    // an arrow that already popped a balloon and then lands in the grass is not a miss
+    const quiet = arrow && arrow.popped && hit.kind !== 'target' && hit.kind !== 'balloon';
+    if (this.onArrow && !quiet) this.onArrow(info);
+  }
+  stepArchery(dt) {
+    const st = this.rideState, pen = this.pen.position, bow = this.props.bow, U = bow.userData;
+    st.t += dt; this.walk.moving = false;
+    // keys: left and right turn the aim, up and down move it further or nearer
+    const k = this.walk.keys;
+    if (k.size && st.phase !== 'end') {
+      const dx = st.aim.x - pen.x, dz = st.aim.z - pen.z; let yaw = Math.atan2(dx, dz), d = Math.hypot(dx, dz);
+      yaw += ((k.has('left') ? 1 : 0) - (k.has('right') ? 1 : 0)) * 0.55 * dt;
+      d = THREE.MathUtils.clamp(d + ((k.has('up') ? 1 : 0) - (k.has('down') ? 1 : 0)) * 14 * dt, 6, 72);
+      yaw = THREE.MathUtils.clamp(yaw, -1.0, 1.0);
+      st.aim.set(pen.x + Math.sin(yaw) * d, ARCH.cy, pen.z + Math.cos(yaw) * d);
+      st.lead = false;
+      for (const tg of this.arch.targets) if (Math.hypot(tg.x - st.aim.x, tg.z - st.aim.z) < 1.6) { tg.face.getWorldPosition(st.aim); st.lead = tg.moving; break; }
+    }
+    const yaw = Math.atan2(st.aim.x - pen.x, st.aim.z - pen.z);
+    this.petRoot.quaternion.identity(); this.petRoot.rotation.set(0, Math.atan2(Math.sin(yaw - this.pen.rotation.y), Math.cos(yaw - this.pen.rotation.y)), 0);
+    // the camera sits a little to the bow side, so the bow and the arrow show past the pet
+    const cy = yaw + 0.3; this.chase(new THREE.Vector3(Math.sin(cy), 0, Math.cos(cy)), dt * 3);
+    st.cool -= dt;
+    if (st.phase === 'aim') {
+      st.draw = Math.max(0, st.draw - dt * 3);
+      if (st.want && st.cool <= 0 && st.left > 0) { st.phase = 'draw'; st.t = 0; }
+      st.want = false;
+    } else if (st.phase === 'draw') {
+      st.draw = Math.min(1, st.t / 0.42);
+      if (st.t >= 0.5) {
+        // loose: from the bow's grip toward the aim; a little wobble that grows with the distance
+        const from = new THREE.Vector3(); bow.updateWorldMatrix(true, false); bow.localToWorld(from.set(0, 0, 0.3));
+        let aim = st.aim;
+        if (st.lead) { aim = st.aim.clone(); for (let k = 0; k < 2; k++) aim.x = this.arch.moverX(this.t + from.distanceTo(aim) / 40); }
+        else if (st.ball && st.ball.popped <= 0) { aim = st.aim.clone(); for (let k = 0; k < 2; k++) this.arch.balloonAt(st.ball, this.t + from.distanceTo(aim) / 40, aim); }
+        const d = from.distanceTo(aim);
+        this.arch.shoot(from, aim, 0.12 + d * 0.0075, [0xff5f99, 0x3fb8ff, 0xffd23f, 0x7ed957][st.stats.shots % 4]);
+        st.left--; st.stats.shots++; st.phase = 'loose'; st.t = 0; st.cool = 0.25;
+        if (this.onLoose) this.onLoose(st.left);
+      }
+    } else if (st.phase === 'loose') {
+      st.draw = Math.max(0, 1 - st.t / 0.12);
+      if (st.t > 0.35) { st.phase = st.left > 0 ? 'aim' : 'end'; st.t = 0; }
+    } else if (st.phase === 'end') {
+      st.draw = 0;
+      if (!this.arch.flying) { st.endT += dt; if (st.endT > 1.0) { this.finishArchery(st); return; } }
+    }
+    this.holdBow(st);
+    // the aiming ring floats over the aim point, facing the camera, the same size on screen
+    const R = this.reticle; R.visible = st.phase !== 'end'; R.position.copy(st.aim); R.quaternion.copy(this.camera.quaternion);
+    R.scale.setScalar(Math.max(0.6, this.camera.position.distanceTo(st.aim) * 0.03));
+  }
+  // The bow sits in the front paw, upright; the string pulls back to the other paw while drawing.
+  holdBow(st) {
+    const bow = this.props.bow, U = bow.userData;
+    if (this.rig) {
+      const c = this.rig.c.arms, B = this.rig.bones, a = new THREE.Vector3();
+      B.armL.updateWorldMatrix(true, false);
+      B.armL.localToWorld(a.set((c.paw[0] - c.shoulder[0]) * -1, c.paw[1] - c.shoulder[1], c.paw[2] - c.shoulder[2]));
+      this.petRoot.updateWorldMatrix(true, false);
+      // a little in front of the paw and out to its side, so the limbs clear the round body and head
+      bow.position.copy(this.petRoot.worldToLocal(a)).add(new THREE.Vector3(-0.75, 0.0, 0.7));
+    } else bow.position.set(-0.5, 1.3, 1.6);
+    bow.rotation.set(0, 0.1, 0.22);
+    const pull = U.nock0 - st.draw * 1.1, sp = U.string.geometry.attributes.position;
+    sp.setXYZ(1, 0, 0, pull); sp.needsUpdate = true;
+    const ar = U.arrow; ar.visible = st.phase === 'draw' || (st.phase === 'aim' && st.cool <= 0 && st.left > 0);
+    ar.position.set(0, 0, pull + 0.39 / PET_SCALE);
   }
   // Ride the chair lift up, then snowboard down under the player's control.
   startBoard(done) {
@@ -1569,7 +1742,7 @@ export class Stage {
     cam.lookAt(lk);
     // push the fog back and widen the sun's shadow when far away
     const d = off.length(), fog = this.scene.fog;
-    if (fog) { const extra = Math.max(0, d - r0 * 1.2), sn = this.zone === 'snow'; fog.near = (sn ? 40 : 28) + extra; fog.far = (sn ? 175 : 80) + extra * 1.3; }
+    if (fog) { const extra = Math.max(0, d - r0 * 1.2), sn = this.zone !== 'home'; fog.near = (sn ? 40 : 28) + extra; fog.far = (sn ? (this.zone === 'snow' ? 175 : 150) : 80) + extra * 1.3; }
     const sk = THREE.MathUtils.clamp(d / (r0 * 1.6), 1, 2.8);
     if (this.sun && Math.abs(sk - this.shadowK) > 0.05) {
       this.shadowK = sk; const sc = this.sun.shadow.camera, e = 13 * sk;
@@ -1608,10 +1781,10 @@ export class Stage {
     this.walkRoute(hit.x, hit.z);
     return true;
   }
-  walkHome() { if (this.zone === 'snow') { if (this.rideState && this.rideState.id === 'board') this.endBoard(); this.cancelGo(); const a = SNOW.arrive; this.walkRoute(a.x, a.z, false); return; } if (this.rowing) { this.rowToPoint(PET_POS.x, PET_POS.z); this.marker.visible = false; return; } if (this.driving) { this.leaveBumper(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } if (this.swimming) { this.leavePool(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } this.cancelGo(); this.walkRoute(PET_POS.x, PET_POS.z, false); }
+  walkHome() { if (this.zone === 'archery') { if (this.rideState && this.rideState.id === 'archery') this.endArchery(); this.cancelGo(); return; } if (this.zone === 'snow') { if (this.rideState && this.rideState.id === 'board') this.endBoard(); this.cancelGo(); const a = SNOW.arrive; this.walkRoute(a.x, a.z, false); return; } if (this.rowing) { this.rowToPoint(PET_POS.x, PET_POS.z); this.marker.visible = false; return; } if (this.driving) { this.leaveBumper(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } if (this.swimming) { this.leavePool(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } this.cancelGo(); this.walkRoute(PET_POS.x, PET_POS.z, false); }
   setKey(k, down) { if (down) { if (!this.walk.keys.size) this.cancelGo(); this.walk.keys.add(k); this.walk.target = null; this.marker.visible = false; } else this.walk.keys.delete(k); }
   clearKeys() { this.walk.keys.clear(); }
-  isHome() { if (this.zone === 'snow') return false; return Math.hypot(this.pen.position.x - PET_POS.x, this.pen.position.z - PET_POS.z) < 3; }
+  isHome() { if (this.zone !== 'home') return false; return Math.hypot(this.pen.position.x - PET_POS.x, this.pen.position.z - PET_POS.z) < 3; }
 
   stepWalk(dt) {
     const w = this.walk, pen = this.pen.position;
@@ -1645,7 +1818,7 @@ export class Stage {
       const b = this.bounds;
       nx = THREE.MathUtils.clamp(nx, b.minX, b.maxX); nz = THREE.MathUtils.clamp(nz, b.minZ, b.maxZ);
       // keep out of the pond, sliding along its edge
-      if (this.zone !== 'snow' && this.inWater(nx, nz)) { if (!this.inWater(nx, pen.z)) nz = pen.z; else if (!this.inWater(pen.x, nz)) nx = pen.x; else { nx = pen.x; nz = pen.z; } }
+      if (this.zone === 'home' && this.inWater(nx, nz)) { if (!this.inWater(nx, pen.z)) nz = pen.z; else if (!this.inWater(pen.x, nz)) nx = pen.x; else { nx = pen.x; nz = pen.z; } }
       const moved = Math.hypot(nx - pen.x, nz - pen.z);
       if (w.target && moved < step * 0.2) { w.stuck += dt; if (w.stuck > 0.5) { w.target = null; this.marker.visible = false; this.cancelGo(true); } } else w.stuck = 0;
       pen.x = nx; pen.z = nz;
@@ -1657,6 +1830,7 @@ export class Stage {
     // stand on the plaza stones near home, on the grass elsewhere
     const onPlaza = Math.hypot(pen.x, pen.z) < 3.0, onBoards = this.inPond(pen.x, pen.z, 0.1) && this.onDock(pen.x, pen.z);
     if (this.zone === 'snow') pen.y = snowH(pen.x, pen.z) + 0.02;
+    else if (this.zone === 'archery') pen.y += ((Math.abs(pen.x) < 27 && pen.z > ARCH.line - 5.4 && pen.z < ARCH.line - 1.0 ? 0.13 : 0.02) - pen.y) * Math.min(1, dt * 10);
     else pen.y += ((onPlaza ? PET_POS.y : onBoards ? DOCK.top : 0.02) - pen.y) * Math.min(1, dt * 10);
     // turn to face where it walks
     const want = w.face - this.pen.rotation.y;
@@ -1689,7 +1863,7 @@ export class Stage {
   mapInfo() {
     const p = this.pen.position;
     const st = this.rideState, board = st && st.id === 'board' && (st.phase === 'free' || st.phase === 'off');
-    return { zone: this.zone, bounds: this.bounds, npcs: this.crowd && this.zone === 'home' ? this.crowd.dots() : [], x: p.x, z: p.z, heading: board ? st.h : this.pen.rotation.y + this.petRoot.rotation.y, yaw: this.yaw, target: this.marker.visible ? this.marker.position : null };
+    return { zone: this.zone, bounds: this.bounds, npcs: this.crowd && this.zone === 'home' ? this.crowd.dots() : [], x: p.x, z: p.z, heading: board ? st.h : st && st.id === 'archery' ? Math.atan2(st.aim.x - p.x, st.aim.z - p.z) : this.pen.rotation.y + this.petRoot.rotation.y, yaw: this.yaw, target: this.marker.visible ? this.marker.position : null };
   }
   // A top-down picture of the map, w x h RGBA pixels, top row first (north up).
   renderMap(w, h) {
@@ -1738,6 +1912,7 @@ export class Stage {
     this.placeCamera(dt);
     if (this.sky) this.sky.position.copy(this.camera.position);
     if (this.zone === 'snow') this.snow.step(dt, t, this.camera.position);
+    if (this.zone === 'archery') this.arch.step(dt, this.t);
     this.updateOcc();
     this.stepFishing(dt);
     this.stepPondFish(dt);
@@ -1891,6 +2066,7 @@ export class Stage {
       if (st.id === 'lounger') { if (st.phase === 'ride') ride = 'lie'; else walk = true; }
       else if (st.id === 'bumper') { if (st.phase === 'free') ride = 'drive'; else walk = true; }
       else if (st.id === 'boat') { if (st.phase === 'free') ride = 'row'; else walk = true; }
+      else if (st.id === 'archery') ride = 'bow';
       else if (st.id === 'board') { if (st.phase === 'lift') ride = 'chair'; else if (st.phase === 'free' || st.phase === 'off') ride = 'board'; }
       else if (st.id === 'pool' || st.phase === 'swim' || st.phase === 'splash') swim = st.phase !== 'on' && st.phase !== 'off';
       else if (st.phase === 'climb') climb = true;
@@ -1900,7 +2076,7 @@ export class Stage {
       if (st.id === 'pool' && (st.phase === 'on' || st.phase === 'off')) { swim = false; walk = true; }
     }
     if (swim) swim = this.swimStyle || 'crawl';
-    poseRig(this.rig, { t, dt, walk, walkPh: t * (this.rig.c.gait === 'hop' ? 7 : 11), climb, ride, swim, rowPh: st && st.id === 'boat' ? st.rowPh : 0, board: st && st.id === 'board' ? st : null, fishing: !st && !kind && this.fishing ? this.fishing.phase : null, kind: st ? null : kind, ft: fx ? fx.t : 0, p: fx ? fx.t / fx.dur : 0, sleeping: this.sleeping, sad: this.mood === 'sad', happy: this.mood === 'happy' });
+    poseRig(this.rig, { t, dt, walk, walkPh: t * (this.rig.c.gait === 'hop' ? 7 : 11), climb, ride, swim, rowPh: st && st.id === 'boat' ? st.rowPh : 0, board: st && st.id === 'board' ? st : null, draw: st && st.id === 'archery' ? st.draw : 0, fishing: !st && !kind && this.fishing ? this.fishing.phase : null, kind: st ? null : kind, ft: fx ? fx.t : 0, p: fx ? fx.t / fx.dur : 0, sleeping: this.sleeping, sad: this.mood === 'sad', happy: this.mood === 'happy' });
   }
 
   endFx(fx) {

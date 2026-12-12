@@ -18,7 +18,7 @@ const time = ms => { const s = Math.ceil(ms / 1000); return s >= 60 ? `${Math.fl
 const MENU = [['pets', 'pet', 'Thú cưng'], ['farm', 'farm', 'Trang trại'], ['quests', 'quest', 'Nhiệm vụ'], ['events', 'event', 'Sự kiện'], ['shop', 'shop', 'Cửa hàng'], ['activities', 'act', 'Hoạt động']];
 const ACTIONS = [['feed', 'feed', 'Cho ăn'], ['play', 'play', 'Chơi đùa'], ['bath', 'bath', 'Tắm rửa'], ['train', 'train', 'Huấn luyện'], ['rest', 'sleep', 'Nghỉ ngơi']];
 const NEEDS = [['hunger', 'food', 'No bụng'], ['happy', 'smile', 'Vui vẻ'], ['clean', 'drop', 'Sạch sẽ'], ['energy', 'bolt', 'Năng lượng']];
-const MODAL_TITLES = { pets: 'Bộ sưu tập thú cưng', farm: 'Trang trại & Chuồng nuôi', quests: 'Nhiệm vụ hằng ngày', events: 'Quà đăng nhập 7 ngày', shop: 'Cửa hàng', activities: 'Hoạt động chính', care: 'Nuôi dưỡng', evolve: 'Tiến hóa', breed: 'Sinh sản', battle: 'Thi đấu', fight: 'Thi đấu', mail: 'Hộp thư', alerts: 'Thông báo', settings: 'Cài đặt', profile: 'Hồ sơ người chơi', pet: 'Thông tin thú', test: 'Thử nghiệm (sẽ xóa sau)' };
+const MODAL_TITLES = { pets: 'Bộ sưu tập thú cưng', farm: 'Trang trại & Chuồng nuôi', quests: 'Nhiệm vụ hằng ngày', events: 'Quà đăng nhập 7 ngày', shop: 'Cửa hàng', activities: 'Hoạt động chính', care: 'Nuôi dưỡng', evolve: 'Tiến hóa', breed: 'Sinh sản', battle: 'Thi đấu', fight: 'Thi đấu', mail: 'Hộp thư', alerts: 'Thông báo', settings: 'Cài đặt', profile: 'Hồ sơ người chơi', pet: 'Thông tin thú', test: 'Thử nghiệm (sẽ xóa sau)', travel: 'Đi tới khu khác' };
 
 export class UI {
   constructor(root, ctl) {
@@ -43,7 +43,7 @@ export class UI {
 <button class="devbtn" data-act="open" data-arg="test" aria-label="Bảng thử nghiệm">TEST</button><!-- TEST: -->
 <div class="sys panel">
   <button data-act="home" aria-label="Gọi bé về nhà" title="Gọi bé về nhà">${ICON.home}</button>
-  <button data-act="go-snow" id="snowbtn" aria-label="Đi tới núi tuyết hoặc về nhà" title="Núi tuyết">${ICON.snow}</button>
+  <button data-act="open" data-arg="travel" id="travelbtn" aria-label="Đi tới khu khác: khu vườn, núi tuyết, trường bắn cung" title="Đi tới khu khác">${ICON.snow}</button>
   <button data-act="open" data-arg="mail" aria-label="Hộp thư">${ICON.mail}<i class="dot" id="dot-mail"></i></button>
   <button data-act="open" data-arg="alerts" aria-label="Thông báo">${ICON.bell}<i class="dot" id="dot-bell"></i></button>
   <button data-act="music" id="musicbtn" aria-label="Bật hoặc tắt nhạc nền" title="Nhạc nền">${ICON.music}<i class="off-x"></i></button>
@@ -249,7 +249,14 @@ export class UI {
       <p class="muted">Xa hơn về phía nam có tàu lượn siêu tốc, cầu trượt nước và hồ bơi.</p>
       <div class="row-btns">${btn('go-ride', 'coaster', 'Tàu lượn')}${btn('go-ride', 'slide', 'Trượt nước')}${btn('go-ride', 'pool', 'Hồ bơi')}${btn('go-ride', 'bumper', 'Xe điện đụng')}${btn('go-ride', 'lounger', 'Ghế nằm')}${btn('go-ride', 'boat', 'Chèo thuyền')}</div>
       <p class="muted">Núi tuyết là một bản đồ riêng rất rộng: đi cáp treo lên đỉnh rồi bé tự lái ván trượt xuống, bay qua các dốc nhảy.</p>
-      <div class="row-btns">${btn('go-snow', '', 'Đi tới núi tuyết')}${btn('go-ride', 'board', 'Trượt ván tuyết')}</div></div>`;
+      <div class="row-btns">${btn('go-snow', '', 'Đi tới núi tuyết')}${btn('go-ride', 'board', 'Trượt ván tuyết')}</div>
+      <p class="muted">Trường bắn cung là một bãi cỏ rộng riêng: 5 tấm bia từ 12 đến 52 mét, bia chạy trên ray và bóng bay.</p>
+      <div class="row-btns">${btn('go-zone', 'archery', 'Đi tới trường bắn cung')}${btn('go-ride', 'archery', 'Bắn cung')}</div></div>`;
+  }
+
+  m_travel() {
+    const Z = [['home', 'Khu vườn', 'Nhà, nông trại, ao, khu vui chơi, hồ bơi'], ['snow', 'Núi tuyết', 'Cáp treo lên đỉnh, bé tự trượt ván xuống dốc'], ['archery', 'Trường bắn cung', 'Bé cầm cung bắn bia và bóng bay, tính điểm']];
+    return `<div class="list">${Z.map(([k, n, d]) => `<button class="li" data-act="go-zone" data-arg="${k}"><b class="grow1">${n}</b><span class="muted">${d}</span><span class="chip">Đi</span></button>`).join('')}</div>`;
   }
 
   m_evolve() {

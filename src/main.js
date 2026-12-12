@@ -116,6 +116,7 @@ addEventListener('resize', onResize);
 const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
 addEventListener('keydown', e => {
   if (fishing.on && !ui.modal && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); if (!e.repeat) fishing.pull(); return; }
+  if (stage && stage.aiming && !ui.modal && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); if (!e.repeat) stage.archFire(); return; }
   const CAMK = { Equal: () => stage.zoom(0.85), NumpadAdd: () => stage.zoom(0.85), Minus: () => stage.zoom(1.18), NumpadSubtract: () => stage.zoom(1.18), KeyR: () => stage.tilt(0.12), KeyF: () => stage.tilt(-0.12), KeyM: () => H.overview() };
   if (CAMK[e.code] && stage && !ui.modal) { const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return; e.preventDefault(); CAMK[e.code](); return; }
   if ((e.code === 'KeyQ' || e.code === 'KeyE') && stage && !ui.modal) { const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return; stage.setTurnKey(e.code === 'KeyQ' ? 'l' : 'r', true); return; }
@@ -200,7 +201,7 @@ function syncCamBtn() { const b = document.getElementById('camOverview'); if (b 
 // The farm menu button takes the pet to the farm on the map, to the plot that needs it most.
 function goFarm() {
   if (!stage) { ui.open('farm:list'); return; }
-  if (stage.zone === 'snow') { travel('home', goFarm); return; }
+  if (stage.zone !== 'home') { travel('home', goFarm); return; }
   if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi ra trang trại nhé'); return; }
   if (fishing.on) fishing.stop();
   const sts = state.farm.plots.map((_, i) => G.plotState(state, i, now()));
@@ -222,11 +223,16 @@ function goFish() {
 // The snow mountain is its own big map: a short fade, then the pet stands at the foot of the slope.
 const fade = document.createElement('div'); fade.className = 'zone-fade'; app.appendChild(fade);
 let travelling = false;
+const ZONE_HELLO = {
+  home: 'Bé đã về khu vườn',
+  snow: 'Tới núi tuyết rồi! Chạm vào cáp treo để bé lên đỉnh dốc, bấm nút ngôi nhà để về',
+  archery: 'Tới trường bắn cung rồi! Chạm vào một tấm bia để bé ra vạch bắn, bấm nút ngôi nhà để về',
+};
 function travel(zone, then) {
   if (!stage || travelling) return;
   if (stage.zone === zone) { then && then(); return; }
   if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi nhé'); return; }
-  if (stage.riding) { if (stage.rideState && stage.rideState.id === 'board') stage.endBoard(); else { ui.toast('Bé đang chơi, chờ chút nhé'); return; } }
+  if (stage.riding) { const rid = stage.rideState && stage.rideState.id; if (rid === 'board') stage.endBoard(); else if (rid === 'archery') stage.endArchery(); else { ui.toast('Bé đang chơi, chờ chút nhé'); return; } }
   if (fishing.on) fishing.stop();
   travelling = true; fade.classList.add('on');
   setTimeout(() => {
@@ -234,19 +240,27 @@ function travel(zone, then) {
     if (ok) minimap.build();
     fade.classList.remove('on'); travelling = false;
     if (!ok) { ui.toast('Chưa đi được, thử lại nhé'); return; }
-    if (zone === 'snow') { if (!then) ui.toast('Tới núi tuyết rồi! Chạm vào cáp treo để bé lên đỉnh dốc, bấm nút ngôi nhà để về', 'good'); }
-    else if (!then) ui.toast('Bé đã về khu vườn', 'good');
+    if (!then) ui.toast(ZONE_HELLO[zone], 'good');
     then && then();
   }, 380);
 }
 const JUMP_TXT = ['Bé bay qua dốc nhảy!', 'Bay xa quá!', 'Đáp đẹp lắm!'];
 let jumpN = 0;
-function hookStage() { if (stage) stage.onJump = (air, spun) => { ui.toast(spun ? 'Bé bay và xoay một vòng!' : JUMP_TXT[jumpN++ % JUMP_TXT.length], 'good'); sfx('coin'); }; }
+function hookStage() {
+  if (!stage) return;
+  stage.onJump = (air, spun) => { ui.toast(spun ? 'Bé bay và xoay một vòng!' : JUMP_TXT[jumpN++ % JUMP_TXT.length], 'good'); sfx('coin'); };
+  stage.onArrow = a => {
+    const left = a.left > 0 ? ` Còn ${a.left} mũi.` : '';
+    const txt = a.kind === 'balloon' ? 'Nổ bóng bay! +5 điểm.' : a.kind !== 'target' ? 'Trượt mất rồi.' : a.score === 10 ? 'Trúng hồng tâm! +10 điểm.' : a.score > 0 ? `+${a.score} điểm${a.moving ? ' ở bia chạy' : ''}.` : 'Trúng mép bia.';
+    ui.toast(txt + left, a.score >= 9 || a.kind === 'balloon' ? 'good' : undefined);
+    if (a.score >= 9 || a.kind === 'balloon') sfx('coin');
+  };
+}
 
 // ---------- amusement park ----------
 function goPark() {
   if (!stage) { ui.toast('Khu vui chơi chỉ có ở chế độ 3D', 'bad'); return; }
-  if (stage.zone === 'snow') { travel('home', goPark); return; }
+  if (stage.zone !== 'home') { travel('home', goPark); return; }
   if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi chơi nhé'); return; }
   if (stage.riding) return;
   if (fishing.on) fishing.stop();
@@ -257,12 +271,15 @@ function goPark() {
   stage.goPark(() => ui.toast('Chạm vào ngựa gỗ, đu quay hoặc bạt nhún để bé chơi', 'good'), () => ui.toast('Bé chưa tới được khu vui chơi, thử lại nhé'));
 }
 // What to say when a tap gets the pet out of the water, the bumper car or the boat.
-function leaveMsg() { return stage.driving ? 'Bé lái xe ra cổng rồi xuống' : stage.rowing ? 'Bé chèo vào bờ rồi xuống thuyền' : 'Bé bơi vào bờ rồi lên'; }
+function leaveMsg() { return stage.aiming ? 'Bé cất cung, thôi bắn' : stage.driving ? 'Bé lái xe ra cổng rồi xuống' : stage.rowing ? 'Bé chèo vào bờ rồi xuống thuyền' : 'Bé bơi vào bờ rồi lên'; }
 // Walk to a ride, get on, and when the ride ends show what the pet got.
+// Which map each ride is on; the rest are in the garden.
+const RIDE_ZONE = { board: 'snow', archery: 'archery' };
 function goRide(id) {
   if (!stage || stage.riding) return;
-  // the snowboard is on the snow mountain, every other ride is back in the garden
-  if ((id === 'board') !== (stage.zone === 'snow')) { if (G.canRide(state, id, now()).ok) travel(id === 'board' ? 'snow' : 'home', () => goRide(id)); else { ui.toast(G.canRide(state, id, now()).msg, 'bad'); sfx('error'); } return; }
+  // the snowboard is on the snow mountain, the bow at the archery range, every other ride in the garden
+  const where = RIDE_ZONE[id] || 'home';
+  if (where !== stage.zone) { const c = G.canRide(state, id, now()); if (c.ok) travel(where, () => goRide(id)); else { ui.toast(c.msg, 'bad'); sfx('error'); } return; }
   const can = G.canRide(state, id, now());
   if (!can.ok) { ui.toast(can.msg, 'bad'); sfx('error'); return; }
   if (fishing.on) fishing.stop();
@@ -271,9 +288,11 @@ function goRide(id) {
     if (!res.ok) { run(res); return; }
     sfx('play'); afterChange();
     stage.startRide(id, stats => {
-      const extra = id === 'board' && stats ? ` Bé bay ${stats.jumps} lần${stats.spins ? `, xoay ${stats.spins} vòng` : ''}.` : '';
+      const extra = id === 'board' && stats ? ` Bé bay ${stats.jumps} lần${stats.spins ? `, xoay ${stats.spins} vòng` : ''}.`
+        : id === 'archery' && stats ? ` Bé bắn ${stats.shots} mũi, được ${stats.score} điểm${stats.bulls ? `, ${stats.bulls} lần trúng hồng tâm` : ''}${stats.balloons ? `, nổ ${stats.balloons} quả bóng bay` : ''}.` : '';
       ui.toast(res.msg + extra, 'good'); handleEvents(res.events); afterChange();
     });
+    if (id === 'archery') ui.toast('Bé cầm cung ở vạch bắn, có 10 mũi tên. Chạm vào bia hoặc bóng bay để bắn, hoặc dùng phím mũi tên để ngắm rồi phím cách để bắn. Chạm ra sau vạch để thôi', 'good');
     if (id === 'board') ui.toast('Bé đi cáp treo lên đỉnh dốc. Tới nơi, dùng phím trái phải để rẽ, phím lên để lấy đà, phím xuống để phanh, hoặc chạm vào tuyết để bé trượt tới đó', 'good');
     if (id === 'pool') ui.toast('Bé đang bơi tự do: chạm vào mặt nước hoặc dùng phím mũi tên để bé bơi, đứng yên thì bé nằm ngửa nổi, chạm ra ngoài hồ để bé lên bờ', 'good');
     if (id === 'boat') ui.toast('Bé chèo thuyền: chạm vào mặt ao hoặc dùng phím mũi tên để chèo, chạm lên bờ để bé cập bờ rồi xuống', 'good');
@@ -330,7 +349,8 @@ const H = {
   dev: a => { const msg = devRun(state, a, now()); G.tick(state, now()); afterChange(); labels.refresh(state, now()); ui.toast(msg, 'good'); sfx('coin'); ui.renderModal(true); }, // TEST:
   close: () => ui.close(),
   'go-snow': () => { if (!stage) { ui.toast('Núi tuyết chỉ có ở chế độ 3D', 'bad'); return; } ui.close(); sfx('click'); travel(stage.zone === 'snow' ? 'home' : 'snow'); },
-  home: () => { if (!stage) return; if (stage.zone === 'snow') { sfx('click'); travel('home'); return; } if (stage.steering) { const drv = stage.driving; stage.walkHome(); ui.toast(drv ? 'Bé xuống xe rồi về nhà' : stage.rowing ? 'Bé chèo vào bờ rồi về nhà' : 'Bé lên bờ rồi về nhà', 'good'); sfx('click'); return; } if (stage.riding) { ui.toast('Bé đang chơi, chờ chút nhé'); return; } if (stage.isHome()) { ui.toast('Bé đang ở nhà rồi'); return; } stage.walkHome(); ui.toast('Bé đang đi về nhà', 'good'); sfx('click'); },
+  'go-zone': a => { if (!stage) { ui.toast('Khu này chỉ có ở chế độ 3D', 'bad'); return; } ui.close(); sfx('click'); if (stage.zone === a) { ui.toast('Bé đang ở đây rồi'); return; } travel(a); },
+  home: () => { if (!stage) return; if (stage.zone !== 'home') { sfx('click'); travel('home'); return; } if (stage.steering) { const drv = stage.driving; stage.walkHome(); ui.toast(drv ? 'Bé xuống xe rồi về nhà' : stage.rowing ? 'Bé chèo vào bờ rồi về nhà' : 'Bé lên bờ rồi về nhà', 'good'); sfx('click'); return; } if (stage.riding) { ui.toast('Bé đang chơi, chờ chút nhé'); return; } if (stage.isHome()) { ui.toast('Bé đang ở nhà rồi'); return; } stage.walkHome(); ui.toast('Bé đang đi về nhà', 'good'); sfx('click'); },
   tab: a => { const [m, t] = a.split(':'); ui.tab[m] = t; ui.renderModal(true); sfx('click'); },
   action: a => {
     if (stage && stage.riding) { ui.toast('Bé đang chơi, chờ chút nhé'); return; }

@@ -21,6 +21,7 @@ export const RIDE_INFO = {
   pool: { name: 'Hồ bơi', energy: 4, tired: 5, happy: 20, xp: 5, clean: 25 },
   bumper: { name: 'Xe điện đụng', energy: 4, tired: 5, happy: 22, xp: 5 },
   boat: { name: 'Chèo thuyền', energy: 3, tired: 4, happy: 16, xp: 4 },
+  archery: { name: 'Bắn cung', energy: 3, tired: 4, happy: 20, xp: 6 },
   board: { name: 'Trượt ván tuyết', energy: 4, tired: 5, happy: 24, xp: 6 },
   // resting on a pool lounger gives the pet energy back
   lounger: { name: 'Ghế nằm hồ bơi', energy: 1, tired: -10, happy: 10, xp: 2, msg: 'Bé nằm thư giãn trên ghế hồ bơi, khỏe hẳn ra (+10 sức lực, +10 vui vẻ)' },
