@@ -242,18 +242,21 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush, shroom) {
       else mk(scene, S(0.22, 10, 8), 0x5cc46b, [px, 0.36, pz]);
     }
   }
-  const barn = G(scene, [22.5, 0, -3.5], [0, -0.35, 0]); bk(22.5, -3.5, 3.0); bk(21.6, -1.6, 1.4); bk(23.4, -5.4, 1.4);
+  const barn = K.place('barn', G(K.slot('barn'), [22.5, 0, -3.5], [0, -0.35, 0])); bk(22.5, -3.5, 3.0); bk(21.6, -1.6, 1.4); bk(23.4, -5.4, 1.4);
   mk(barn, B(5, 3.2, 4.2), 0xc8443a, [0, 1.6, 0]);
   const roof = new THREE.CylinderGeometry(2.6, 2.6, 4.6, 3, 1); roof.rotateZ(Math.PI / 2); roof.rotateX(Math.PI / 6);
   mk(barn, roof, 0x7a3a2e, [0, 3.85, 0], [0, Math.PI / 2, 0], [1, 0.62, 1.12]);
   mk(barn, B(1.8, 2.2, 0.1), 0xf4e4c6, [0, 1.1, 2.12]); mk(barn, B(1.5, 1.9, 0.12), 0x9a3a30, [0, 1.0, 2.15]);
   mk(barn, B(0.12, 2.3, 0.14), 0xf4e4c6, [0, 1.0, 2.2], [0, 0, 0.67]); mk(barn, B(0.12, 2.3, 0.14), 0xf4e4c6, [0, 1.0, 2.2], [0, 0, -0.67]);
   mk(barn, Cy(0.45, 0.45, 0.1, 20), 0xf4e4c6, [0, 3.0, 2.12], [Math.PI / 2, 0, 0]);
-  const crow = G(scene, [12.8, 0, 10.6], [0, 0.4, 0]); bk(12.8, 10.6, 0.4);
+  const crow = K.place('scarecrow', G(K.slot('scarecrow'), [12.8, 0, 10.6], [0, 0.4, 0]), 1, -2.0); bk(12.8, 10.6, 0.4);
   mk(crow, Cy(0.06, 0.07, 2.4, 6), 0x7a5233, [0, 1.2, 0]); mk(crow, B(1.6, 0.08, 0.08), 0x7a5233, [0, 1.7, 0]);
   mk(crow, B(0.7, 0.8, 0.35), 0x4f7ad9, [0, 1.6, 0]); mk(crow, S(0.28, 12, 10), 0xf2d79a, [0, 2.3, 0]);
   mk(crow, Co(0.55, 0.45, 12), 0xd9b25a, [0, 2.6, 0]); mk(crow, Cy(0.55, 0.55, 0.04, 14), 0xd9b25a, [0, 2.42, 0]);
-  [[19.5, 10.5], [20.8, 10.2], [20.1, 11.4]].forEach(([x, z], i) => { bk(x, z, 0.75); mk(scene, Cy(0.6, 0.6, 0.9, 16), 0xe8c55e, [x, i === 2 ? 1.25 : 0.45, z], [Math.PI / 2, 0, i * 0.5]); });
+  const hay = K.place('hay', G(K.slot('hay'), [20.1, 0, 10.7]), 1, 0.35);
+  [[19.5, 10.5], [20.8, 10.2], [20.1, 11.4]].forEach(([x, z], i) => { bk(x, z, 0.75); mk(hay, Cy(0.6, 0.6, 0.9, 16), 0xe8c55e, [x - 20.1, i === 2 ? 1.25 : 0.45, z - 10.7], [Math.PI / 2, 0, i * 0.5]); });
+  // a small shed beside the barn (Meshy model only)
+  K.place('shed', G(K.slot('shed'), [16.8, 0, -6.6], [0, -0.3, 0])); bk(16.8, -6.6, 1.7);
   [[13, 1.6, 23.5, 1.6, 7], [23.5, 1.6, 23.5, 12, 6], [13, 12.3, 18.5, 12.3, 4]].forEach(f => { const [x1, z1, x2, z2, n] = f;
     for (let i = 0; i <= n; i++) { const t = i / n, x = x1 + (x2 - x1) * t, z = z1 + (z2 - z1) * t; mk(scene, B(0.18, 0.9, 0.18), 0x9a6a3e, [x, 0.45, z]); if (i < n) for (let j = 0; j < 3; j++) { const u = (i + j / 3) / n; bk(x1 + (x2 - x1) * u, z1 + (z2 - z1) * u, 0.3); } }
     const len = Math.hypot(x2 - x1, z2 - z1), ang = -Math.atan2(z2 - z1, x2 - x1);
@@ -271,9 +274,13 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush, shroom) {
   const dock = G(scene, [DOCK.x, 0, DOCK.z], [0, DOCK.ang, 0]);
   for (let i = 0; i < 7; i++) mk(dock, B(0.42, 0.1, 1.5), i % 2 ? 0xb07c47 : 0xa06e3e, [-i * 0.46, 0.28, 0]);
   [[0, -0.7], [0, 0.7], [-2.8, -0.7], [-2.8, 0.7]].forEach(p => mk(dock, Cy(0.08, 0.08, 0.7, 6), 0x7a5233, [p[0], 0.15, p[1]]));
-  const bench = G(scene, [-13.2, 0, 13.2], [0, 0.5, 0]); bk(-13.2, 13.2, 0.9);
+  const bench = K.place('bench2', G(K.slot('bench2'), [-13.2, 0, 13.2], [0, 0.5, 0])); bk(-13.2, 13.2, 0.9);
   mk(bench, B(1.8, 0.1, 0.5), 0xb07c47, [0, 0.5, 0]); mk(bench, B(1.8, 0.4, 0.08), 0xb07c47, [0, 0.85, -0.22]);
   [-0.75, 0.75].forEach(x => mk(bench, B(0.1, 0.5, 0.45), 0x6a4a2c, [x, 0.25, 0]));
+  // west of the pond: a neighbour's wooden house and a little cabin among pines, and rocks with flowers (Meshy models only)
+  K.place('house', G(K.slot('house'), [-22.4, 0, 17.2], [0, Math.PI / 2, 0])); bk(-22.4, 15.9, 1.9); bk(-22.4, 18.5, 1.9);
+  K.place('cabin', G(K.slot('cabin'), [-16.2, 0, 20.2], [0, 0.15, 0])); bk(-16.2, 20.2, 2.4);
+  [[-21.8, 12.3, 1.0, 0.4], [-9.6, 11.2, 0.8, 2.2], [11.6, 14.6, 0.9, 4.0]].forEach(([x, z, k, ry]) => { K.place('rockflower', G(K.slot('rockflower'), [x, 0, z], null, k), k, ry); bk(x, z, 0.75 * k); });
 
   // SOUTH: meadow, playground, mushrooms, a big tree
   const swing = G(scene, [-5, 0, 18.5], [0, 0.2, 0]); bk(-5 - 1.3, 18.5 - 0.26, 0.5); bk(-5 + 1.3, 18.5 + 0.26, 0.5);
@@ -288,7 +295,7 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush, shroom) {
     shroom(x, z, k); }
 
   // trees and bushes around the edge, and some inside
-  const clear = (x, z, m) => !inPond(x, z, 1.5) && Math.hypot(x, z) > 7 && !nearPath(x, z, m) && !(x > 12 && x < 25 && z > 0 && z < 13) && !(x > -8 && x < 7 && z > 14 && z < 21) && !(x > -15 && x < 15 && z > 21 && z < 46);
+  const clear = (x, z, m) => !inPond(x, z, 1.5) && Math.hypot(x, z) > 7 && !nearPath(x, z, m) && !(x > 12 && x < 25 && z > 0 && z < 13) && !(x > -8 && x < 7 && z > 14 && z < 21) && !(x > -15 && x < 15 && z > 21 && z < 46) && !(x < -11 && z > 12.5 && z < 24.5);
   for (let i = 0; i < 136; i++) {
     const side = i % 4, t = R();
     const x = side === 0 ? -29 + R() * 3 : side === 1 ? 26 + R() * 3 : -29 + t * 58;
@@ -296,7 +303,7 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush, shroom) {
     if (side === 3 && Math.abs(x - 6) < 5) continue;
     // leave the corner by the water slide tower open so its stairs show (the random numbers are still drawn)
     const open = side === 1 && z > 61 && z < 76;
-    if (R() < 0.35) { const sc = 1.3 + R() * 0.5; if (open) continue; const g = G(scene, [x, 0, z], null, sc); bk(x, z, 0.7); mk(g, Cy(0.2, 0.25, 1.2, 8), 0x6a4a2c, [0, 0.6, 0]); [0, 1, 2].forEach(j => mk(g, Co(1.5 - j * 0.35, 1.8, 10), j % 2 ? 0x3f8a46 : 0x4a9a4e, [0, 1.6 + j * 1.0, 0])); }
+    if (R() < 0.35) { const sc = 1.3 + R() * 0.5; if (open) continue; const kind = i % 3 ? 'pine' : 'pine2', g = K.place(kind, G(K.slot(kind), [x, 0, z], null, sc), sc, (x * 3.7 + z * 1.9) % (Math.PI * 2)); bk(x, z, 0.7); mk(g, Cy(0.2, 0.25, 1.2, 8), 0x6a4a2c, [0, 0.6, 0]); [0, 1, 2].forEach(j => mk(g, Co(1.5 - j * 0.35, 1.8, 10), j % 2 ? 0x3f8a46 : 0x4a9a4e, [0, 1.6 + j * 1.0, 0])); }
     else { const k = 1.2 + R() * 0.6, c1 = R() < 0.5 ? 0x4f9e3e : 0x5fae46, c2 = R() < 0.5 ? 0x6fbf4f : 0x80c95a; if (!open) tree(x, z, k, c1, c2); }
   }
   for (let i = 0; i < 40; i++) { const x = -24 + R() * 48, z = -8 + R() * 52; if (!clear(x, z, 2.2)) continue; R() < 0.5 ? tree(x, z, 1.1 + R() * 0.5) : bush(x, z, 0.8 + R() * 0.6); }
@@ -553,14 +560,14 @@ function buildPark(THREE, scene, K, bk, tree, bush) {
   for (let k = 0; k < 18; k++) { const a = (k / 18) * Math.PI * 2; mk(scene, Cy(0.02, 0.02, 0.2, 4), 0xd0d6de, [P.x + Math.cos(a) * (P.r - 0.1), 0.53, P.z + Math.sin(a) * (P.r - 0.1)], [0, 0, Math.PI / 2 + 0.2]); }
 
   // stalls, benches, lamps, bunting and trees around the park
-  const stall = (x, z, rot, c1, c2, top) => { const g = G(scene, [x, 0, z], [0, rot, 0]); bk(x, z, 1.0);
+  const stall = (x, z, rot, c1, c2, top, kind) => { const g = K.place(kind, G(K.slot(kind), [x, 0, z], [0, rot, 0])); bk(x, z, 1.3);
     mk(g, B(1.8, 1.0, 1.0), 0xfff3dc, [0, 0.5, 0]); mk(g, B(1.9, 0.12, 1.1), c1, [0, 1.05, 0]);
     [-0.85, 0.85].forEach(sx => mk(g, Cy(0.05, 0.05, 1.2, 6), 0xffffff, [sx, 1.7, 0.45]));
     for (let k = 0; k < 6; k++) mk(g, B(0.33, 0.12, 1.25), k % 2 ? c1 : c2, [-0.83 + k * 0.33, 2.32, 0.1], [0.25, 0, 0]);
     top(g); };
-  stall(-4.6, 31.8, 0.5, 0xff7eb6, 0xffffff, g => { [-0.5, 0, 0.5].forEach((x, i) => { mk(g, Co(0.13, 0.35, 10), 0xe8c27a, [x, 1.25, 0.15], [Math.PI, 0, 0]); mk(g, S(0.15, 10, 8), pastel[i * 2], [x, 1.48, 0.15]); }); });
-  stall(4.8, 31.6, -0.5, 0x5ec8ff, 0xffffff, g => { [-0.5, 0.1, 0.6].forEach((x, i) => { mk(g, Cy(0.015, 0.015, 0.5, 4), 0xffffff, [x, 1.35, 0.15]); mk(g, S(0.2, 10, 8), pastel[(i * 2 + 1) % 6], [x, 1.7, 0.15], null, [1, 0.8, 1]); }); });
-  [[-4.7, 42.6, 0.9], [4.8, 42.4, -0.9], [-10.8, 40.5, 0.4]].forEach(([x, z, a]) => { const g = G(scene, [x, 0, z], [0, a, 0]); bk(x, z, 0.9);
+  stall(-4.6, 31.8, 0.5, 0xff7eb6, 0xffffff, g => { [-0.5, 0, 0.5].forEach((x, i) => { mk(g, Co(0.13, 0.35, 10), 0xe8c27a, [x, 1.25, 0.15], [Math.PI, 0, 0]); mk(g, S(0.15, 10, 8), pastel[i * 2], [x, 1.48, 0.15]); }); }, 'stall');
+  stall(4.8, 31.6, -0.5, 0x5ec8ff, 0xffffff, g => { [-0.5, 0.1, 0.6].forEach((x, i) => { mk(g, Cy(0.015, 0.015, 0.5, 4), 0xffffff, [x, 1.35, 0.15]); mk(g, S(0.2, 10, 8), pastel[(i * 2 + 1) % 6], [x, 1.7, 0.15], null, [1, 0.8, 1]); }); }, 'stall2');
+  [[-4.7, 42.6, 0.9], [4.8, 42.4, -0.9], [-10.8, 40.5, 0.4]].forEach(([x, z, a]) => { const g = K.place('bench', G(K.slot('bench'), [x, 0, z], [0, a, 0])); bk(x, z, 0.9);
     mk(g, B(1.8, 0.1, 0.5), 0xff9a5a, [0, 0.5, 0]); mk(g, B(1.8, 0.4, 0.08), 0xff9a5a, [0, 0.85, -0.22]); [-0.75, 0.75].forEach(lx => mk(g, B(0.1, 0.5, 0.45), 0x555c66, [lx, 0.25, 0])); });
   const lamps = [[-5.3, 33.5], [5.3, 33.5], [-5.3, 39.6], [5.4, 40.2], [-1.6, 29.2], [1.6, 29.2]];
   lamps.forEach(([x, z]) => { bk(x, z, 0.25); mk(scene, Cy(0.07, 0.09, 2.8, 8), 0x3a4a6a, [x, 1.4, z]); mk(scene, S(0.22, 12, 10), new THREE.MeshStandardMaterial({ color: 0xfff1b8, emissive: 0xffd77a, emissiveIntensity: 0.6 }), [x, 2.95, z]); });
@@ -745,6 +752,10 @@ export function buildWorld(THREE, opt = {}) {
   // spots keeps where each one stands, how big it is and which way it turns.
   const flora = { tree: G(scene), mushroom: G(scene) };
   const spots = { tree: [], mushroom: [] };
+  // Other scenery works the same way: slot(kind) is the group its built-in shape goes in, place() records the spot.
+  const slot = kind => { if (!flora[kind]) { flora[kind] = G(scene); spots[kind] = []; } return flora[kind]; };
+  const place = (kind, g, k = 1, ry = g.rotation.y) => { slot(kind); spots[kind].push({ x: g.position.x, z: g.position.z, k, ry, dark: false }); return g; };
+  K.slot = slot; K.place = place;
   function tree(x, z, k, c1 = 0x5fae46, c2 = 0x80c95a) {
     const t = G(flora.tree, [x, 0, z], [0, R() * 6, 0], k);
     spots.tree.push({ x, z, k, ry: t.rotation.y, dark: c1 === 0x4f9e3e });
@@ -757,10 +768,11 @@ export function buildWorld(THREE, opt = {}) {
   tree(10.5, -1, 1.3); tree(13, -8, 1.6, 0x4f9e3e, 0x6fbf4f); tree(-15, -9, 1.6); tree(9.5, -12, 1.2); tree(-8, -13, 1.4, 0x4f9e3e, 0x75c255);
   tree(8.6, 9.2, 1.4); // moved off the farm field
   // pines
-  [[-12, -15], [16, -14], [-17, -4], [-4, -17]].forEach(p => { bk(p[0], p[1], 0.6); const g = G(scene, [p[0], 0, p[1]], null, 1.5); mk(g, Cy(0.2, 0.25, 1.2, 8), 0x6a4a2c, [0, 0.6, 0]); [0, 1, 2].forEach(i => mk(g, Co(1.5 - i * 0.35, 1.8, 10), 0x3f8a46, [0, 1.6 + i * 1.0, 0])); });
+  [[-12, -15], [16, -14], [-17, -4], [-4, -17]].forEach((p, i) => { bk(p[0], p[1], 0.6); const kind = i % 2 ? 'pine2' : 'pine', g = place(kind, G(slot(kind), [p[0], 0, p[1]], null, 1.5), 1.5, i * 1.7); mk(g, Cy(0.2, 0.25, 1.2, 8), 0x6a4a2c, [0, 0.6, 0]); [0, 1, 2].forEach(i => mk(g, Co(1.5 - i * 0.35, 1.8, 10), 0x3f8a46, [0, 1.6 + i * 1.0, 0])); });
 
   // bushes & flowers
-  function bush(x, z, k) { bk(x, z, 0.85 * k); const g = G(scene, [x, 0, z], null, k); [[0, 0.5, 0, 0.7], [0.6, 0.4, 0.1, 0.55], [-0.6, 0.4, 0, 0.55], [0.2, 0.8, -0.2, 0.5]].forEach(b => mk(g, S(b[3], 16, 12), 0x5aa843, [b[0], b[1], b[2]])); for (let i = 0; i < 6; i++) mk(g, S(0.09, 8, 6), [0xff7eb6, 0xffffff, 0xffd23f, 0xb08cff][i % 4], [(R() - 0.5) * 1.4, 0.6 + R() * 0.5, 0.45 + R() * 0.2]); }
+  let nBush = 0;
+  function bush(x, z, k) { bk(x, z, 0.85 * k); const kind = nBush++ % 3 === 2 ? 'bush2' : 'bush', g = place(kind, G(slot(kind), [x, 0, z], null, k), k, (x * 5.1 + z * 2.3) % (Math.PI * 2)); [[0, 0.5, 0, 0.7], [0.6, 0.4, 0.1, 0.55], [-0.6, 0.4, 0, 0.55], [0.2, 0.8, -0.2, 0.5]].forEach(b => mk(g, S(b[3], 16, 12), 0x5aa843, [b[0], b[1], b[2]])); for (let i = 0; i < 6; i++) mk(g, S(0.09, 8, 6), [0xff7eb6, 0xffffff, 0xffd23f, 0xb08cff][i % 4], [(R() - 0.5) * 1.4, 0.6 + R() * 0.5, 0.45 + R() * 0.2]); }
   bush(-3.8, 2.4, 1.0); bush(3.3, 2.8, 0.9); bush(-6.5, 3.6, 1.3); bush(6.2, 3.2, 1.2); bush(-2.6, -2.6, 0.7); bush(2.9, -3.6, 0.8);
   for (let i = 0; i < (opt.low ? 60 : 140); i++) {
     const a = R() * Math.PI * 2, d = 3.3 + R() * 7.5, x = Math.cos(a) * d, z = Math.sin(a) * d * 0.8 + 1;
@@ -772,7 +784,7 @@ export function buildWorld(THREE, opt = {}) {
   for (let i = 0; i < (opt.low ? 90 : 260); i++) { const x = (R() - 0.5) * 26, z = (R() - 0.5) * 16; if (Math.hypot(x, z) < 3.1) continue; mk(scene, Co(0.05, 0.28, 3), 0x6fb84a, [x, 0.14, z], [0, R() * 3, (R() - 0.5) * 0.4]).castShadow = false; }
   // rocks
   [[-3.2, 0.2, 0.5], [3.1, -0.8, 0.4], [-1.2, -3.6, 0.35]].forEach(p => bk(p[0], p[1], p[2] * 1.1));
-  [[-3.2, 0.2, 0.5], [3.1, -0.8, 0.4], [-1.2, -3.6, 0.35]].forEach(p => mk(scene, new THREE.DodecahedronGeometry(p[2], 0), 0xb8b2a8, [p[0], p[2] * 0.4, p[1]], [R(), R(), R()], [1.2, 0.6, 1]));
+  [[-3.2, 0.2, 0.5], [3.1, -0.8, 0.4], [-1.2, -3.6, 0.35]].forEach((p, i) => { const g = place('rock', G(slot('rock'), [p[0], 0, p[1]]), p[2] / 0.5, i * 2.1); mk(g, new THREE.DodecahedronGeometry(p[2], 0), 0xb8b2a8, [0, p[2] * 0.4, 0], [R(), R(), R()], [1.2, 0.6, 1]); });
   // clouds
   [[-18, 22, -50, 3], [6, 26, -60, 4], [28, 21, -55, 3.2], [-34, 18, -45, 2.8]].forEach(c => { const g = G(scene, [c[0], c[1], c[2]], null, c[3]); [[0, 0, 0, 1.2], [1.3, -0.2, 0, 0.9], [-1.3, -0.25, 0, 0.9], [0.5, 0.5, 0, 0.8]].forEach(b => { const m = mk(g, S(b[3], 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), [b[0], b[1], b[2]]); m.castShadow = false; }); });
   // distant hills

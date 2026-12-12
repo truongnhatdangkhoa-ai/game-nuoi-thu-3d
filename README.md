@@ -52,8 +52,10 @@ Mỗi con thú hiện được dựng bằng khối hình trong `src/world.js`. 
 ### Cảnh vật từ thư viện miễn phí của Meshy (cây, nấm...)
 
 - Khai báo trong `PROP_MODELS` (`src/models.js`), gắn file trong `src/assets.js`. Mỗi mô hình thay cho khối hình cùng loại ở mọi chỗ trên bản đồ (danh sách chỗ đứng là `spots` trong `src/world.js`). Nếu mô hình không tải được, khối hình cũ vẫn hiện.
-- Giảm còn khoảng 1.000–2.600 tam giác, ảnh màu 512 px, chỉ giữ ảnh màu chính. Mỗi loại vẽ bằng `InstancedMesh`, chia theo từng ô 16 m để phần ngoài màn hình được bỏ qua.
-- Kiểm tra: `tools/prop-check.mjs` (đặt ảnh màu thô 512×512 `<loại>.rgba` vào `/tmp/props`).
+- Đang dùng 18 mô hình: cây tròn, nấm, 2 loại thông, 2 loại bụi hoa, đống đá, cụm đá và hoa, chuồng đỏ, chuồng nhỏ, nhà gỗ, căn nhà giữa rừng thông, 2 loại ghế, kiện rơm, bù nhìn bí ngô, quầy bánh, quầy chợ. Chuồng nhỏ, nhà gỗ, căn nhà giữa rừng thông và cụm đá hoa chỉ có khi mô hình tải được (không có khối hình thay thế).
+- Cây, bụi, đá giảm còn khoảng 1.000–3.600 tam giác (dùng nhiều lần); nhà, chuồng, quầy dùng một lần nên giữ tới khoảng 13.000. Ảnh màu 512 px (nhà và quầy 768 px). Mỗi loại vẽ bằng `InstancedMesh`, chia theo từng ô 16 m để phần ngoài màn hình được bỏ qua.
+- Cách giảm lưới: mô hình Meshy có rất nhiều mảnh ảnh màu nhỏ, nên giảm thường bị kẹt; khi đó cho phép gộp qua đường nối mảnh nhưng đặt giới hạn sai số (khoảng 0,01) để hoa văn không bị nhòe.
+- Kiểm tra: `tools/prop-check.mjs` (toàn cảnh), `tools/spot-check.mjs` (từng khu), `tools/top-check.mjs` (bản đồ nhìn từ trên có lưới 5 m). Đặt ảnh màu thô `<loại>.rgba` vào `/tmp/props`.
 
 Luật chơi không đổi. Nếu file có hoạt cảnh (animation), game tự phát hoạt cảnh tên `idle` (hoặc hoạt cảnh đầu tiên); các động tác ăn, chơi, nhảy vẫn chạy như cũ. Ảnh chân dung trong menu vẫn là ảnh cũ cho tới khi bạn thay file `assets/pets/<tên>.png`.
 

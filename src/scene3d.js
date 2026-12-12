@@ -163,7 +163,7 @@ export class Stage {
     this.block = w.block; this.bounds = w.bounds;
     this.park = w.park;
     this.south = w.park.south;
-    this.drawGroups = mergeStatic(this.scene, [this.ww, w.fall, w.park.carousel, w.park.wheel, w.park.trampMat, ...w.park.south.cars, w.flora.tree, w.flora.mushroom]);
+    this.drawGroups = mergeStatic(this.scene, [this.ww, w.fall, w.park.carousel, w.park.wheel, w.park.trampMat, ...w.park.south.cars, ...Object.values(w.flora)]);
     // built-in trees and mushrooms stay (merged) until their Meshy model is ready, and if it fails
     this.flora = w.flora; this.spots = w.spots;
     for (const k in w.flora) this.drawGroups += mergeStatic(w.flora[k], []);
@@ -759,7 +759,7 @@ export class Stage {
       const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
       const s = cfg.height / (size.y || 1);
       // model space -> standing on the ground, centred, cfg.height tall
-      const norm = new THREE.Matrix4().makeScale(s, s, s).multiply(new THREE.Matrix4().makeTranslation(-c.x, -box.min.y - size.y * (cfg.sink || 0), -c.z));
+      const norm = new THREE.Matrix4().makeRotationY(cfg.yaw || 0).multiply(new THREE.Matrix4().makeScale(s, s, s)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -box.min.y - size.y * (cfg.sink || 0), -c.z));
       const list = this.spots[kind], out = new THREE.Group();
       const spot = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), m = new THREE.Matrix4(), col = new THREE.Color();
       // one instanced mesh per 16-unit patch of the map, so patches out of view (and out of the sun's shadow box) are skipped
@@ -774,7 +774,7 @@ export class Stage {
             const p = list[i];
             spot.compose(new THREE.Vector3(p.x, 0, p.z), q.setFromAxisAngle(up, p.ry), new THREE.Vector3(p.k, p.k, p.k));
             inst.setMatrixAt(n, m.copy(spot).multiply(norm).multiply(o.matrixWorld));
-            const v = p.dark ? 0.82 : 0.92 + ((i * 37) % 9) / 100; inst.setColorAt(n, col.setRGB(v, v, v));
+            const v = !cfg.tint ? 1 : p.dark ? 0.82 : 0.92 + ((i * 37) % 9) / 100; inst.setColorAt(n, col.setRGB(v, v, v));
           });
           inst.castShadow = true; inst.receiveShadow = true;
           inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true;

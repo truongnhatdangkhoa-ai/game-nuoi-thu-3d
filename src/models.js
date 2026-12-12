@@ -39,9 +39,26 @@ export const PET_MODELS = {
 // Scenery from Meshy's free community library (CC0), reduced for phones. Each one replaces the built-in shape of the same
 // kind everywhere on the map (see spots in world.js). height is how tall it stands for a size-1 spot, in world units,
 // matching the built-in shape it replaces.
+// height: world units tall at scale 1. yaw: turns the model so its front faces +z. tint: vary the shade per copy.
 export const PROP_MODELS = {
-  tree: { data: null, texture: null, height: 4.3, sink: 0.03, credit: 'Mô hình Cây tròn của boyspider92 trong thư viện cộng đồng Meshy, giấy phép CC0' },
-  mushroom: { data: null, texture: null, height: 0.62, sink: 0.01, credit: 'Mô hình Nấm đỏ trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  tree: { data: null, texture: null, height: 4.3, sink: 0.03, tint: true, credit: 'Mô hình Cây tròn của boyspider92 trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  mushroom: { data: null, texture: null, height: 0.62, sink: 0.01, tint: true, credit: 'Mô hình Nấm đỏ trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  pine: { data: null, texture: null, height: 4.6, sink: 0.02, tint: true, credit: 'Mô hình Cây linh sam (Stylized Cartoon Fir Tree) trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  pine2: { data: null, texture: null, height: 5.0, sink: 0.02, tint: true, credit: 'Mô hình Cây thông (Stylized pine tree) trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  bush: { data: null, texture: null, height: 1.35, sink: 0.02, tint: true, credit: 'Mô hình Bụi cây hoa đỏ (Compact Stylized Forest Bush) trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  bush2: { data: null, texture: null, height: 1.3, sink: 0.03, tint: true, credit: 'Mô hình Bụi hoa tròn trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  rock: { data: null, texture: null, height: 0.5, sink: 0.05, tint: true, credit: 'Mô hình Đống đá (Sunlit Stone Pile) trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  rockflower: { data: null, texture: null, height: 1.3, sink: 0.03, tint: false, credit: 'Mô hình Cụm đá và hoa (Rock Garden Blooms) trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  barn: { data: null, texture: null, height: 5.4, sink: 0, tint: false, credit: 'Mô hình Chuồng đỏ (Red Barn Haven) trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  shed: { data: null, texture: null, height: 3.2, sink: 0, tint: false, credit: 'Mô hình Chuồng nhỏ (lowpoly cartoon barn) trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  house: { data: null, texture: null, height: 4.4, sink: 0.01, tint: false, credit: 'Mô hình Nhà gỗ trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  cabin: { data: null, texture: null, height: 4.6, sink: 0.04, tint: false, credit: 'Mô hình Căn nhà nhỏ giữa rừng thông trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  bench: { data: null, texture: null, height: 1.3, sink: 0, yaw: -Math.PI / 2, tint: false, credit: 'Mô hình Ghế gỗ (Wooden Bench) trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  bench2: { data: null, texture: null, height: 1.35, sink: 0, tint: false, credit: 'Mô hình Ghế gỗ rừng (Whimsical Woodland Bench) trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  hay: { data: null, texture: null, height: 1.9, sink: 0.02, tint: false, credit: 'Mô hình Kiện rơm trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  scarecrow: { data: null, texture: null, height: 2.3, sink: 0, tint: false, credit: 'Mô hình Bù nhìn bí ngô (Pumpkin Patch Pal) trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  stall: { data: null, texture: null, height: 2.5, sink: 0, tint: false, credit: 'Mô hình Quầy bánh (Stylized bakers Market Stall) trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  stall2: { data: null, texture: null, height: 2.6, sink: 0, tint: false, credit: 'Mô hình Quầy chợ làng (small village market) trong thư viện cộng đồng Meshy, giấy phép CC0' },
 };
 
 // Credits for the models in use, for the settings screen.

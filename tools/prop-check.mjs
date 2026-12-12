@@ -19,7 +19,7 @@ await st.propsReady;
 console.error = orig;
 for (const k in st.propModels || {}) {
   const raw = (process.env.RAWDIR || '/tmp/props') + '/' + k + '.rgba';
-  if (fs.existsSync(raw)) { const t = new THREE.DataTexture(new Uint8Array(fs.readFileSync(raw)), 512, 512); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; st.propModels[k].traverse(o => { if (o.isMesh) { o.material.map = t; o.material.needsUpdate = true; } }); }
+  if (fs.existsSync(raw)) { const n = Math.sqrt(fs.statSync(raw).size / 4); const t = new THREE.DataTexture(new Uint8Array(fs.readFileSync(raw)), n, n); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; st.propModels[k].traverse(o => { if (o.isMesh) { o.material.map = t; o.material.needsUpdate = true; } }); }
   console.log(k, 'spots', st.spots[k].length, 'built-in hidden', !st.flora[k].visible, 'tris per copy', st.propModels[k].children[0].geometry.index.count / 3, 'patches', st.propModels[k].children.length);
 }
 st.setPet('hamster', { stage: 1 });
