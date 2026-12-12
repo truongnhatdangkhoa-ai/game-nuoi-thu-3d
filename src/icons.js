@@ -26,6 +26,7 @@ export const ICON = {
   close: wrap(`<path d="M-11 -11L11 11M11 -11L-11 11" stroke="#fff" stroke-width="6" stroke-linecap="round"/>`),
   pencil: wrap(`<path d="M-12 12 l3 -11 l15 -15 l8 8 l-15 15z" fill="#fff"/>`),
   sound: wrap(`<path d="M-18 -8h8l12 -10v36l-12 -10h-8z" fill="#fff"/><path d="M8 -8a10 10 0 0 1 0 16M12 -14a18 18 0 0 1 0 28" stroke="#fff" stroke-width="3" fill="none"/>`),
+  music: wrap(`<path d="M-6 10V-14l20 -5v22" stroke="#fff" stroke-width="4" fill="none" stroke-linejoin="round"/><ellipse cx="-11" cy="11" rx="7" ry="5.5" fill="#fff"/><ellipse cx="9" cy="6" rx="7" ry="5.5" fill="#fff"/>`),
   drop: wrap(`<path d="M0 -20 q18 22 0 38 q-18 -16 0 -38z" fill="#5ec8ff" stroke="#fff" stroke-width="3"/>`),
   smile: wrap(`<circle r="20" fill="#ffd23f" stroke="#c08a10" stroke-width="3"/><circle cx="-7" cy="-5" r="3" fill="#5a3a10"/><circle cx="7" cy="-5" r="3" fill="#5a3a10"/><path d="M-9 5q9 9 18 0" stroke="#5a3a10" stroke-width="3" fill="none" stroke-linecap="round"/>`),
   food: wrap(`<path d="M-14 -4 a14 14 0 0 1 28 0 v6 h-28z" fill="#e58a2e"/><circle cx="-6" cy="-10" r="4" fill="#8a4f24"/><circle cx="3" cy="-12" r="4" fill="#a8632e"/><circle cx="9" cy="-6" r="4" fill="#6f3e1c"/><rect x="-18" y="2" width="36" height="8" rx="4" fill="#f3a64a"/>`),

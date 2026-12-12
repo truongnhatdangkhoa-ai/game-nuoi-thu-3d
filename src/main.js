@@ -4,6 +4,8 @@ import * as G from './game.js';
 import { FOODS, CROPS } from './data.js';
 import { Fishing } from './fishing.js';
 import { Minimap } from './minimap.js';
+import { Music } from './music.js';
+import { FarmLabels } from './farmlabels.js';
 import { FARM_PLOTS } from './world.js';
 import { UI } from './ui.js';
 import { Stage, makeRenderer } from './scene3d.js';
@@ -19,6 +21,10 @@ G.tick(state, now());
 let localOk = saveLocal(state);
 const cloud = cloudSave();
 setSound(state.settings.sound);
+const music = new Music();
+music.set(state.settings.music, state.settings.musicVol);
+const unlockMusic = () => { music.unlock(); removeEventListener('pointerdown', unlockMusic, true); removeEventListener('keydown', unlockMusic, true); };
+addEventListener('pointerdown', unlockMusic, true); addEventListener('keydown', unlockMusic, true);
 
 const ui = new UI(app, {
   state: () => state, now, sound: sfx,
@@ -41,6 +47,7 @@ const fishing = new Fishing({
   spent: () => afterChange(),
   done: res => { handleEvents(res.events); afterChange(); },
 });
+const labels = new FarmLabels(app); app.prepend(labels.el);
 const minimap = new Minimap(app, {
   stage: () => stage,
   onPick(x, z) {
@@ -161,9 +168,22 @@ function doPlot(i) {
     const res = G.harvest(state, i, now());
     if (res.ok && stage) stage.harvestFx(i, st.crop);
     run(res);
-  } else if (st.status === 'empty') { ui.open('farm'); ui.toast(`Chọn hạt để gieo vào ô đất ${i + 1}`); }
-  else if (st.status === 'locked') { ui.open('farm'); ui.toast('Ô đất này chưa mở, mở thêm ô ở cuối danh sách'); }
+  } else if (st.status === 'empty' || st.status === 'locked') { ui.showPlotSheet(i); sfx('click'); }
   else if (st.status === 'growing') { const sec = Math.ceil(st.left / 1000); ui.toast(`Cây đang lớn, còn ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`); }
+}
+// The farm menu button takes the pet to the farm on the map, to the plot that needs it most.
+function goFarm() {
+  if (!stage) { ui.open('farm:list'); return; }
+  if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi ra trang trại nhé'); return; }
+  if (fishing.on) fishing.stop();
+  const sts = state.farm.plots.map((_, i) => G.plotState(state, i, now()));
+  let i = sts.findIndex(s => s.status === 'ready');
+  if (i < 0) i = sts.findIndex(s => s.status === 'empty');
+  if (i < 0) i = sts.findIndex((s, k) => s.status === 'locked' && k === state.farm.open);
+  if (i < 0) i = 0;
+  stage.faceFarm();
+  ui.toast('Bé ra trang trại', 'good');
+  goPlot(i);
 }
 function goFish() {
   if (stage.isFishSpot()) { fishing.start(); return; }
@@ -211,7 +231,8 @@ const H = {
   'fish-pull': () => fishing.pull(),
   'fish-stop': () => fishing.stop(),
   turn: a => { if (stage) { stage.turn(a === 'l' ? Math.PI / 4 : -Math.PI / 4); sfx('click'); } },
-  open: a => { ui.open(a); sfx('click'); },
+  open: a => { if (a === 'farm' && stage) { sfx('click'); ui.close(); goFarm(); return; } ui.open(a); sfx('click'); },
+  'close-picker': () => ui.hidePicker(),
   close: () => ui.close(),
   home: () => { if (!stage) return; if (stage.isHome()) { ui.toast('Bé đang ở nhà rồi'); return; } stage.walkHome(); ui.toast('Bé đang đi về nhà', 'good'); sfx('click'); },
   tab: a => { const [m, t] = a.split(':'); ui.tab[m] = t; ui.renderModal(true); sfx('click'); },
@@ -233,9 +254,15 @@ const H = {
   buy: a => { const [k, id, q] = a.split(':'); run(G.buy(state, k, id, +q, now())); },
   exchange: () => run(G.exchange(state, now())),
   potion: () => { const r = run(G.usePotion(state, now())); if (!r.ok && !state.items.potion) ui.open('shop:items'); },
-  plant: a => { const [i, k] = a.split(':'); run(G.plant(state, +i, k, now())); },
+  plant: a => {
+    const [i, k] = a.split(':'), res = run(G.plant(state, +i, k, now()));
+    if (res && res.ok) { if (stage) stage.plantFx(+i); syncStage(); if (ui.pickerOpen() && ui.$('picker').dataset.plot === i) ui.hidePicker(); labels.refresh(state, now()); }
+  },
   harvest: a => run(G.harvest(state, +a, now())),
-  'open-plot': () => run(G.openPlot(state, now())),
+  'open-plot': a => {
+    const res = run(G.openPlot(state, now()));
+    if (res && res.ok) { syncStage(); labels.refresh(state, now()); if (a !== '' && ui.pickerOpen()) ui.showPlotSheet(+a); }
+  },
   'claim-quest': a => run(G.claimQuest(state, a, now())),
   'claim-login': () => run(G.claimLogin(state, now())),
   'claim-welcome': () => run(G.claimWelcome(state, now())),
@@ -256,6 +283,8 @@ const H = {
     state.player.name = v; afterChange(); ui.toast('Đã lưu tên', 'good');
   },
   sound: () => { state.settings.sound = !state.settings.sound; setSound(state.settings.sound); afterChange(); ui.renderModal(true); },
+  music: () => { const on = state.settings.music = !state.settings.music; music.set(on, state.settings.musicVol); ui.toast(on ? 'Đã bật nhạc nền' : 'Đã tắt nhạc nền'); afterChange(); ui.renderModal(true); },
+  'music-vol': a => { state.settings.musicVol = +a; if (!state.settings.music) state.settings.music = true; music.set(true, +a); afterChange(); ui.renderModal(true); },
   quality: a => { if (state.settings.quality === a) return; state.settings.quality = a; persist(); rebuild3D(); ui.renderModal(true); },
   reset: () => { ui.confirmReset = true; ui.renderModal(true); },
   'reset-no': () => { ui.confirmReset = false; ui.renderModal(true); },
@@ -293,10 +322,11 @@ function frame(t) {
   if (document.hidden) { last = t; return; }
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
   slow += dt;
-  if (slow > 0.5) { slow = 0; G.tick(state, now()); syncStage(); ui.refresh(); hints(); }
+  if (slow > 0.5) { slow = 0; G.tick(state, now()); syncStage(); ui.refresh(); hints(); labels.refresh(state, now()); music.setSleepy(G.isSleeping(state, now())); }
   if (!stage) return;
   fishing.update(dt);
   minimap.draw(dt);
+  labels.place(stage, !!ui.modal);
   stage.update(dt);
   stage.render();
   // keep the mood bubble above the pet's head
@@ -311,7 +341,7 @@ afterChange();
 requestAnimationFrame(t => { last = t; frame(t); document.body.classList.add('ready'); });
 setInterval(persist, 5000);
 addEventListener('pagehide', persist);
-document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(); music.pause(); } else music.resume(); });
 if (!saved) setTimeout(() => { if (!ui.modal) ui.open('mail'); }, 900);
 if (stage && !state.settings.walkHint) setTimeout(() => {
   ui.toast(window.matchMedia && matchMedia('(pointer: coarse)').matches ? 'Chạm mặt đất để bé đi, kéo ngang để xoay góc nhìn' : 'Bấm mặt đất hoặc dùng phím mũi tên để bé đi, kéo chuột hoặc phím Q, E để xoay', 'good');
@@ -321,6 +351,6 @@ if (stage && !state.settings.walkHint) setTimeout(() => {
 // A newer save in the player's Claude storage wins over this browser's copy.
 cloud.load().then(c => {
   if (!c || !c.lastTick || c.lastTick <= state.lastTick) { cloud.save(state); return; }
-  state = G.migrate(c, now()); G.tick(state, now()); setSound(state.settings.sound);
+  state = G.migrate(c, now()); G.tick(state, now()); setSound(state.settings.sound); music.set(state.settings.music, state.settings.musicVol);
   afterChange(); ui.toast('Đã tải tiến trình đã lưu', 'good');
 });

@@ -44,6 +44,9 @@ for (const w of windows) {
 }
 click('open', 'shop'); await wait(20); d.querySelector('[data-act="tab"][data-arg="shop:items"]').click(); await wait(20);
 log.push('shop items tab: ' + d.querySelectorAll('#mBody [data-act="buy"]').length + ' buy buttons'); click('close');
+// music on/off and volume
+click('music'); await wait(10); log.push('music toggle: ' + [...d.querySelectorAll('.toast')].map(t => t.textContent).pop() + ' muted=' + d.getElementById('musicbtn').classList.contains('muted-btn'));
+click('open', 'settings'); await wait(10); click('music-vol', '1'); await wait(10); log.push('music vol: ' + d.querySelector('#mBody [data-act="music-vol"].on')?.textContent); click('close');
 // farm: plant, battle: fight
 click('open', 'farm'); await wait(20);
 const seed = d.querySelector('#mBody [data-act="plant"]');

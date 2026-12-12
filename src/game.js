@@ -31,7 +31,7 @@ export function newState(now) {
     egg: null,
     sleepUntil: 0,
     stats: { wins: 0, battles: 0 },
-    settings: { sound: true, quality: 'auto' },
+    settings: { sound: true, music: true, musicVol: 0.65, quality: 'auto' },
     lastTick: now,
     created: now,
   };

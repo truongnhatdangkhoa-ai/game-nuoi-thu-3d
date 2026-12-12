@@ -46,12 +46,14 @@ body.no3d .bubble { display: none !important; }
 .vip svg { width: 70u; height: 46u; }
 .vip span { margin-top: -6u; padding: 0 8u; background: #e8484f; border: 3u solid #a82a30; border-radius: 10u; font-size: 19u; font-weight: 800; white-space: nowrap; }
 .currencies { position: absolute; left: 566u; top: 40u; display: flex; gap: 14u; }
-.cur { height: 60u; border-radius: 30u; display: flex; align-items: center; gap: 8u; padding: 0 8u 0 8u; min-width: 190u; }
+.cur { height: 60u; border-radius: 30u; display: flex; align-items: center; gap: 8u; padding: 0 8u 0 8u; min-width: 180u; }
 .cur > svg { width: 44u; height: 44u; flex: none; }
 .cur b { flex: 1; font-size: 28u; font-weight: 800; white-space: nowrap; }
 .cur .plus { width: 38u; height: 38u; flex: none; }
-.sys { position: absolute; right: 516u; top: 36u; height: 68u; border-radius: 22u; display: flex; align-items: center; gap: 6u; padding: 0 10u; }
-.sys button { position: relative; width: 48u; height: 48u; padding: 4u; }
+.sys { position: absolute; right: 512u; top: 36u; height: 68u; border-radius: 22u; display: flex; align-items: center; gap: 4u; padding: 0 10u; }
+.sys button { position: relative; width: 44u; height: 44u; padding: 4u; }
+.sys .muted-btn { opacity: .55; }
+.sys .muted-btn .off-x { position: absolute; left: 50%; top: 10%; width: 3u; height: 80%; background: #ff5a68; transform: rotate(-45deg); border-radius: 2u; }
 .dot { position: absolute; right: 0; top: 0; width: 14u; height: 14u; border-radius: 50%; background: #ff3b4a; border: 2u solid #1b2540; display: none; }
 .dot.on { display: block; }
 
@@ -119,6 +121,19 @@ body.no3d .bubble { display: none !important; }
 .fchip { display: flex; align-items: center; gap: 6u; padding: 6u 14u 6u 6u; border-radius: 18u; background: #fff; border: 3u solid #f0c070; color: #4a2a10; font-size: 22u; }
 .fchip img { width: 54u; height: 54u; }
 .fchip em { font-style: normal; color: #b07c47; }
+.fchip span small { display: block; font-size: .7em; color: #b07c47; font-weight: 700; }
+.fchip[disabled] { opacity: .5; }
+.fchip .pr { font-weight: 800; }
+.psub { display: flex; justify-content: space-between; margin-top: 8u; }
+.linkbtn { background: none; border: 0; color: #a0602a; font-weight: 800; font-size: 20u; text-decoration: underline; padding: 4u; }
+.plabels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.plabel { position: absolute; left: 0; top: 0; white-space: nowrap; background: rgba(27,37,64,.82); color: #fff; font-weight: 800; font-size: 18u; padding: 3u 10u; border-radius: 14u; display: flex; align-items: center; gap: 4u; }
+.plabel svg { width: 20u; height: 20u; }
+.plabel.ready { background: #2fa84f; animation: lbob 1s ease-in-out infinite; }
+@keyframes lbob { 50% { margin-top: -6u; } }
+.plabel.empty { background: rgba(140,90,40,.85); }
+.plabel i { display: block; width: 46u; height: 6u; border-radius: 3u; background: rgba(255,255,255,.3); overflow: hidden; }
+.plabel i b { display: block; height: 100%; background: #7be08f; }
 .fchip:disabled { opacity: .45; }
 
 /* ---- right column ---- */
@@ -257,7 +272,7 @@ h4.lose { color: #a83a2a; font-size: 40u; }
   .vip svg { width: 40u; height: 26u; }
   .vip span { font-size: 11u; border-width: 2u; padding: 0 4u; margin-top: -4u; }
   .sys { right: 8u; top: 10u; height: 46u; border-radius: 16u; padding: 0 4u; gap: 1u; }
-  .sys button { width: 27u; height: 27u; padding: 2u; }
+  .sys button { width: 23u; height: 23u; padding: 1u; }
   .dot { width: 10u; height: 10u; }
   .currencies { left: 8u; right: 8u; top: 80u; gap: 6u; }
   .cur { flex: 1; min-width: 0; height: 40u; padding: 0 4u; gap: 4u; }
@@ -291,6 +306,8 @@ h4.lose { color: #a83a2a; font-size: 40u; }
   .tag svg { width: 12u; height: 12u; }
   .picker { left: 8u; right: 8u; bottom: 262u; max-width: none; border-width: 3u; padding: 8u 10u; border-radius: 18u; }
   .picker > b { font-size: 15u; }
+  .linkbtn { font-size: 13u; }
+  .plabel { font-size: 11u; padding: 2u 6u; border-radius: 9u; } .plabel svg { width: 12u; height: 12u; } .plabel i { width: 28u; height: 4u; }
   .minimap { left: auto; right: 8u; bottom: auto; top: 128u; width: 124u; height: 92u; border-width: 2u; border-radius: 12u; }
   .mm-n { font-size: 10u; top: 1u; }
   .mm-turn { width: 24u; height: 24u; font-size: 14u; bottom: 3u; border-width: 1u; }

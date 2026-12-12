@@ -42,6 +42,7 @@ export class UI {
   <button data-act="home" aria-label="Gọi bé về nhà" title="Gọi bé về nhà">${ICON.home}</button>
   <button data-act="open" data-arg="mail" aria-label="Hộp thư">${ICON.mail}<i class="dot" id="dot-mail"></i></button>
   <button data-act="open" data-arg="alerts" aria-label="Thông báo">${ICON.bell}<i class="dot" id="dot-bell"></i></button>
+  <button data-act="music" id="musicbtn" aria-label="Bật hoặc tắt nhạc nền" title="Nhạc nền">${ICON.music}<i class="off-x"></i></button>
   <button data-act="open" data-arg="settings" aria-label="Cài đặt">${ICON.gear}</button>
 </div>
 <nav class="menu">${MENU.map(([k, ic, n]) => `<button class="panel mi mi-${k}" data-act="open" data-arg="${k}"><span class="mic">${ICON[ic]}</span><span class="ml">${n}</span><i class="badge" id="badge-${k}">!</i></button>`).join('')}</nav>
@@ -74,6 +75,7 @@ export class UI {
   refresh() {
     const s = this.s, now = this.ctl.now(), pl = s.player, p = G.activePet(s), info = G.petInfo(s.active);
     const set = (id, v) => { const e = this.$(id); if (e && e.textContent !== v) e.textContent = v; };
+    const mb = this.$('musicbtn'); if (mb) mb.classList.toggle('muted-btn', !s.settings.music);
     const bar = (id, v) => { const e = this.$(id); if (e) e.style.width = v.toFixed(1) + '%'; };
     set('pname', pl.name); set('plevel', `Lv. ${pl.level}`);
     const xp = pct(pl.xp, G.playerXpNeed(pl.level)); bar('pxp', xp); set('pxpt', `${Math.floor(xp)}%`);
@@ -150,10 +152,26 @@ export class UI {
   showPicker() {
     const s = this.s, list = Object.keys(FOODS).filter(k => s.food[k] > 0);
     const el = this.$('picker');
+    delete el.dataset.plot;
     el.innerHTML = `<b>Chọn món cho bé</b><div class="prow">${list.map(k => `<button class="fchip" data-act="feed" data-arg="${k}">${img(IMG.icons[k])}<span>${FOODS[k].name}</span><em>x${s.food[k]}</em></button>`).join('')}</div>`;
     el.classList.remove('hidden');
   }
-  hidePicker() { this.$('picker').classList.add('hidden'); }
+  // A small sheet for one farm plot on the map: seeds to sow, or the price to open it.
+  showPlotSheet(i) {
+    const s = this.s, st = G.plotState(s, i, this.ctl.now()), el = this.$('picker');
+    let body;
+    if (st.status === 'empty') {
+      body = `<b>Ô đất ${i + 1} · Chọn hạt để gieo</b><div class="prow">${Object.entries(CROPS).map(([k, c]) => `<button class="fchip" data-act="plant" data-arg="${i}:${k}"${G.canAfford(s, c.seed) ? '' : ' disabled'}>${img(IMG.icons[k])}<span>${c.name}<small>${time(c.time * 1000)}</small></span>${priceHtml(c.seed)}</button>`).join('')}</div>`;
+    } else if (st.status === 'locked') {
+      body = i === s.farm.open
+        ? `<b>Ô đất ${i + 1} chưa mở</b><div class="prow">${btn('open-plot', String(i), `Mở ô này ${priceHtml(st.price)}`, 'buy', !G.canAfford(s, st.price))}</div>`
+        : `<b>Ô đất ${i + 1} chưa mở</b><p class="muted">Bạn mở ô đất ${s.farm.open + 1} trước rồi mới tới ô này nhé.</p>`;
+    } else return this.hidePicker();
+    el.innerHTML = `${body}<div class="psub"><button class="linkbtn" data-act="open" data-arg="farm:list">Xem cả trang trại</button><button class="linkbtn" data-act="close-picker">Đóng</button></div>`;
+    el.dataset.plot = i;
+    el.classList.remove('hidden');
+  }
+  hidePicker() { const el = this.$('picker'); el.classList.add('hidden'); delete el.dataset.plot; }
   pickerOpen() { return !this.$('picker').classList.contains('hidden'); }
 
   // ---------- windows ----------
@@ -355,6 +373,8 @@ export class UI {
     const s = this.s, q = s.settings.quality, info = this.ctl.saveInfo();
     return `<div class="set">
       <div class="li"><b class="grow1">Âm thanh</b>${btn('sound', '', s.settings.sound ? 'Đang bật' : 'Đang tắt', s.settings.sound ? 'on' : '')}</div>
+      <div class="li"><b class="grow1">Nhạc nền</b>${btn('music', '', s.settings.music ? 'Đang bật' : 'Đang tắt', s.settings.music ? 'on' : '')}</div>
+      <div class="li"><b class="grow1">Âm lượng nhạc</b><div class="row">${[[0.35, 'Nhỏ'], [0.65, 'Vừa'], [1, 'To']].map(([k, n]) => btn('music-vol', String(k), n, Math.abs((s.settings.musicVol ?? 0.65) - k) < 0.01 ? 'on' : '')).join('')}</div></div>
       <div class="li"><b class="grow1">Đồ họa</b><div class="row">${[['auto', 'Tự động'], ['high', 'Đẹp'], ['low', 'Nhẹ']].map(([k, n]) => btn('quality', k, n, q === k ? 'on' : '')).join('')}</div></div>
       <p class="muted">Chọn "Nhẹ" nếu máy bị nóng hoặc giật. Đổi đồ họa sẽ tải lại khung cảnh.</p>
       <div class="li"><b class="grow1">Lưu tiến trình</b><span class="muted">${info}</span></div>

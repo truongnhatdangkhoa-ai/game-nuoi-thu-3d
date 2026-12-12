@@ -265,6 +265,26 @@ export class Stage {
     for (let k = 0; k < 8; k++) this.spawn('sparkle', new THREE.Vector3(from.x + (Math.random() - 0.5) * 2, 0.5, from.z + (Math.random() - 0.5) * 1.5), new THREE.Vector3(0, 1.2, 0), 0.9, 0.22, true);
   }
 
+  plantFx(i) {
+    const pl = this.plots[i]; if (!pl) return;
+    const c = pl.g.position;
+    this.fx = { kind: 'dig', t: 0, dur: 0.9, emitted: 0 };
+    for (let k = 0; k < 10; k++) { const a = Math.random() * Math.PI * 2; this.spawn('crumb', new THREE.Vector3(c.x + Math.cos(a) * 0.5, 0.3, c.z + Math.sin(a) * 0.4), new THREE.Vector3(Math.cos(a) * 0.8, 1.4 + Math.random(), Math.sin(a) * 0.6), 0.8, 0.18, true); }
+    for (let k = 0; k < 6; k++) this.spawn('sparkle', new THREE.Vector3(c.x + (Math.random() - 0.5) * 1.4, 0.5, c.z + (Math.random() - 0.5) * 1.1), new THREE.Vector3(0, 1, 0), 0.8, 0.2, true);
+  }
+  // Screen position (pixels) of the spot above each plot, or null when it is behind the camera or far away.
+  plotScreen(i, w, h) {
+    const pl = this.plots[i]; if (!pl) return null;
+    const v = new THREE.Vector3(pl.g.position.x, 1.25, pl.g.position.z);
+    const d = v.distanceTo(this.camera.position);
+    if (d > 20) return null;
+    v.project(this.camera);
+    if (v.z > 1 || v.x < -1.1 || v.x > 1.1 || v.y < -1.1 || v.y > 1.1) return null;
+    return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, d };
+  }
+  // Turn the camera so it looks at the farm from the south-west.
+  faceFarm() { const t = -0.6; let d = ((t - this.yawTarget) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI; this.yawTarget += d; }
+
   // ---------- fishing ----------
   fishStart() {
     this.fishStop();
