@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import * as G from './game.js';
 import { FOODS, CROPS } from './data.js';
 import { Fishing } from './fishing.js';
+import { Minimap } from './minimap.js';
+import { FARM_PLOTS } from './world.js';
 import { UI } from './ui.js';
 import { Stage, makeRenderer } from './scene3d.js';
 import { IMG } from './assets.js';
@@ -39,6 +41,19 @@ const fishing = new Fishing({
   spent: () => afterChange(),
   done: res => { handleEvents(res.events); afterChange(); },
 });
+const minimap = new Minimap(app, {
+  stage: () => stage,
+  onPick(x, z) {
+    if (!stage) return;
+    if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi dạo nhé'); return; }
+    if (fishing.on) fishing.stop();
+    sfx('click');
+    const plot = FARM_PLOTS.findIndex(p => Math.abs(p.x - x) < 1.2 && Math.abs(p.z - z) < 1.0);
+    if (plot >= 0) { goPlot(plot); return; }
+    if (stage.inPond(x, z, 0) && !stage.onDock(x, z)) { goFish(); return; }
+    stage.walkToPoint(x, z);
+  },
+});
 function isLow() {
   const q = state.settings.quality;
   if (q === 'low') return true;
@@ -56,11 +71,13 @@ function init3D() {
     stage.setPet(state.active, G.activePet(state));
     bindCanvas();
     onResize();
+    minimap.build();
     document.body.classList.remove('no3d');
   } catch (e) {
     console.warn('3D không chạy được', e);
     stage = null; canvas.remove();
     document.body.classList.add('no3d');
+    minimap.build();
     showFallbackPet();
   }
 }
@@ -85,6 +102,7 @@ addEventListener('resize', onResize);
 const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
 addEventListener('keydown', e => {
   if (fishing.on && !ui.modal && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); if (!e.repeat) fishing.pull(); return; }
+  if ((e.code === 'KeyQ' || e.code === 'KeyE') && stage && !ui.modal) { const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return; stage.setTurnKey(e.code === 'KeyQ' ? 'l' : 'r', true); return; }
   const k = KEYS[e.code]; if (!k || !stage || ui.modal) return;
   const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
   e.preventDefault();
@@ -92,8 +110,11 @@ addEventListener('keydown', e => {
   if (fishing.on) fishing.stop();
   stage.setKey(k, true);
 });
-addEventListener('keyup', e => { const k = KEYS[e.code]; if (k && stage) stage.setKey(k, false); });
-addEventListener('blur', () => stage && stage.clearKeys());
+addEventListener('keyup', e => {
+  if (stage && (e.code === 'KeyQ' || e.code === 'KeyE')) stage.setTurnKey(e.code === 'KeyQ' ? 'l' : 'r', false);
+  const k = KEYS[e.code]; if (k && stage) stage.setKey(k, false);
+});
+addEventListener('blur', () => { if (!stage) return; stage.clearKeys(); stage.setTurnKey('l', false); stage.setTurnKey('r', false); });
 
 // Tap the pet to pat it, tap the ground to walk there, drag to look around.
 let down = null, lastPat = 0;
@@ -189,6 +210,7 @@ function persist() {
 const H = {
   'fish-pull': () => fishing.pull(),
   'fish-stop': () => fishing.stop(),
+  turn: a => { if (stage) { stage.turn(a === 'l' ? Math.PI / 4 : -Math.PI / 4); sfx('click'); } },
   open: a => { ui.open(a); sfx('click'); },
   close: () => ui.close(),
   home: () => { if (!stage) return; if (stage.isHome()) { ui.toast('Bé đang ở nhà rồi'); return; } stage.walkHome(); ui.toast('Bé đang đi về nhà', 'good'); sfx('click'); },
@@ -251,7 +273,7 @@ document.addEventListener('click', e => {
     return;
   }
   const f = H[el.dataset.act];
-  if (fishing.on && !el.dataset.act.startsWith('fish-')) fishing.stop();
+  if (fishing.on && !el.dataset.act.startsWith('fish-') && el.dataset.act !== 'turn') fishing.stop();
   if (f) f(el.dataset.arg || '');
 });
 
@@ -274,6 +296,7 @@ function frame(t) {
   if (slow > 0.5) { slow = 0; G.tick(state, now()); syncStage(); ui.refresh(); hints(); }
   if (!stage) return;
   fishing.update(dt);
+  minimap.draw(dt);
   stage.update(dt);
   stage.render();
   // keep the mood bubble above the pet's head
@@ -291,7 +314,7 @@ addEventListener('pagehide', persist);
 document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
 if (!saved) setTimeout(() => { if (!ui.modal) ui.open('mail'); }, 900);
 if (stage && !state.settings.walkHint) setTimeout(() => {
-  ui.toast(window.matchMedia && matchMedia('(pointer: coarse)').matches ? 'Chạm vào mặt đất để bé đi tới đó' : 'Bấm vào mặt đất hoặc dùng phím mũi tên để bé đi dạo', 'good');
+  ui.toast(window.matchMedia && matchMedia('(pointer: coarse)').matches ? 'Chạm mặt đất để bé đi, kéo ngang để xoay góc nhìn' : 'Bấm mặt đất hoặc dùng phím mũi tên để bé đi, kéo chuột hoặc phím Q, E để xoay', 'good');
   state.settings.walkHint = true; persist();
 }, 2500);
 

@@ -538,7 +538,42 @@ export class Stage {
     v.set(1.1, 3.9 * this.petRoot.scale.y, 0);
     return this.pen.localToWorld(v);
   }
-  drag(dx) { this.yawTarget = THREE.MathUtils.clamp(this.yawTarget - dx * 0.006, -0.9, 0.9); this.dragging = true; }
+  // Turn the camera around the pet, all the way round.
+  drag(dx) { this.yawTarget -= dx * 0.008; this.dragging = true; }
+  turn(rad) { this.yawTarget += rad; }
+  setTurnKey(dir, down) { this.turnKeys = this.turnKeys || new Set(); if (down) this.turnKeys.add(dir); else this.turnKeys.delete(dir); }
+
+  // ---------- map ----------
+  mapInfo() {
+    const p = this.pen.position;
+    return { bounds: this.bounds, x: p.x, z: p.z, heading: this.pen.rotation.y + this.petRoot.rotation.y, yaw: this.yaw, target: this.marker.visible ? this.marker.position : null };
+  }
+  // A top-down picture of the map, w x h RGBA pixels, top row first (north up).
+  renderMap(w, h) {
+    const b = this.bounds, m = 1.5;
+    const cam = new THREE.OrthographicCamera(b.minX - m, b.maxX + m, -(b.minZ - m), -(b.maxZ + m), 1, 200);
+    cam.position.set(0, 80, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
+    const rt = new THREE.WebGLRenderTarget(w, h); rt.texture.colorSpace = THREE.SRGBColorSpace;
+    const fog = this.scene.fog, hidden = [this.pen, this.marker, this.props.egg].filter(o => o.visible);
+    this.scene.fog = null; hidden.forEach(o => { o.visible = false; });
+    const sun = this.sun.position.clone(), tgt = this.sun.target.position.clone();
+    this.r.setRenderTarget(rt); this.r.render(this.scene, cam); this.r.setRenderTarget(null);
+    const px = new Uint8Array(w * h * 4); this.r.readRenderTargetPixels(rt, 0, 0, w, h, px);
+    this.scene.fog = fog; hidden.forEach(o => { o.visible = true; });
+    this.sun.position.copy(sun); this.sun.target.position.copy(tgt);
+    rt.dispose();
+    const out = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) out.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+    return { w, h, data: out, x0: b.minX - m, x1: b.maxX + m, z0: b.minZ - m, z1: b.maxZ + m };
+  }
+  // Send the pet to a map point (from the minimap).
+  walkToPoint(x, z) {
+    const b = this.bounds;
+    x = THREE.MathUtils.clamp(x, b.minX, b.maxX); z = THREE.MathUtils.clamp(z, b.minZ, b.maxZ);
+    this.cancelGo();
+    this.walk.target = new THREE.Vector3(x, 0, z); this.walk.stuck = 0;
+    this.marker.position.set(x, 0.08, z); this.marker.visible = true; this.marker.userData.t = 0;
+  }
   release() { this.dragging = false; }
 
   hitPet(nx, ny) {
@@ -548,7 +583,7 @@ export class Stage {
 
   update(dt) {
     this.t += dt; const t = this.t;
-    if (!this.dragging) this.yawTarget *= Math.pow(0.25, dt);
+    if (this.turnKeys && this.turnKeys.size) this.yawTarget += ((this.turnKeys.has('l') ? 1 : 0) - (this.turnKeys.has('r') ? 1 : 0)) * dt * 2.2;
     this.yaw += (this.yawTarget - this.yaw) * Math.min(1, dt * 8);
     this.stepWalk(dt);
     this.placeCamera(dt);

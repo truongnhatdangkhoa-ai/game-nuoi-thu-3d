@@ -9,9 +9,11 @@ Mở `dist/index.html` bằng trình duyệt. File này chứa sẵn mọi thứ
 Có gì trong game:
 
 - **8 loài thú**: Tinh Linh Hồ, Hỏa Long Con, Lá Xanh, Rồng Thần, Gấu Trúc, Thiên Điểu, Thỏ Bông, Kim Long. Mỗi con có 3 cấp tiến hóa.
-- **Chăm sóc**: cho ăn, chơi, tắm, huấn luyện, ngủ. Chạm vào bé để vuốt ve, kéo để xoay góc nhìn.
+- **Chăm sóc**: cho ăn, chơi, tắm, huấn luyện, ngủ. Chạm vào bé để vuốt ve.
 - **Chỉ số**: no, vui, sạch, năng lượng giảm dần theo thời gian thật, kể cả khi đóng game (không tụt dưới mức an toàn).
 - **Bản đồ rộng**: chạm mặt đất (hoặc phím mũi tên, W A S D) để bé đi dạo; nút ngôi nhà gọi bé về.
+- **Xoay 360 độ**: kéo ngang màn hình, phím Q / E, hoặc nút ⟲ ⟳ trên bản đồ nhỏ. Phím mũi tên luôn đi theo hướng đang nhìn.
+- **Bản đồ nhỏ** (góc dưới trái, trên điện thoại ở góc phải): mũi tên đỏ là bé và chỉ hướng bé đang quay mặt, vệt trắng là hướng đang nhìn. Chạm vào bản đồ để bé đi tới đó (chạm ô ruộng hay mặt ao thì bé đi thu hoạch hoặc câu cá). Kiểm tra offline: `xvfb-run -a node tools/map-check.mjs`.
 - **Trang trại** (phía đông): 6 ô đất ngay trên bản đồ, trồng cà rốt, dâu, bí ngô. Chạm ô đất, bé chạy tới thu hoạch khi cây chín hoặc mở chỗ gieo hạt.
 - **Câu cá** (ao phía tây): chạm mặt ao, bé ra bến gỗ thả câu. Chờ phao giật thì kéo, rồi dừng kim trong vùng xanh. Câu được cá tươi, cá chép vàng (cho bé ăn) hoặc rương kho báu. Mỗi lần thả câu tốn 4 năng lượng.
 - **Tiến hóa, sinh sản, thi đấu** với 3 đối thủ.
