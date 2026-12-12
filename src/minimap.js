@@ -54,6 +54,9 @@ export class Minimap {
     for (const [t, x, z] of LABELS) { const [px, py] = this.toMap(x, z, W, H); g.strokeText(t, px, py); g.fillText(t, px, py); }
     // the spot the pet is walking to
     if (info.target) { const [tx, ty] = this.toMap(info.target.x, info.target.z, W, H); g.beginPath(); g.arc(tx, ty, 4 * k, 0, 7); g.strokeStyle = '#ffe066'; g.lineWidth = 2 * k; g.stroke(); }
+    // the other pets: small coloured dots
+    const DOT = ['#ff8a3d', '#4f8df0', '#ff5f99', '#44b05a', '#e0a400', '#8a5cf0', '#5a6a80', '#9a6a40', '#1fa6a0', '#ff5a4a', '#b05ce0', '#6aa030'];
+    for (const n of info.npcs || []) { const [nx, ny] = this.toMap(n.x, n.z, W, H); g.beginPath(); g.arc(nx, ny, 3.2 * k, 0, 7); g.fillStyle = DOT[n.i % DOT.length]; g.fill(); g.lineWidth = 1.2 * k; g.strokeStyle = '#fff'; g.stroke(); }
     const [px, py] = this.toMap(info.x, info.z, W, H);
     // camera view: a soft wedge in the direction the camera looks
     const look = Math.atan2(-Math.cos(info.yaw), -Math.sin(info.yaw)); // canvas angle (x right, z down)

@@ -6,6 +6,7 @@ import { trackAt } from './track.js';
 import { SLIDE_START } from './layouts.js';
 import { PET_MODELS, PROP_MODELS } from './models.js';
 import { rigModel, poseRig } from './rig.js';
+import { Crowd } from './npcs.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
@@ -242,6 +243,8 @@ export class Stage {
     occPatch(this.scene, this.occSkip);
     this.buildPondFish();
     this.wakes = [];
+    // other pets run by the computer, who play around the map like players do
+    this.crowd = opts.crowd === false ? null : new Crowd(this, this.low ? 6 : 10);
   }
 
   // ---------- fish in the pond: flat shapes just under the surface, seen through the water ----------
@@ -393,6 +396,7 @@ export class Stage {
   startRide(id, done) {
     const P = this.park; if (!P || this.rideState) return false;
     if (SOUTH_RIDES[id]) return this.startSouth(id, done);
+    if (id === 'trampoline' && this.crowd) this.crowd.yieldRide('trampoline');
     if (id === 'lounger') return this.startLounger(done);
     if (id === 'bumper') return this.startBumper(done);
     if (id === 'boat') return this.startBoat(done);
@@ -401,11 +405,11 @@ export class Stage {
     if (id === 'carousel') {
       // the horse closest to the pet
       let best = 0, bd = 1e9; const v = new THREE.Vector3();
-      P.horses.forEach((h, k) => { h.getWorldPosition(v); const d = v.distanceTo(this.pen.position); if (d < bd) { bd = d; best = k; } });
+      P.horses.forEach((h, k) => { if (this.crowd && this.crowd.seatTaken(h)) return; h.getWorldPosition(v); const d = v.distanceTo(this.pen.position); if (d < bd) { bd = d; best = k; } });
       st.seat = P.horses[best]; st.dur = 8; st.k = 0.72;
     } else if (id === 'wheel') {
       let best = 0, by = 1e9; const v = new THREE.Vector3();
-      P.cabins.forEach((c, k) => { c.getWorldPosition(v); if (v.y < by) { by = v.y; best = k; } });
+      P.cabins.forEach((c, k) => { if (this.crowd && this.crowd.seatTaken(c)) return; c.getWorldPosition(v); if (v.y < by) { by = v.y; best = k; } });
       st.seat = P.cabins[best]; st.k = 0.7;
     } else { st.k = 1; st.dur = 5.6; }
     // step the camera back so the whole ride shows, and put it back afterwards
@@ -1412,7 +1416,7 @@ export class Stage {
   // ---------- map ----------
   mapInfo() {
     const p = this.pen.position;
-    return { bounds: this.bounds, x: p.x, z: p.z, heading: this.pen.rotation.y + this.petRoot.rotation.y, yaw: this.yaw, target: this.marker.visible ? this.marker.position : null };
+    return { bounds: this.bounds, npcs: this.crowd ? this.crowd.dots() : [], x: p.x, z: p.z, heading: this.pen.rotation.y + this.petRoot.rotation.y, yaw: this.yaw, target: this.marker.visible ? this.marker.position : null };
   }
   // A top-down picture of the map, w x h RGBA pixels, top row first (north up).
   renderMap(w, h) {
@@ -1420,7 +1424,7 @@ export class Stage {
     const cam = new THREE.OrthographicCamera(b.minX - m, b.maxX + m, -(b.minZ - m), -(b.maxZ + m), 1, 200);
     cam.position.set(0, 80, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
     const rt = new THREE.WebGLRenderTarget(w, h); rt.texture.colorSpace = THREE.SRGBColorSpace;
-    const fog = this.scene.fog, hidden = [this.pen, this.marker, this.props.egg].filter(o => o.visible);
+    const fog = this.scene.fog, hidden = [this.pen, this.marker, this.props.egg, ...(this.crowd ? this.crowd.list.flatMap(N => [N.g, N.tag].filter(Boolean)) : [])].filter(o => o.visible);
     this.scene.fog = null; hidden.forEach(o => { o.visible = false; });
     const sun = this.sun.position.clone(), tgt = this.sun.target.position.clone();
     this.r.setRenderTarget(rt); this.r.render(this.scene, cam); this.r.setRenderTarget(null);
@@ -1457,6 +1461,7 @@ export class Stage {
     this.stepFishing(dt);
     this.stepPondFish(dt);
     this.stepWakes(dt);
+    if (this.crowd) this.crowd.update(dt);
     this.stepFlyers(dt);
     for (const pl of this.plots) if (pl.status === 'ready' && Math.random() < dt * 1.6) this.spawn('sparkle', new THREE.Vector3(pl.p.x + (Math.random() - 0.5) * 1.8, 0.7 + Math.random() * 0.4, pl.p.z + (Math.random() - 0.5) * 1.4), new THREE.Vector3(0, 0.5, 0), 1.0, 0.2, true);
     if (this.ww) this.ww.rotation.z -= dt * 0.5;
