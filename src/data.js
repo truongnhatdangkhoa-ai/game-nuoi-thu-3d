@@ -1,0 +1,58 @@
+// Game content: foods, items, crops, shop, quests, rewards, opponents.
+export const FOODS = {
+  kibble: { name: 'Hạt dinh dưỡng', hunger: 20, happy: 2, price: { gold: 20 } },
+  carrot: { name: 'Cà rốt', hunger: 15, happy: 4 },
+  berry: { name: 'Dâu rừng', hunger: 12, happy: 10 },
+  pumpkin: { name: 'Bí ngô', hunger: 32, happy: 12 },
+  cake: { name: 'Bánh kem', hunger: 35, happy: 22, price: { gold: 80 } },
+};
+
+export const ITEMS = {
+  soap: { name: 'Xà phòng', desc: 'Dùng để tắm cho bé', price: { gold: 30 } },
+  potion: { name: 'Nước tăng lực', desc: '+60 năng lượng cho bạn', price: { gems: 10 } },
+};
+
+export const CROPS = {
+  carrot: { name: 'Cà rốt', seed: { gold: 20 }, time: 60, yield: 3, food: 'carrot' },
+  berry: { name: 'Dâu rừng', seed: { gold: 45 }, time: 180, yield: 4, food: 'berry' },
+  pumpkin: { name: 'Bí ngô', seed: { gold: 90 }, time: 600, yield: 3, food: 'pumpkin' },
+};
+
+// Price to open farm plots 0..5 (first two are free).
+export const PLOT_PRICES = [null, null, { gold: 500 }, { gold: 1500 }, { gems: 20 }, { gems: 50 }];
+
+export const PET_PRICES = {
+  fire: { gold: 3000 }, leaf: { gold: 3000 }, panda: { gold: 6000 }, bunny: { gold: 6000 },
+  sky: { gems: 80 }, dragon: { gems: 150 }, gold: { gems: 300 },
+};
+
+export const EXCHANGE = { gold: 1000, gems: 10 };
+
+export const QUESTS = [
+  { id: 'feed', name: 'Cho thú ăn 3 lần', goal: 3, reward: { gold: 100 } },
+  { id: 'play', name: 'Chơi đùa với thú 2 lần', goal: 2, reward: { gold: 80 } },
+  { id: 'bath', name: 'Tắm cho thú 1 lần', goal: 1, reward: { gold: 60 } },
+  { id: 'train', name: 'Huấn luyện 2 lần', goal: 2, reward: { gems: 5 } },
+  { id: 'harvest', name: 'Thu hoạch ở trang trại 2 lần', goal: 2, reward: { gold: 120 } },
+  { id: 'battle', name: 'Thắng 1 trận thi đấu', goal: 1, reward: { gems: 10 } },
+];
+
+export const LOGIN_REWARDS = [
+  { gold: 200 }, { gold: 300 }, { gems: 5 }, { food: { cake: 2 } }, { gold: 600 }, { gems: 10 }, { gems: 30 },
+];
+
+export const WELCOME_GIFT = { gold: 500, gems: 20, food: { kibble: 5, cake: 1 }, items: { soap: 3 } };
+
+export const OPPONENTS = [
+  { id: 'easy', name: 'Thỏ Bông Hoang', pet: 'bunny', mult: 0.72, reward: { gold: 120 }, xp: 20, label: 'Dễ' },
+  { id: 'normal', name: 'Hồ Lửa Lang Thang', pet: 'fire', mult: 0.98, reward: { gold: 260, gems: 2 }, xp: 35, label: 'Vừa' },
+  { id: 'hard', name: 'Rồng Tím Núi Đá', pet: 'dragon', mult: 1.3, reward: { gold: 520, gems: 6 }, xp: 60, label: 'Khó' },
+];
+
+export const EVOLVE = [
+  null,
+  { level: 10, price: { gold: 1000, gems: 10 } }, // stage 1 -> 2
+  { level: 20, price: { gold: 5000, gems: 50 } }, // stage 2 -> 3
+];
+
+export const BREED = { level: 5, price: { gold: 500 }, hatchTime: 180 };

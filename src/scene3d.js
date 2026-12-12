@@ -1,0 +1,369 @@
+// Live 3D stage: the garden, the active pet, its animations and effects.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { buildWorld, buildPet, kit, PETS } from './world.js';
+import { PET_MODELS } from './models.js';
+
+const PET_POS = new THREE.Vector3(0, 0.14, 0.2);
+
+// Merge the many small static meshes into one mesh per material, so phones draw it quickly.
+function mergeStatic(scene, skip) {
+  scene.updateMatrixWorld(true);
+  const groups = new Map(), old = [];
+  scene.traverse(o => {
+    if (!o.isMesh) return;
+    for (let p = o; p; p = p.parent) if (skip.includes(p)) return;
+    const g = o.geometry;
+    const key = [o.material.uuid, g.index ? 1 : 0, Object.keys(g.attributes).sort().join(','), o.castShadow, o.receiveShadow].join('|');
+    if (!groups.has(key)) groups.set(key, { mat: o.material, cast: o.castShadow, recv: o.receiveShadow, geos: [] });
+    const c = g.clone(); c.clearGroups(); c.applyMatrix4(o.matrixWorld);
+    groups.get(key).geos.push(c); old.push(o);
+  });
+  for (const o of old) o.parent.remove(o);
+  for (const { mat, cast, recv, geos } of groups.values()) {
+    const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+    if (!merged) continue;
+    const m = new THREE.Mesh(merged, mat);
+    m.castShadow = cast; m.receiveShadow = recv; m.matrixAutoUpdate = false;
+    scene.add(m);
+  }
+  return groups.size;
+}
+
+// Small canvas textures for floating effects. Falls back to plain colours without a DOM.
+function makeTextures() {
+  const kinds = ['heart', 'star', 'bubble', 'z', 'note', 'crumb', 'sparkle', 'drop'];
+  const out = {};
+  const hasDom = typeof document !== 'undefined' && document.createElement;
+  for (const k of kinds) {
+    if (!hasDom) { out[k] = null; continue; }
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d');
+    if (!x) { out[k] = null; continue; }
+    x.lineJoin = 'round';
+    if (k === 'heart') {
+      x.fillStyle = '#ff4f8a'; x.strokeStyle = '#fff'; x.lineWidth = 5;
+      x.beginPath(); x.moveTo(32, 54); x.bezierCurveTo(4, 36, 6, 10, 22, 10); x.bezierCurveTo(28, 10, 31, 14, 32, 18);
+      x.bezierCurveTo(33, 14, 36, 10, 42, 10); x.bezierCurveTo(58, 10, 60, 36, 32, 54); x.closePath(); x.stroke(); x.fill();
+    } else if (k === 'star' || k === 'sparkle') {
+      x.fillStyle = k === 'star' ? '#ffd23f' : '#ffffff'; x.strokeStyle = k === 'star' ? '#fff3b0' : '#bfe8ff'; x.lineWidth = 4;
+      x.beginPath();
+      const n = k === 'star' ? 5 : 4, r1 = 28, r2 = k === 'star' ? 12 : 7;
+      for (let i = 0; i < n * 2; i++) { const a = (i / (n * 2)) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? r2 : r1; x.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); }
+      x.closePath(); x.stroke(); x.fill();
+    } else if (k === 'bubble') {
+      const g = x.createRadialGradient(24, 22, 2, 32, 32, 28); g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.35, 'rgba(200,240,255,0.25)'); g.addColorStop(1, 'rgba(150,220,255,0.55)');
+      x.fillStyle = g; x.beginPath(); x.arc(32, 32, 27, 0, 7); x.fill();
+      x.strokeStyle = 'rgba(255,255,255,0.9)'; x.lineWidth = 3; x.stroke();
+    } else if (k === 'z') {
+      x.font = 'bold 50px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.lineWidth = 8; x.strokeStyle = '#fff'; x.strokeText('Z', 32, 34); x.fillStyle = '#6b5bd8'; x.fillText('Z', 32, 34);
+    } else if (k === 'note') {
+      x.fillStyle = '#3d8bfd'; x.strokeStyle = '#fff'; x.lineWidth = 4;
+      x.beginPath(); x.ellipse(24, 46, 11, 8, -0.4, 0, 7); x.stroke(); x.fill();
+      x.fillRect(31, 10, 6, 38); x.beginPath(); x.moveTo(31, 10); x.quadraticCurveTo(52, 14, 50, 30); x.lineTo(37, 22); x.fill();
+    } else if (k === 'crumb') {
+      x.fillStyle = '#a8632e'; x.beginPath(); x.arc(32, 32, 16, 0, 7); x.fill();
+    } else if (k === 'drop') {
+      x.fillStyle = '#5ec8ff'; x.strokeStyle = '#fff'; x.lineWidth = 4;
+      x.beginPath(); x.moveTo(32, 6); x.quadraticCurveTo(54, 36, 32, 56); x.quadraticCurveTo(10, 36, 32, 6); x.stroke(); x.fill();
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; out[k] = t;
+  }
+  return out;
+}
+const FALLBACK = { heart: 0xff4f8a, star: 0xffd23f, sparkle: 0xffffff, bubble: 0xbfe8ff, z: 0x6b5bd8, note: 0x3d8bfd, crumb: 0xa8632e, drop: 0x5ec8ff };
+
+function buildProps() {
+  const { mk, S, Cy, T, G, B, Co } = kit(THREE);
+  const bowl = G(null);
+  mk(bowl, Cy(0.55, 0.4, 0.32, 32), 0x5d9bff, [0, 0.16, 0]);
+  mk(bowl, T(0.54, 0.05), 0x8fbaff, [0, 0.32, 0], [Math.PI / 2, 0, 0]);
+  const food = G(bowl);
+  for (let i = 0; i < 14; i++) { const a = i * 2.4, r = 0.1 + (i % 4) * 0.1; mk(food, S(0.09, 8, 6), [0x8a4f24, 0xa8632e, 0x6f3e1c][i % 3], [Math.cos(a) * r, 0.36 + (i % 3) * 0.03, Math.sin(a) * r]); }
+  bowl.userData.food = food;
+  const ball = G(null);
+  [0xff5a5f, 0xffffff, 0x3d8bfd, 0xffffff, 0xffd23f, 0xffffff].forEach((c, i) => mk(ball, new THREE.SphereGeometry(0.32, 20, 14, (i / 6) * Math.PI * 2, Math.PI / 3), c));
+  const tub = G(null);
+  mk(tub, Cy(1.25, 1.05, 0.5, 40), 0x8fd3ff, [0, 0.25, 0]);
+  mk(tub, T(1.22, 0.08), 0xbfe8ff, [0, 0.5, 0], [Math.PI / 2, 0, 0]);
+  const water = mk(tub, Cy(1.18, 1.18, 0.05, 40), new THREE.MeshStandardMaterial({ color: 0x6cc6f5, transparent: true, opacity: 0.7, roughness: 0.1 }), [0, 0.42, 0]);
+  water.castShadow = false;
+  const dumb = G(null);
+  mk(dumb, Cy(0.06, 0.06, 1.3, 12), 0x9aa4b5, [0, 0, 0], [0, 0, Math.PI / 2]);
+  [-1, 1].forEach(s => mk(dumb, Cy(0.26, 0.26, 0.18, 24), 0x3f5bd8, [s * 0.5, 0, 0], [0, 0, Math.PI / 2]));
+  const egg = G(null);
+  mk(egg, S(0.5, 28, 20), 0xfff6e8, [0, 0.62, 0], null, [0.85, 1.12, 0.85]);
+  [[0.2, 0.8, 0.36, 0xff9fc2], [-0.25, 0.55, 0.36, 0x8fd3ff], [0.05, 0.42, 0.42, 0xffd23f], [-0.1, 0.95, 0.3, 0xb08cff]].forEach(p => mk(egg, S(0.09, 10, 8), p[3], [p[0], p[1], p[2]], null, [1, 1, 0.4]));
+  mk(egg, Cy(0.55, 0.62, 0.12, 24), 0xf2cf6a, [0, 0.06, 0]);
+  const aura = G(null);
+  const auraMat = new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0.8, depthWrite: false });
+  const r1 = mk(aura, T(1.25, 0.05), auraMat, [0, 0.08, 0], [Math.PI / 2, 0, 0]); r1.castShadow = false;
+  const r2 = mk(aura, T(1.45, 0.025), auraMat, [0, 0.08, 0], [Math.PI / 2, 0, 0]); r2.castShadow = false;
+  aura.userData.mat = auraMat;
+  const halo = G(null);
+  const haloMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0xffb000, emissiveIntensity: 0.8, roughness: 0.3 });
+  mk(halo, T(0.5, 0.06), haloMat, [0, 0, 0], [Math.PI / 2, 0, 0]).castShadow = false;
+  for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; mk(halo, Co(0.08, 0.22, 4), haloMat, [Math.cos(a) * 0.5, 0.12, Math.sin(a) * 0.5]).castShadow = false; }
+  return { bowl, ball, tub, dumb, egg, aura, halo };
+}
+
+export class Stage {
+  // renderer: a THREE.WebGLRenderer the caller made. opts.low trims detail for weaker devices.
+  constructor(renderer, opts = {}) {
+    this.r = renderer;
+    this.low = !!opts.low;
+    const w = buildWorld(THREE, { low: this.low });
+    this.scene = w.scene; this.camera = w.camera; this.ww = w.ww;
+    this.drawGroups = mergeStatic(this.scene, [this.ww, w.fall]);
+    this.tex = makeTextures();
+    this.props = buildProps();
+    for (const k of ['bowl', 'ball', 'tub', 'dumb', 'egg']) { this.props[k].visible = false; this.scene.add(this.props[k]); }
+    this.props.egg.position.set(1.9, 0.1, 1.2);
+    this.petRoot = new THREE.Group(); this.petRoot.position.copy(PET_POS); this.scene.add(this.petRoot);
+    this.petRoot.add(this.props.aura);
+    this.particles = [];
+    this.fx = null; this.mood = 'ok'; this.sleeping = false;
+    this.yaw = 0; this.yawTarget = 0; this.layout = 'wide';
+    this.nextBlink = 2; this.blinkT = -1;
+    this.mixer = null; this.loader = null;
+    this.raycaster = new THREE.Raycaster();
+    this.t = 0;
+  }
+
+  setPet(id, pet) {
+    const v = PETS.find(p => p.id === id);
+    if (this.pet) this.petRoot.remove(this.pet);
+    if (this.props.halo.parent) this.props.halo.parent.remove(this.props.halo);
+    this.mixer = null;
+    this.petId = id;
+    this.pet = buildPet(THREE, v);
+    this.petRoot.add(this.pet);
+    const ud = this.pet.userData;
+    ud.wings.forEach(w => { w.userData.rz = w.rotation.z; });
+    this.setStage(pet ? pet.stage : 1, v);
+    if (PET_MODELS[id]) this.loadModel(id, PET_MODELS[id]);
+  }
+
+  setStage(stage, v = PETS.find(p => p.id === this.petId)) {
+    this.stage = stage;
+    const k = stage === 3 ? 1.22 : stage === 2 ? 1.1 : 1;
+    this.petRoot.scale.setScalar(k);
+    this.props.aura.visible = stage >= 2;
+    this.props.aura.userData.mat.color.set(stage === 3 ? 0xffd23f : v.acc);
+    const head = this.pet.userData.head;
+    if (stage >= 3 && head) { head.add(this.props.halo); this.props.halo.position.set(0, 1.45, -0.1); }
+  }
+
+  // Swap in a hand-made .glb model for this pet. The procedural pet stays if loading fails.
+  async loadModel(id, url) {
+    try {
+      if (!this.loader) { const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js'); this.loader = new GLTFLoader(); }
+      const gltf = await this.loader.loadAsync(url);
+      if (this.petId !== id) return;
+      const model = gltf.scene;
+      const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
+      model.scale.setScalar(3.2 / (size.y || 1));
+      box.setFromObject(model); model.position.y -= box.min.y;
+      model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      const holder = new THREE.Group(); holder.add(model);
+      holder.userData = { body: holder, head: null, eyes: [], wings: [], tail: null, model: true };
+      this.petRoot.remove(this.pet); this.pet = holder; this.petRoot.add(holder);
+      if (gltf.animations && gltf.animations.length) {
+        this.mixer = new THREE.AnimationMixer(model);
+        const clip = gltf.animations.find(a => /idle/i.test(a.name)) || gltf.animations[0];
+        this.mixer.clipAction(clip).play();
+      }
+    } catch (e) { console.warn('Không tải được mô hình', url, e); }
+  }
+
+  setMood(m) { this.mood = m; this.sleeping = m === 'sleep'; }
+  setEgg(egg, ready) { this.props.egg.visible = !!egg; this.eggReady = !!ready; }
+
+  play(kind) {
+    const dur = { eat: 2.4, play: 2.6, bath: 2.6, train: 2.3, sleep: 1.0, pat: 0.8, evolve: 3.2, hatch: 2.2, level: 1.6, win: 2, lose: 1.5, egg: 1.5 }[kind] || 1.5;
+    this.fx = { kind, t: 0, dur, emitted: 0 };
+    const P = this.props, f = this.petRoot.position;
+    P.bowl.visible = kind === 'eat'; P.ball.visible = kind === 'play'; P.tub.visible = kind === 'bath'; P.dumb.visible = kind === 'train';
+    if (kind === 'eat') { P.bowl.position.set(f.x, 0.12, f.z + 1.35); P.bowl.userData.food.scale.setScalar(1); }
+    if (kind === 'bath') P.tub.position.set(f.x, 0.08, f.z);
+    if (kind === 'evolve' || kind === 'hatch' || kind === 'level') this.burst(kind === 'level' ? 'star' : 'sparkle', 26, 2.2);
+    if (kind === 'pat') this.burst('heart', 3, 3.2);
+  }
+
+  spawn(kind, pos, vel, life = 1.4, size = 0.45) {
+    const t = this.tex[kind];
+    const mat = new THREE.SpriteMaterial(t ? { map: t, transparent: true, depthWrite: false } : { color: FALLBACK[kind], transparent: true, depthWrite: false });
+    const s = new THREE.Sprite(mat); s.position.copy(pos); s.scale.setScalar(size);
+    this.scene.add(s);
+    this.particles.push({ s, vel, life, age: 0, size });
+  }
+  burst(kind, n, y = 1.8) {
+    const c = this.petRoot.position;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 0.8 + Math.random() * 1.8;
+      this.spawn(kind, new THREE.Vector3(c.x, y * this.petRoot.scale.y, c.z), new THREE.Vector3(Math.cos(a) * sp, 1 + Math.random() * 2, Math.sin(a) * sp), 1.2 + Math.random() * 0.6, 0.3 + Math.random() * 0.25);
+    }
+  }
+
+  // Pick a camera to suit the screen shape: wide like the design, or tall for phones.
+  resize(w, h) {
+    this.r.setSize(w, h, false);
+    const a = w / h;
+    const cam = this.camera;
+    cam.aspect = a;
+    if (a >= 1.15) {
+      this.layout = 'wide';
+      const vf = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(17)) * Math.max(1, (16 / 9) / a));
+      cam.fov = Math.min(60, THREE.MathUtils.radToDeg(vf));
+      this.base = { pos: new THREE.Vector3(0.2, 4.4, 13.2), look: new THREE.Vector3(1.9, 1.9, -1) };
+    } else {
+      this.layout = 'tall';
+      cam.fov = 50;
+      const hf = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(25)) * a);
+      const d = Math.min(24, 7.2 / (2 * Math.tan(hf / 2)));
+      this.base = { pos: new THREE.Vector3(0, 2.2 + d * 0.16, PET_POS.z + d), look: new THREE.Vector3(0, 1.0 + (1 - a) * 0.8, 0) };
+    }
+    cam.updateProjectionMatrix();
+    this.placeCamera();
+  }
+  placeCamera() {
+    const { pos, look } = this.base, cam = this.camera;
+    const piv = PET_POS;
+    const off = pos.clone().sub(piv).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
+    cam.position.copy(piv).add(off);
+    const lk = look.clone().sub(piv).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).add(piv);
+    cam.lookAt(lk);
+  }
+  drag(dx) { this.yawTarget = THREE.MathUtils.clamp(this.yawTarget - dx * 0.006, -0.9, 0.9); this.dragging = true; }
+  release() { this.dragging = false; }
+
+  hitPet(nx, ny) {
+    this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+    return this.raycaster.intersectObject(this.petRoot, true).length > 0;
+  }
+
+  update(dt) {
+    this.t += dt; const t = this.t;
+    if (!this.dragging) this.yawTarget *= Math.pow(0.25, dt);
+    this.yaw += (this.yawTarget - this.yaw) * Math.min(1, dt * 8);
+    this.placeCamera();
+    if (this.ww) this.ww.rotation.z -= dt * 0.5;
+    if (this.mixer) this.mixer.update(dt);
+    this.animatePet(dt, t);
+    // aura and egg
+    if (this.props.aura.visible) { this.props.aura.rotation.y += dt * 0.8; this.props.aura.userData.mat.opacity = 0.55 + Math.sin(t * 3) * 0.25; }
+    if (this.props.egg.visible) {
+      const e = this.props.egg;
+      e.rotation.z = this.eggReady ? Math.sin(t * 14) * 0.12 * (Math.sin(t * 1.5) > 0.3 ? 1 : 0.15) : Math.sin(t * 1.2) * 0.03;
+      if (this.eggReady && Math.random() < dt * 2) this.spawn('sparkle', e.position.clone().add(new THREE.Vector3((Math.random() - 0.5), 1.2, 0.3)), new THREE.Vector3(0, 0.6, 0), 1, 0.25);
+    }
+    if (this.stage >= 3 && Math.random() < dt * 1.5) {
+      const c = this.petRoot.position;
+      this.spawn('sparkle', new THREE.Vector3(c.x + (Math.random() - 0.5) * 2.4, 0.5 + Math.random() * 2.5, c.z + (Math.random() - 0.5) * 1.5), new THREE.Vector3(0, 0.4, 0), 1.2, 0.18);
+    }
+    if (this.sleeping && Math.random() < dt * 0.9) {
+      const c = this.petRoot.position;
+      this.spawn('z', new THREE.Vector3(c.x + 0.6, 3.0 * this.petRoot.scale.y, c.z + 0.4), new THREE.Vector3(0.35, 0.55, 0), 2.2, 0.35);
+    }
+    // particles
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.age += dt;
+      p.s.position.addScaledVector(p.vel, dt);
+      p.vel.y -= (p.s.material.map === this.tex.bubble || p.s.material.map === this.tex.z ? -0.2 : 1.4) * dt;
+      const k = p.age / p.life;
+      p.s.material.opacity = k < 0.8 ? 1 : (1 - k) / 0.2;
+      p.s.scale.setScalar(p.size * (k < 0.15 ? k / 0.15 : 1));
+      if (p.age >= p.life) { this.scene.remove(p.s); p.s.material.dispose(); this.particles.splice(i, 1); }
+    }
+  }
+
+  animatePet(dt, t) {
+    if (!this.pet) return;
+    const ud = this.pet.userData, root = this.pet, body = ud.body;
+    const fx = this.fx; let kind = null, p = 0;
+    if (fx) { fx.t += dt; p = fx.t / fx.dur; kind = fx.kind; if (p >= 1) { this.endFx(fx); this.fx = null; kind = null; } }
+    const sad = this.mood === 'sad', happy = this.mood === 'happy';
+    // reset
+    root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); root.scale.set(1, 1, 1);
+    const breath = this.sleeping ? Math.sin(t * 1.4) : Math.sin(t * 2.4);
+    if (!ud.model) body.scale.set(1, 1 + breath * 0.018, 1); else body.position.y = Math.max(0, breath * 0.03);
+    if (ud.head) {
+      ud.head.rotation.set(sad ? 0.18 : 0, Math.sin(t * 0.5) * 0.12, Math.sin(t * 0.8) * 0.05);
+      if (this.sleeping) ud.head.rotation.set(0.38, 0.25, 0.15);
+    }
+    if (ud.tail) ud.tail.rotation.set(0, Math.sin(t * (happy ? 7 : sad ? 1.6 : 4)) * (sad ? 0.08 : happy ? 0.4 : 0.25), Math.sin(t * 2) * 0.05);
+    ud.wings.forEach((w, i) => { const s = i ? 1 : -1; w.rotation.z = w.userData.rz + s * (Math.sin(t * (this.sleeping ? 0.8 : 2.4)) * 0.08 + (happy ? 0.05 : 0)); });
+    // blinking
+    let eyeY = 1;
+    if (this.sleeping) eyeY = 0.08;
+    else {
+      this.nextBlink -= dt;
+      if (this.nextBlink <= 0) { this.blinkT = 0; this.nextBlink = 2 + Math.random() * 3.5; }
+      if (this.blinkT >= 0) {
+        this.blinkT += dt; const b = this.blinkT;
+        eyeY = b < 0.07 ? 1 - (b / 0.07) * 0.9 : b < 0.14 ? 0.1 + ((b - 0.07) / 0.07) * 0.9 : 1;
+        if (b >= 0.14) this.blinkT = -1;
+      }
+    }
+    ud.eyes.forEach(e => e.scale.set(1, eyeY, 1));
+    // effects
+    const c = this.petRoot.position;
+    const emit = (every, fn) => { if (fx && fx.t - fx.emitted >= every) { fx.emitted = fx.t; fn(); } };
+    if (kind === 'eat') {
+      if (ud.head) ud.head.rotation.x = 0.35 + Math.abs(Math.sin(fx.t * 9)) * 0.25;
+      root.position.z = 0.15;
+      this.props.bowl.userData.food.scale.setScalar(Math.max(0.01, 1 - p));
+      emit(0.22, () => this.spawn('crumb', new THREE.Vector3(c.x + (Math.random() - 0.5) * 0.6, 0.6, c.z + 1.3), new THREE.Vector3((Math.random() - 0.5), 1.2, 0.3), 0.6, 0.12));
+    } else if (kind === 'play') {
+      const hop = Math.abs(Math.sin(fx.t * Math.PI * 1.6));
+      root.position.y = hop * 0.9; root.rotation.y = p > 0.55 ? (p - 0.55) / 0.45 * Math.PI * 2 : 0;
+      const bt = fx.t * 2.4;
+      this.props.ball.position.set(c.x + Math.sin(bt) * 1.8, 0.32 + Math.abs(Math.sin(bt * 2.2)) * 1.4, c.z + 1.2 + Math.cos(bt) * 0.5);
+      this.props.ball.rotation.x += dt * 8;
+      emit(0.35, () => this.spawn('note', new THREE.Vector3(c.x + (Math.random() - 0.5) * 1.5, 2.8, c.z), new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.8, 0), 1.2, 0.35));
+    } else if (kind === 'bath') {
+      root.rotation.y = Math.sin(fx.t * 12) * 0.18 * (1 - p);
+      root.position.y = 0.12;
+      emit(0.09, () => this.spawn('bubble', new THREE.Vector3(c.x + (Math.random() - 0.5) * 2.2, 0.6 + Math.random() * 2, c.z + (Math.random() - 0.3) * 1.2), new THREE.Vector3((Math.random() - 0.5) * 0.3, 0.5, 0), 1.6, 0.2 + Math.random() * 0.3));
+      if (p > 0.8) emit(0.05, () => this.spawn('drop', new THREE.Vector3(c.x + (Math.random() - 0.5) * 2, 2, c.z), new THREE.Vector3((Math.random() - 0.5) * 3, 1.5, (Math.random() - 0.5) * 2), 0.8, 0.18));
+    } else if (kind === 'train') {
+      const hop = Math.abs(Math.sin(fx.t * Math.PI * 3));
+      root.position.y = hop * 0.45; root.scale.set(1 + (1 - hop) * 0.06, 1 - (1 - hop) * 0.08, 1 + (1 - hop) * 0.06);
+      this.props.dumb.position.set(c.x, 2.6 * this.petRoot.scale.y + Math.sin(fx.t * 9.4) * 0.35, c.z + 0.9);
+      this.props.dumb.rotation.z = Math.sin(fx.t * 4) * 0.2;
+      emit(0.3, () => this.spawn('star', new THREE.Vector3(c.x + (Math.random() - 0.5) * 2, 1.5, c.z + 0.5), new THREE.Vector3((Math.random() - 0.5) * 2, 2, 0), 0.9, 0.3));
+    } else if (kind === 'pat') {
+      root.position.y = Math.sin(p * Math.PI) * 0.35; root.scale.set(1 + Math.sin(p * Math.PI) * 0.05, 1 - Math.sin(p * Math.PI) * 0.03, 1);
+    } else if (kind === 'evolve') {
+      root.position.y = Math.sin(p * Math.PI) * 1.2; root.rotation.y = p * Math.PI * 4;
+      emit(0.06, () => this.spawn('sparkle', new THREE.Vector3(c.x + (Math.random() - 0.5) * 3, Math.random() * 4, c.z + (Math.random() - 0.5) * 2), new THREE.Vector3(0, 1, 0), 1, 0.3));
+    } else if (kind === 'hatch' || kind === 'level' || kind === 'win') {
+      root.position.y = Math.abs(Math.sin(fx.t * Math.PI * 2)) * 0.6;
+      if (kind === 'win') emit(0.15, () => this.spawn('star', new THREE.Vector3(c.x, 3, c.z), new THREE.Vector3((Math.random() - 0.5) * 3, 2, 0), 1, 0.35));
+    } else if (kind === 'lose') {
+      if (ud.head) ud.head.rotation.x = 0.4; root.rotation.y = Math.sin(fx.t * 3) * 0.2;
+    }
+    if (!kind && happy && Math.random() < dt * 0.25) this.spawn('heart', new THREE.Vector3(c.x + (Math.random() - 0.5), 3.4 * this.petRoot.scale.y, c.z), new THREE.Vector3(0, 0.6, 0), 1.4, 0.32);
+  }
+
+  endFx(fx) {
+    const P = this.props;
+    P.bowl.visible = P.ball.visible = P.tub.visible = P.dumb.visible = false;
+    if (['eat', 'play', 'bath', 'train', 'win', 'hatch'].includes(fx.kind)) this.burst('heart', 4, 3);
+  }
+
+  render() { this.r.render(this.scene, this.camera); }
+}
+
+export function makeRenderer(canvas, low) {
+  const r = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
+  r.setPixelRatio(Math.min(window.devicePixelRatio || 1, low ? 1.25 : 2));
+  r.shadowMap.enabled = true;
+  r.shadowMap.type = low ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  r.outputColorSpace = THREE.SRGBColorSpace;
+  r.toneMapping = THREE.ACESFilmicToneMapping;
+  r.toneMappingExposure = 1.05;
+  return r;
+}

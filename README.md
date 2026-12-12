@@ -1,2 +1,54 @@
-# game-nuoi-thu-3d
-Game nuôi thú 3D chơi trên trình duyệt
+# Game nuôi thú 3D
+
+Game nuôi thú cưng 3D chơi ngay trên trình duyệt, trên máy tính lẫn điện thoại.
+
+## Chơi
+
+Mở `dist/index.html` bằng trình duyệt. File này chứa sẵn mọi thứ (hình, chữ, âm thanh), không cần mạng.
+
+Có gì trong game:
+
+- **8 loài thú**: Tinh Linh Hồ, Hỏa Long Con, Lá Xanh, Rồng Thần, Gấu Trúc, Thiên Điểu, Thỏ Bông, Kim Long. Mỗi con có 3 cấp tiến hóa.
+- **Chăm sóc**: cho ăn, chơi, tắm, huấn luyện, ngủ. Chạm vào bé để vuốt ve, kéo để xoay góc nhìn.
+- **Chỉ số**: no, vui, sạch, năng lượng giảm dần theo thời gian thật, kể cả khi đóng game (không tụt dưới mức an toàn).
+- **Trang trại**: 6 ô đất, trồng cà rốt, dâu, bí ngô làm thức ăn.
+- **Tiến hóa, sinh sản, thi đấu** với 3 đối thủ.
+- **Nhiệm vụ hằng ngày**, quà đăng nhập 7 ngày, cửa hàng, đổi vàng lấy đá quý.
+- Tiến trình tự lưu trên trình duyệt, và vào tài khoản Claude khi chơi trong Claude.
+
+Toàn bộ tiền trong game là tiền ảo, không có mua bằng tiền thật.
+
+## Thay nhân vật bằng mô hình 3D của bạn
+
+Mỗi con thú hiện được dựng bằng khối hình trong `src/world.js`. Để thay một con bằng mô hình riêng (làm trong Blender, Meshy, Tripo...):
+
+1. Xuất mô hình ra file `.glb`, mặt nhìn về trục +Z. Game tự chỉnh cỡ và đặt chân bé chạm đất.
+2. Chép file vào `assets/models/`, ví dụ `assets/models/fire.glb`.
+3. Mở `src/models.js` và thêm:
+
+   ```js
+   import fire from '../assets/models/fire.glb';
+   export const PET_MODELS = { fire };
+   ```
+
+4. Chạy `npm run build`.
+
+Luật chơi không đổi. Nếu file có hoạt cảnh (animation), game tự phát hoạt cảnh tên `idle` (hoặc hoạt cảnh đầu tiên); các động tác ăn, chơi, nhảy vẫn chạy như cũ. Ảnh chân dung trong menu vẫn là ảnh cũ cho tới khi bạn thay file `assets/pets/<tên>.png`.
+
+## Dành cho người sửa code
+
+```
+npm install
+npm test          # kiểm tra luật chơi
+npm run build     # tạo dist/index.html
+npm run smoke     # dựng rồi bấm thử mọi nút trong trình duyệt giả lập
+```
+
+- `src/game.js`: luật chơi, không dính tới giao diện.
+- `src/data.js`: giá, phần thưởng, nhiệm vụ, đối thủ. Muốn cân bằng lại game thì sửa ở đây.
+- `src/scene3d.js`, `src/world.js`: cảnh 3D (three.js).
+- `src/ui.js`, `src/style.css`: giao diện. Kích thước trong CSS viết bằng đơn vị `u` (điểm thiết kế), bước build đổi sang `calc(var(--u) * N)`.
+- `tools/render-icons.mjs`: vẽ lại ảnh món đồ từ mô hình 3D (cần `xvfb-run`).
+- `tools/model-check.mjs`: thử nạp một mô hình .glb mẫu để chắc cách thay nhân vật vẫn chạy.
+
+Sau này có thể đóng gói thành ứng dụng điện thoại bằng Capacitor, dùng chính `dist/index.html`.

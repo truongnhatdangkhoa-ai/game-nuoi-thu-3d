@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as G from '../src/game.js';
+
+const T0 = Date.UTC(2026, 11, 12, 3, 0, 0);
+const seq = (...xs) => { let i = 0; return () => xs[i++ % xs.length]; };
+
+test('new game starts with one pet and some food', () => {
+  const s = G.newState(T0);
+  assert.deepEqual(Object.keys(s.pets), ['spirit']);
+  assert.equal(s.food.kibble, 4);
+});
+
+test('needs drop over time, but not below 15 while away', () => {
+  const s = G.newState(T0);
+  G.tick(s, T0 + 100 * 1000);
+  assert.ok(Math.abs(s.pets.spirit.hunger - 79) < 0.01);
+  G.tick(s, T0 + 3 * 86400 * 1000);
+  assert.equal(s.pets.spirit.hunger, 15);
+  assert.equal(s.player.energy, s.player.energyMax);
+});
+
+test('feeding uses food, fills hunger and counts for the quest', () => {
+  const s = G.newState(T0); s.pets.spirit.hunger = 40;
+  const r = G.act(s, 'feed', T0, 'kibble');
+  assert.ok(r.ok); assert.equal(s.food.kibble, 3); assert.equal(s.pets.spirit.hunger, 60);
+  assert.equal(s.quests.progress.feed, 1);
+  s.food = { kibble: 0 };
+  assert.equal(G.act(s, 'feed', T0).ok, false);
+});
+
+test('play costs energy and is refused when tired', () => {
+  const s = G.newState(T0);
+  assert.ok(G.act(s, 'play', T0).ok);
+  assert.equal(s.player.energy, 112);
+  s.pets.spirit.energy = 5;
+  assert.equal(G.act(s, 'play', T0).ok, false);
+});
+
+test('sleeping blocks actions and restores energy', () => {
+  const s = G.newState(T0); s.pets.spirit.energy = 10;
+  assert.ok(G.act(s, 'rest', T0).ok);
+  assert.equal(G.act(s, 'play', T0 + 1000).ok, false);
+  G.tick(s, T0 + 30000);
+  assert.ok(s.pets.spirit.energy > 40, 'energy ' + s.pets.spirit.energy);
+  assert.ok(G.act(s, 'play', T0 + 31000).ok);
+});
+
+test('pet levels up from xp', () => {
+  const s = G.newState(T0); s.player.energy = 1000; s.player.energyMax = 1000;
+  for (let i = 0; i < 12; i++) { s.pets.spirit.energy = 100; s.pets.spirit.hunger = 100; G.act(s, 'train', T0); }
+  assert.ok(s.pets.spirit.level >= 2);
+});
+
+test('farm: plant, wait, harvest', () => {
+  const s = G.newState(T0);
+  assert.ok(G.plant(s, 0, 'carrot', T0).ok);
+  assert.equal(s.player.gold, 280);
+  assert.equal(G.harvest(s, 0, T0 + 30000).ok, false);
+  assert.ok(G.harvest(s, 0, T0 + 61000).ok);
+  assert.equal(s.food.carrot, 3);
+  assert.equal(G.plotState(s, 2, T0).status, 'locked');
+  s.player.gold = 600; assert.ok(G.openPlot(s, T0).ok); assert.equal(s.farm.open, 3);
+});
+
+test('quests reset each day and pay out once', () => {
+  const s = G.newState(T0); s.pets.spirit.hunger = 0; s.food.kibble = 9;
+  for (let i = 0; i < 3; i++) G.act(s, 'feed', T0, 'kibble');
+  const g = s.player.gold;
+  assert.ok(G.claimQuest(s, 'feed', T0).ok); assert.equal(s.player.gold, g + 100);
+  assert.equal(G.claimQuest(s, 'feed', T0).ok, false);
+  G.tick(s, T0 + 86400000);
+  assert.equal(G.questList(s).find(q => q.id === 'feed').have, 0);
+});
+
+test('login rewards follow a streak', () => {
+  const s = G.newState(T0);
+  assert.ok(G.claimLogin(s, T0).ok); assert.equal(s.player.gold, 500);
+  assert.equal(G.claimLogin(s, T0 + 1000).ok, false);
+  assert.ok(G.claimLogin(s, T0 + 86400000).ok); assert.equal(s.player.gold, 800);
+  assert.equal(G.loginState(s, T0 + 2 * 86400000).index, 2);
+  assert.equal(G.loginState(s, T0 + 5 * 86400000).index, 0);
+});
+
+test('evolve needs level and price', () => {
+  const s = G.newState(T0);
+  assert.equal(G.evolve(s, T0).ok, false);
+  s.pets.spirit.level = 10; s.player.gold = 2000; s.player.gems = 20;
+  assert.ok(G.evolve(s, T0).ok); assert.equal(s.pets.spirit.stage, 2);
+});
+
+test('breeding makes an egg that hatches into a missing pet', () => {
+  const s = G.newState(T0); s.player.gold = 9000; s.player.gems = 0;
+  G.buyPet(s, 'fire', T0);
+  s.pets.spirit.level = 5; s.pets.fire.level = 5;
+  assert.ok(G.breed(s, 'fire', T0, () => 0).ok);
+  assert.equal(G.hatch(s, T0 + 1000).ok, false);
+  const r = G.hatch(s, T0 + 181000);
+  assert.ok(r.ok); assert.ok(s.pets[r.pet]); assert.equal(Object.keys(s.pets).length, 3);
+});
+
+test('battle is decided by power and pays on a win', () => {
+  const s = G.newState(T0); s.pets.spirit.power = 200;
+  const r = G.battle(s, 'easy', T0, seq(0.5));
+  assert.ok(r.ok && r.win); assert.equal(s.stats.wins, 1); assert.equal(s.player.gold, 420);
+  const s2 = G.newState(T0);
+  const r2 = G.battle(s2, 'hard', T0, seq(0.5));
+  assert.equal(r2.win, false);
+});
+
+test('old or broken saves are repaired', () => {
+  const s = G.migrate({ player: { gold: 5 }, pets: { fire: { level: 3 }, bogus: {} }, active: 'spirit' }, T0);
+  assert.equal(s.player.gold, 5); assert.equal(s.player.energyMax, 120);
+  assert.deepEqual(Object.keys(s.pets), ['fire']); assert.equal(s.active, 'fire');
+  assert.equal(s.pets.fire.hunger, 80);
+});

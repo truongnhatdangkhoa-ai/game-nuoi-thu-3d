@@ -1,0 +1,234 @@
+// Starts the game: loads the save, builds the 3D garden and the interface, and runs the loop.
+import * as THREE from 'three';
+import * as G from './game.js';
+import { FOODS } from './data.js';
+import { UI } from './ui.js';
+import { Stage, makeRenderer } from './scene3d.js';
+import { IMG } from './assets.js';
+import { loadLocal, saveLocal, clearLocal, cloudSave } from './storage.js';
+import { sfx, setSound } from './audio.js';
+
+const now = () => Date.now();
+const app = document.getElementById('app');
+const saved = loadLocal();
+let state = G.migrate(saved, now());
+G.tick(state, now());
+let localOk = saveLocal(state);
+const cloud = cloudSave();
+setSound(state.settings.sound);
+
+const ui = new UI(app, {
+  state: () => state, now, sound: sfx,
+  fightDone(res) {
+    stage && stage.play(res.win ? 'win' : 'lose');
+    sfx(res.win ? 'win' : 'lose');
+    handleEvents(res.events); afterChange();
+  },
+  saveInfo() {
+    if (cloud.on) return 'Đang lưu vào tài khoản Claude của bạn và trên trình duyệt này';
+    if (localOk) return 'Đang lưu trên trình duyệt này';
+    return 'Trình duyệt này không cho lưu, tiến trình sẽ mất khi đóng trang';
+  },
+});
+
+// ---------- 3D ----------
+let stage = null, renderer = null, canvas = null;
+function isLow() {
+  const q = state.settings.quality;
+  if (q === 'low') return true;
+  if (q === 'high') return false;
+  const coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+  return coarse || Math.min(innerWidth, innerHeight) < 500 || (navigator.deviceMemory && navigator.deviceMemory < 4);
+}
+function init3D() {
+  canvas = document.createElement('canvas'); canvas.id = 'view';
+  app.prepend(canvas);
+  try {
+    const low = isLow();
+    renderer = makeRenderer(canvas, low);
+    stage = new Stage(renderer, { low });
+    stage.setPet(state.active, G.activePet(state));
+    bindCanvas();
+    onResize();
+    document.body.classList.remove('no3d');
+  } catch (e) {
+    console.warn('3D không chạy được', e);
+    stage = null; canvas.remove();
+    document.body.classList.add('no3d');
+    showFallbackPet();
+  }
+}
+function rebuild3D() {
+  if (renderer) { renderer.dispose(); renderer.forceContextLoss && renderer.forceContextLoss(); }
+  if (canvas) canvas.remove();
+  stage = null; renderer = null;
+  init3D(); afterChange(false);
+}
+function showFallbackPet() {
+  let f = document.getElementById('fallbackPet');
+  if (!f) { f = document.createElement('div'); f.id = 'fallbackPet'; f.innerHTML = '<img alt=""><p>Trình duyệt này chưa bật 3D, bạn vẫn chơi được bình thường.</p>'; app.prepend(f); }
+  f.querySelector('img').src = IMG.pets[state.active];
+}
+function onResize() {
+  if (!stage) return;
+  stage.resize(innerWidth, innerHeight);
+}
+addEventListener('resize', onResize);
+
+// Tap the pet to pat it, drag to look around.
+let down = null, lastPat = 0;
+function bindCanvas() {
+  canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, moved: 0 }; canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId); ui.hidePicker(); });
+  canvas.addEventListener('pointermove', e => {
+    if (!down) return;
+    const dx = e.clientX - down.x; down.moved += Math.abs(dx); down.x = e.clientX;
+    if (down.moved > 6) stage.drag(dx);
+  });
+  const up = e => {
+    if (!down) return;
+    const tap = down.moved <= 6; down = null; stage.release();
+    if (!tap) return;
+    const r = canvas.getBoundingClientRect();
+    if (stage.hitPet(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1) && now() - lastPat > 700) {
+      lastPat = now();
+      if (G.isSleeping(state, now())) { ui.toast('Suỵt, bé đang ngủ'); return; }
+      run(G.act(state, 'pat', now()), { quiet: true });
+    }
+  };
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', () => { down = null; stage && stage.release(); });
+}
+
+// ---------- actions ----------
+const FX_SOUND = { eat: 'eat', play: 'play', bath: 'bath', train: 'train', sleep: 'sleep', pat: 'pat', evolve: 'evolve', hatch: 'level', egg: 'coin' };
+function run(res, opt = {}) {
+  if (!res) return res;
+  if (!res.ok) { ui.toast(res.msg, 'bad'); sfx('error'); return res; }
+  if (res.msg && !opt.quiet) ui.toast(res.msg, 'good');
+  if (res.fx && stage) stage.play(res.fx);
+  sfx(FX_SOUND[res.fx] || 'coin');
+  handleEvents(res.events);
+  afterChange();
+  return res;
+}
+function handleEvents(ev = []) {
+  for (const e of ev) {
+    if (e.type === 'petLevel') { ui.banner(`${G.petInfo(e.pet).name} lên cấp ${e.level}!`); stage && stage.play('level'); sfx('level'); }
+    if (e.type === 'playerLevel') { ui.banner(`Bạn lên cấp ${e.level}! +3 đá quý`); sfx('level'); }
+  }
+}
+function syncStage() {
+  if (!stage) { showFallbackPet(); return; }
+  if (stage.petId !== state.active) stage.setPet(state.active, G.activePet(state));
+  if (stage.stage !== G.activePet(state).stage) stage.setStage(G.activePet(state).stage);
+  stage.setMood(G.mood(state, now()));
+  stage.setEgg(state.egg, state.egg && state.egg.readyAt <= now());
+}
+function afterChange(save = true) {
+  syncStage();
+  ui.refresh();
+  if (save) persist();
+}
+function persist() {
+  localOk = saveLocal(state);
+  cloud.save(state);
+}
+
+const H = {
+  open: a => { ui.open(a); sfx('click'); },
+  close: () => ui.close(),
+  tab: a => { const [m, t] = a.split(':'); ui.tab[m] = t; ui.renderModal(true); sfx('click'); },
+  action: a => {
+    if (a === 'feed') {
+      const kinds = Object.keys(FOODS).filter(k => state.food[k] > 0);
+      if (kinds.length > 1) { if (ui.pickerOpen()) ui.hidePicker(); else ui.showPicker(); return; }
+      const r = run(G.act(state, 'feed', now(), kinds[0]));
+      if (!kinds.length && r && !r.ok) ui.open('shop:food');
+      return;
+    }
+    ui.hidePicker();
+    const r = run(G.act(state, a, now()));
+    if (a === 'bath' && r && !r.ok && !state.items.soap) ui.open('shop:items');
+  },
+  feed: a => { ui.hidePicker(); run(G.act(state, 'feed', now(), a)); },
+  'select-pet': a => { if (a === state.active) return; run(G.setActive(state, a, now())); },
+  'buy-pet': a => { const r = run(G.buyPet(state, a, now())); if (r.ok) { G.setActive(state, a, now()); afterChange(); ui.close(); } },
+  buy: a => { const [k, id, q] = a.split(':'); run(G.buy(state, k, id, +q, now())); },
+  exchange: () => run(G.exchange(state, now())),
+  potion: () => { const r = run(G.usePotion(state, now())); if (!r.ok && !state.items.potion) ui.open('shop:items'); },
+  plant: a => { const [i, k] = a.split(':'); run(G.plant(state, +i, k, now())); },
+  harvest: a => run(G.harvest(state, +a, now())),
+  'open-plot': () => run(G.openPlot(state, now())),
+  'claim-quest': a => run(G.claimQuest(state, a, now())),
+  'claim-login': () => run(G.claimLogin(state, now())),
+  'claim-welcome': () => run(G.claimWelcome(state, now())),
+  evolve: () => { const r = run(G.evolve(state, now())); if (r.ok) { ui.banner(r.msg); ui.close(); } },
+  breed: a => { const r = run(G.breed(state, a, now())); if (r.ok) ui.renderModal(true); },
+  hatch: () => {
+    const r = run(G.hatch(state, now()));
+    if (r.ok && r.pet) { ui.banner(`Chào mừng ${G.petInfo(r.pet).name}!`); G.setActive(state, r.pet, now()); afterChange(); ui.close(); }
+  },
+  battle: a => {
+    const r = G.battle(state, a, now());
+    if (!r.ok) { ui.toast(r.msg, 'bad'); sfx('error'); return; }
+    persist(); ui.refresh(); ui.startFight(r);
+  },
+  rename: () => {
+    const v = (document.getElementById('nameInput').value || '').trim().slice(0, 16);
+    if (!v) { ui.toast('Tên không được để trống', 'bad'); return; }
+    state.player.name = v; afterChange(); ui.toast('Đã lưu tên', 'good');
+  },
+  sound: () => { state.settings.sound = !state.settings.sound; setSound(state.settings.sound); afterChange(); ui.renderModal(true); },
+  quality: a => { if (state.settings.quality === a) return; state.settings.quality = a; persist(); rebuild3D(); ui.renderModal(true); },
+  reset: () => { ui.confirmReset = true; ui.renderModal(true); },
+  'reset-no': () => { ui.confirmReset = false; ui.renderModal(true); },
+  'reset-yes': () => {
+    ui.confirmReset = false;
+    const settings = state.settings;
+    state = G.newState(now()); state.settings = settings;
+    clearLocal(); afterChange(); ui.close(); ui.toast('Đã bắt đầu lại từ đầu', 'good');
+  },
+};
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el || el.disabled) {
+    if (ui.pickerOpen() && !e.target.closest('#picker')) ui.hidePicker();
+    return;
+  }
+  const f = H[el.dataset.act];
+  if (f) f(el.dataset.arg || '');
+});
+
+// ---------- loop ----------
+const head = new THREE.Vector3();
+let last = performance.now(), slow = 0;
+function frame(t) {
+  requestAnimationFrame(frame);
+  if (document.hidden) { last = t; return; }
+  const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  slow += dt;
+  if (slow > 0.5) { slow = 0; G.tick(state, now()); syncStage(); ui.refresh(); }
+  if (!stage) return;
+  stage.update(dt);
+  stage.render();
+  // keep the mood bubble above the pet's head
+  head.copy(stage.petRoot.position); head.y += 3.9 * stage.petRoot.scale.y; head.x += 1.1;
+  head.project(stage.camera);
+  const show = !ui.modal && head.z < 1;
+  ui.placeBubble((head.x * 0.5 + 0.5) * innerWidth, (-head.y * 0.5 + 0.5) * innerHeight, show);
+}
+
+init3D();
+afterChange();
+requestAnimationFrame(t => { last = t; frame(t); document.body.classList.add('ready'); });
+setInterval(persist, 5000);
+addEventListener('pagehide', persist);
+document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
+if (!saved) setTimeout(() => { if (!ui.modal) ui.open('mail'); }, 900);
+
+// A newer save in the player's Claude storage wins over this browser's copy.
+cloud.load().then(c => {
+  if (!c || !c.lastTick || c.lastTick <= state.lastTick) { cloud.save(state); return; }
+  state = G.migrate(c, now()); G.tick(state, now()); setSound(state.settings.sound);
+  afterChange(); ui.toast('Đã tải tiến trình đã lưu', 'good');
+});
