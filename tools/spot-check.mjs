@@ -17,7 +17,7 @@ const st = new Stage(R.r, {}); await st.propsReady;
 console.error = orig;
 const raw = process.env.RAWDIR || '/tmp/props';
 for (const k in st.propModels || {}) { const f = raw + '/' + k + '.rgba'; if (!fs.existsSync(f)) continue; const n = Math.sqrt(fs.statSync(f).size / 4); const t = new THREE.DataTexture(new Uint8Array(fs.readFileSync(f)), n, n); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; st.propModels[k].traverse(o => { if (o.isMesh) { o.material.map = t; o.material.needsUpdate = true; } }); }
-st.setPet('hamster', { stage: 1 }); st.resize(w, h);
+st.occOff = true; st.setPet('hamster', { stage: 1 }); st.resize(w, h);
 for (let i = 0; i < 5; i++) st.update(1 / 30);
 const cam = new THREE.PerspectiveCamera(45, w / h, 0.1, 300);
 const views = {
@@ -41,6 +41,10 @@ const views = {
   meadow: [[-2, 4, 12], [-8, 1, 18]],
   pool3: [[15, 8, 41], [15, 0.5, 50]],
   bumper: [[0, 4, 46], [4.5, 0.5, 51]],
+  pathS: [[1.5, 2.6, 5], [0, 0.4, 16]],
+  pathE: [[3, 2.6, 0.5], [12, 0.4, 5]],
+  pathSouth: [[-2, 3, 44], [-14, 0.4, 46.6]],
+  pathMeadow: [[0.5, 3, 20], [0, 0.6, 30]],
 };
 const only = process.argv[3] ? process.argv[3].split(',') : null;
 for (const k of Object.keys(views)) if (only && !only.includes(k)) delete views[k];

@@ -296,10 +296,10 @@ export function ride(s, id, now) {
   const c = canRide(s, id, now); if (!c.ok) return c;
   const r = RIDE_INFO[id], p = activePet(s), ev = [];
   s.player.energy -= r.energy;
-  p.energy = Math.max(0, p.energy - r.tired); p.happy = Math.min(100, p.happy + r.happy); p.affection = Math.min(1000, p.affection + 3);
+  p.energy = clamp(p.energy - r.tired, 0, 100); p.happy = Math.min(100, p.happy + r.happy); p.affection = Math.min(1000, p.affection + 3);
   if (r.clean) p.clean = Math.min(100, p.clean + r.clean);
   addPetXp(s, s.active, r.xp, ev); addPlayerXp(s, Math.ceil(r.xp / 2), ev); quest(s, 'park');
-  return { ok: true, msg: `Bé chơi ${r.name} vui quá! (+${r.happy} vui vẻ)`, events: ev };
+  return { ok: true, msg: r.msg || `Bé chơi ${r.name} vui quá! (+${r.happy} vui vẻ)`, events: ev };
 }
 
 // ---------- fishing ----------

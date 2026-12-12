@@ -19,6 +19,9 @@ export const RIDE_INFO = {
   coaster: { name: 'Tàu lượn siêu tốc', energy: 6, tired: 6, happy: 30, xp: 8 },
   slide: { name: 'Trượt nước', energy: 5, tired: 6, happy: 28, xp: 7, clean: 15 },
   pool: { name: 'Hồ bơi', energy: 4, tired: 5, happy: 20, xp: 5, clean: 25 },
+  bumper: { name: 'Xe điện đụng', energy: 4, tired: 5, happy: 22, xp: 5 },
+  // resting on a pool lounger gives the pet energy back
+  lounger: { name: 'Ghế nằm hồ bơi', energy: 1, tired: -10, happy: 10, xp: 2, msg: 'Bé nằm thư giãn trên ghế hồ bơi, khỏe hẳn ra (+10 sức lực, +10 vui vẻ)' },
 };
 export const CATCHES = [
   { id: 'small', name: 'Cá nhỏ', w: [70, 45, 25], reward: { food: { fish: 1 } } },

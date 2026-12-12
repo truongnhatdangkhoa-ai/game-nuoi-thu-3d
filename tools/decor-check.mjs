@@ -15,6 +15,8 @@ const fp = d => { const [kind, , , , k] = d, m = PROP_MODELS[kind], s = dims[kin
 let bad = 0;
 DECOR.forEach((d, i) => {
   const [kind, x, z, , k, r] = d, f = fp(d), issues = [];
+  // the bumper cars drive about on their own walled floor
+  if (kind === 'bumper') return;
   const pathD = Math.min(...PATH_PTS.map(p => Math.hypot(p[0] - x, p[1] - z)));
   if (pathD < 1.0 + Math.min(f, r || f) * 0.8) issues.push('path ' + pathD.toFixed(2));
   const inPond = ((x - POND.x) / (POND.rx + 0.6)) ** 2 + ((z - POND.z) / (POND.rz + 0.6)) ** 2 < 1;

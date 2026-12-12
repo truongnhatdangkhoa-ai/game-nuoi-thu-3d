@@ -22,7 +22,7 @@ const st = new Stage(R.r, {}); await st.propsReady;
 console.error = orig;
 const raw = process.env.RAWDIR || '/tmp/props';
 for (const k in st.propModels || {}) { const f = raw + '/' + k + '.rgba'; if (!fs.existsSync(f)) continue; const n = Math.sqrt(fs.statSync(f).size / 4); const t = new THREE.DataTexture(new Uint8Array(fs.readFileSync(f)), n, n); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.needsUpdate = true; st.propModels[k].traverse(o => { if (o.isMesh) { o.material.map = t; o.material.needsUpdate = true; } }); }
-st.setPet('hamster', { stage: 1 }); st.resize(W, H); for (let i = 0; i < 5; i++) st.update(1 / 30);
+st.occOff = true; st.setPet('hamster', { stage: 1 }); st.resize(W, H); for (let i = 0; i < 5; i++) st.update(1 / 30);
 const cam = new THREE.OrthographicCamera(x0, x1, -z0, -z1, 0.1, 200);
 cam.position.set(0, 24, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
 // with up = -z and looking down, screen right = +x and screen down = +z

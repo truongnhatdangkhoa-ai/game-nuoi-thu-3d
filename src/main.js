@@ -58,7 +58,7 @@ const minimap = new Minimap(app, {
     if (fishing.on) fishing.stop();
     sfx('click');
     const plot = FARM_PLOTS.findIndex(p => Math.abs(p.x - x) < 1.2 && Math.abs(p.z - z) < 1.0);
-    if (stage.swimming) { if (stage.swimToPoint(x, z) === 'leave') ui.toast('Bé bơi vào bờ rồi lên', 'good'); return; }
+    if (stage.steering) { if (stage.steerToPoint(x, z) === 'leave') ui.toast(stage.driving ? 'Bé lái xe ra cổng rồi xuống' : 'Bé bơi vào bờ rồi lên', 'good'); return; }
     if (stage.riding) { ui.toast('Bé đang chơi, chờ chút nhé'); return; }
     if (plot >= 0) { goPlot(plot); return; }
     if (stage.inPond(x, z, 0) && !stage.onDock(x, z)) { goFish(); return; }
@@ -168,7 +168,7 @@ function bindCanvas() {
       return;
     }
     if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi dạo nhé'); return; }
-    if (stage.swimming) { if (stage.swimTap(nx, ny) === 'leave') ui.toast('Bé bơi vào bờ rồi lên', 'good'); sfx('click'); return; }
+    if (stage.steering) { const drv = stage.driving; if (stage.steerTap(nx, ny) === 'leave') ui.toast(drv ? 'Bé lái xe ra cổng rồi xuống' : 'Bé bơi vào bờ rồi lên', 'good'); sfx('click'); return; }
     if (stage.riding) return;
     const spot = stage.pickSpot(nx, ny);
     if (spot && spot.type === 'plot') { sfx('click'); goPlot(spot.i); return; }
@@ -239,7 +239,8 @@ function goRide(id) {
     if (!res.ok) { run(res); return; }
     sfx('play'); afterChange();
     stage.startRide(id, () => { ui.toast(res.msg, 'good'); handleEvents(res.events); afterChange(); });
-    if (id === 'pool') ui.toast('Bé đang bơi tự do: chạm vào mặt nước hoặc dùng phím mũi tên để bé bơi, chạm ra ngoài hồ để bé lên bờ', 'good');
+    if (id === 'pool') ui.toast('Bé đang bơi tự do: chạm vào mặt nước hoặc dùng phím mũi tên để bé bơi, đứng yên thì bé nằm ngửa nổi, chạm ra ngoài hồ để bé lên bờ', 'good');
+    if (id === 'bumper') ui.toast('Bé lái xe điện đụng: chạm vào sàn xe hoặc dùng phím mũi tên để lái, chạm ra ngoài sàn để bé xuống xe', 'good');
   }, () => ui.toast('Bé chưa tới được trò chơi đó, thử chạm lại nhé'));
 }
 
@@ -291,7 +292,7 @@ const H = {
   'close-picker': () => ui.hidePicker(),
   dev: a => { const msg = devRun(state, a, now()); G.tick(state, now()); afterChange(); labels.refresh(state, now()); ui.toast(msg, 'good'); sfx('coin'); ui.renderModal(true); }, // TEST:
   close: () => ui.close(),
-  home: () => { if (!stage) return; if (stage.swimming) { stage.walkHome(); ui.toast('Bé lên bờ rồi về nhà', 'good'); sfx('click'); return; } if (stage.riding) { ui.toast('Bé đang chơi, chờ chút nhé'); return; } if (stage.isHome()) { ui.toast('Bé đang ở nhà rồi'); return; } stage.walkHome(); ui.toast('Bé đang đi về nhà', 'good'); sfx('click'); },
+  home: () => { if (!stage) return; if (stage.steering) { const drv = stage.driving; stage.walkHome(); ui.toast(drv ? 'Bé xuống xe rồi về nhà' : 'Bé lên bờ rồi về nhà', 'good'); sfx('click'); return; } if (stage.riding) { ui.toast('Bé đang chơi, chờ chút nhé'); return; } if (stage.isHome()) { ui.toast('Bé đang ở nhà rồi'); return; } stage.walkHome(); ui.toast('Bé đang đi về nhà', 'good'); sfx('click'); },
   tab: a => { const [m, t] = a.split(':'); ui.tab[m] = t; ui.renderModal(true); sfx('click'); },
   action: a => {
     if (stage && stage.riding) { ui.toast('Bé đang chơi, chờ chút nhé'); return; }

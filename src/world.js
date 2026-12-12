@@ -197,6 +197,11 @@ export const SOUTH_RIDES = {
   slide: { x: 24.8, z: 70.4, r: 1.8, stand: { x: 24.8, z: 67.9 } },
   pool: { x: 15, z: 51.5, r: 0, stand: { x: 15, z: 46.5 } },
 };
+// The pool loungers on the deck south of the pool (head end to the south, feet toward the water),
+// and the bumper car floor by the south path (gate on its north side).
+export const LOUNGERS = [12.6, 14.6, 16.6, 20.8].map(x => ({ x, z: 56.65, ry: Math.PI }));
+export const BUMPER = { x: 4.0, z: 51.5, hw: 2.2, hd: 3.0, gate: { x: 4.0, z: 48.75 }, stand: { x: 4.0, z: 47.3 } };
+export const inBumper = (x, z, m = 0) => Math.abs(x - BUMPER.x) < BUMPER.hw + m && Math.abs(z - BUMPER.z) < BUMPER.hd + m;
 export const RIDES = {
   carousel: { x: -7.5, z: 36, r: 2.6, stand: { x: -4.4, z: 36.6 } },
   wheel: { x: 7.8, z: 39.5, r: 4.2, stand: { x: 7.8, z: 37.3 } },
@@ -310,7 +315,7 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush, shroom) {
     if (R() < 0.35) { const sc = 1.3 + R() * 0.5; if (open) continue; const kind = i % 3 ? 'pine' : 'pine2', g = K.place(kind, G(K.slot(kind), [x, 0, z], null, sc), sc, (x * 3.7 + z * 1.9) % (Math.PI * 2)); bk(x, z, 0.7); mk(g, Cy(0.2, 0.25, 1.2, 8), 0x6a4a2c, [0, 0.6, 0]); [0, 1, 2].forEach(j => mk(g, Co(1.5 - j * 0.35, 1.8, 10), j % 2 ? 0x3f8a46 : 0x4a9a4e, [0, 1.6 + j * 1.0, 0])); }
     else { const k = 1.2 + R() * 0.6, c1 = R() < 0.5 ? 0x4f9e3e : 0x5fae46, c2 = R() < 0.5 ? 0x6fbf4f : 0x80c95a; if (!open) tree(x, z, k, c1, c2); }
   }
-  for (let i = 0; i < 40; i++) { const x = -24 + R() * 48, z = -8 + R() * 52; if (!clear(x, z, 2.2)) continue; R() < 0.5 ? tree(x, z, 1.1 + R() * 0.5) : bush(x, z, 0.8 + R() * 0.6); }
+  // (the trees inside the map now stand in tidy rows along the paths, set by tidyPaths in buildWorld)
 
   // flowers and grass over the whole map
   const fl = [0xff7eb6, 0xffffff, 0xffd23f, 0xb08cff, 0xff9a5a];
@@ -411,12 +416,28 @@ function buildSouth(THREE, scene, K, bk, tree, bush) {
   [-0.3, 0.3].forEach(dx => mk(scene, T(0.35, 0.04, Math.PI), 0xdfe6f2, [Pq.x - 3 + dx, Pq.rim + 0.1, Pq.z - hd - 0.05], [0, Math.PI / 2, 0]));
   const floats = [];
   [[-3.5, 0.8, 0xff7eb6], [2.5, -1.2, 0xffd23f], [4.2, 1.6, 0x8be07a]].forEach(([dx, dz, c]) => { const f = mk(scene, T(0.42, 0.16), c, [Pq.x + dx, Pq.water + 0.08, Pq.z + dz], [Math.PI / 2, 0, 0]); floats.push(f); });
-  [[-4.5, -hd - 1.9], [-1.5, -hd - 1.9], [4.5, -hd - 1.9]].forEach(([dx, dz], k) => { const x = Pq.x + dx, z = Pq.z + dz; bk(x, z, 0.7);
-    const g = K.place('lounger', G(K.slot('lounger'), [x, 0, z]), 1, 0); mk(g, B(0.7, 0.12, 1.6), 0xffffff, [0, 0.35, 0]); mk(g, B(0.7, 0.12, 0.7), 0xffffff, [0, 0.6, -0.75], [-0.7, 0, 0]);
-    mk(g, B(0.6, 0.04, 1.4), [0xff7eb6, 0x5ec8ff, 0xffd23f][k], [0, 0.43, 0.05]); [[-0.3, 0.7], [0.3, 0.7], [-0.3, -0.6], [0.3, -0.6]].forEach(([lx, lz]) => mk(g, Cy(0.03, 0.03, 0.3, 4), 0xbfc6d2, [lx, 0.15, lz])); });
-  [[-3, -hd - 2.8, 0xff4f5e], [3, -hd - 2.6, 0x5ec8ff]].forEach(([dx, dz, c], k) => { const x = Pq.x + dx, z = Pq.z + dz; bk(x, z, 0.2);
+  LOUNGERS.forEach(({ x, z, ry }, k) => { bk(x, z, 0.5);
+    const g = K.place('lounger', G(K.slot('lounger'), [x, 0, z], [0, ry, 0]), 1, ry); mk(g, B(0.7, 0.12, 1.6), 0xffffff, [0, 0.35, 0]); mk(g, B(0.7, 0.12, 0.7), 0xffffff, [0, 0.6, -0.75], [-0.7, 0, 0]);
+    mk(g, B(0.6, 0.04, 1.4), [0xff7eb6, 0x5ec8ff, 0xffd23f, 0x8be07a][k], [0, 0.43, 0.05]); [[-0.3, 0.7], [0.3, 0.7], [-0.3, -0.6], [0.3, -0.6]].forEach(([lx, lz]) => mk(g, Cy(0.03, 0.03, 0.3, 4), 0xbfc6d2, [lx, 0.15, lz])); });
+  [[12.6, 57.95, 0xff4f5e], [16.6, 57.95, 0x5ec8ff], [20.8, 57.95, 0xffd23f]].forEach(([x, z, c], k) => { bk(x, z, 0.2);
     const ug = K.place('umbrella', G(K.slot('umbrella'), [x, 0, z]), 1, k * 1.3); mk(ug, Cy(0.05, 0.05, 2.6, 6), 0xffffff, [0, 1.3, 0]); const u = G(ug, [0, 2.55, 0]);
     mk(u, Co(1.4, 0.55, 8), c, [0, 0, 0]); mk(u, S(0.1, 8, 6), 0xffffff, [0, 0.3, 0]); });
+
+  // ---------- bumper car floor ----------
+  { const A = BUMPER, w = A.hw * 2, d = A.hd * 2;
+    mk(scene, B(w + 0.5, 0.08, d + 0.5), 0x3b4a6b, [A.x, 0.04, A.z]).castShadow = false;
+    for (let i = 0; i < 6; i++) mk(scene, B(w, 0.005, 0.05), 0x6f84b5, [A.x, 0.085, A.z - A.hd + 0.5 + i], null).castShadow = false;
+    const wall = (x, z, len, along) => { const n = Math.max(1, Math.round(len / 0.8)); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n - 0.5;
+      mk(scene, along ? B(len / n - 0.04, 0.32, 0.2) : B(0.2, 0.32, len / n - 0.04), i % 2 ? 0xffd23f : 0xff4f5e, along ? [x + t * len, 0.24, z] : [x, 0.24, z + t * len]); } };
+    const gw = 1.4, side = (w + 0.3 - gw) / 2;
+    wall(A.x - gw / 2 - side / 2, A.z - A.hd - 0.15, side, true); wall(A.x + gw / 2 + side / 2, A.z - A.hd - 0.15, side, true);
+    wall(A.x, A.z + A.hd + 0.15, w + 0.3, true); wall(A.x - A.hw - 0.15, A.z, d, false); wall(A.x + A.hw + 0.15, A.z, d, false);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz], k) => { const x = A.x + sx * (A.hw + 0.15), z = A.z + sz * (A.hd + 0.15);
+      mk(scene, Cy(0.08, 0.08, 2.2, 8), 0xffffff, [x, 1.1, z]); mk(scene, S(0.2, 10, 8), [0xff7eb6, 0x5ec8ff, 0xffd23f, 0x8be07a][k], [x, 2.3, z]); });
+    // the walls keep walkers out; the gate is open on the north side
+    for (const z of [A.z - 1.6, A.z, A.z + 1.6]) for (const sx of [-1, 1]) bk(A.x + sx * (A.hw - 0.6), z, 1.0);
+    bk(A.x, A.z + 0.4, 1.4);
+  }
 
   // ---------- water slide ----------
   const sl = slideTrack();
@@ -584,6 +605,70 @@ function buildPark(THREE, scene, K, bk, tree, bush) {
     if (z < 31 && Math.abs(x) < 3.5) continue; if (z > 44.6) continue; bush(x, z, 0.75); }
   [[-14, 42], [14, 41.5], [-9.5, 44.5], [9.8, 44.8], [-12.5, 36.5], [12.8, 35.5]].forEach(([x, z]) => tree(x, z, 1.3 + R() * 0.4));
   return { carousel, horses, wheel, cabins, trampMat: mat, hubY };
+}
+
+// Tidy the paths: nothing tall hangs over a path, a border of flowers runs along both sides,
+// and the trees inside the map stand in even rows set back behind the flowers.
+function tidyPaths(K, scene, spots, block, bk, tree, south) {
+  const { G, mk, S } = K, P = PATH_PTS, N = 23;
+  const dPath = (x, z) => { let m = 1e9; for (const p of P) { const d = (p[0] - x) ** 2 + (p[1] - z) ** 2; if (d < m) m = d; } return Math.sqrt(m); };
+  const rails = [...south.coaster.P, ...south.slide.P].filter((p, i) => i % 2 === 0);
+  const dRail = (x, z) => { let m = 1e9; for (const p of rails) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < m) m = d; } return Math.sqrt(m); };
+  // 1. trees, pines and bushes whose crown reaches over a path are taken out
+  const reach = { tree: 1.3, pine: 1.1, pine2: 1.1, bush: 0.85, bush2: 0.85 };
+  for (const kind in reach) {
+    const L = spots[kind]; if (!L) continue;
+    for (let i = L.length - 1; i >= 0; i--) {
+      const s = L[i]; if (dPath(s.x, s.z) >= 1.15 + reach[kind] * s.k) continue;
+      if (s.g && s.g.parent) s.g.parent.remove(s.g);
+      L.splice(i, 1);
+      const bi = block.findIndex(b => Math.abs(b.x - s.x) < 0.01 && Math.abs(b.z - s.z) < 0.01); if (bi >= 0) block.splice(bi, 1);
+    }
+  }
+  // places kept open: the home plaza, the pond, the farm field, the park inside its hedge, the pool deck
+  const keepOut = (x, z, m) => Math.hypot(x, z) < 4.3 + m
+    || ((x - POND.x) / (POND.rx + m + 0.5)) ** 2 + ((z - POND.z) / (POND.rz + m + 0.5)) ** 2 < 1
+    || (x > 12.6 - m && x < 24.4 + m && z > 1.8 - m && z < 9.9 + m)
+    || ((x - PARK.x) / 13.6) ** 2 + ((z - PARK.z) / 8.0) ** 2 < 1
+    || inPool(x, z, 2.5 + m) || inBumper(x, z, 0.7 + m) || LOUNGERS.some(l => Math.hypot(l.x - x, l.z - z) < 1.2 + m) || x < WORLD_BOUNDS.minX + 1 || x > WORLD_BOUNDS.maxX - 1 || z < WORLD_BOUNDS.minZ + 1 || z > WORLD_BOUNDS.maxZ - 1;
+  const decorNear = (x, z, r) => DECOR.some(d => Math.hypot(d[1] - x, d[2] - z) < r + (d[5] || 0.3) * d[4]);
+  const free = (x, z, r) => !keepOut(x, z, r) && !block.some(b => Math.hypot(b.x - x, b.z - z) < b.r + r) && !decorNear(x, z, r) && dRail(x, z) > r + 0.9;
+  // each curve of the path, walked at an even pace; side = -1 or 1 for left or right
+  const along = (step, off, fn) => {
+    for (let c = 0; c * N < P.length; c++) {
+      const pts = P.slice(c * N, c * N + N); let acc = 0, next = step / 2;
+      for (let i = 1; i < pts.length; i++) {
+        const [x0, z0] = pts[i - 1], [x1, z1] = pts[i], len = Math.hypot(x1 - x0, z1 - z0);
+        while (next <= acc + len) {
+          const t = (next - acc) / len, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, nx = -(z1 - z0) / len, nz = (x1 - x0) / len;
+          for (const side of [-1, 1]) fn(x + nx * off * side, z + nz * off * side, Math.atan2(x1 - x0, z1 - z0), side, c);
+          next += step;
+        }
+        acc += len;
+      }
+    }
+  };
+  // 2. a flower border on both sides of every path: low leafy mounds with flowers, in runs of one colour
+  const flowers = [], fc = [0xff7eb6, 0xffd23f, 0xb08cff, 0xff9a5a, 0xffffff], leaf = [0x5aa843, 0x4f9e3e];
+  along(0.95, 1.45, (x, z, ry, side, c) => {
+    if (dPath(x, z) < 1.3 || !free(x, z, 0.35) || flowers.some(f => Math.hypot(f[0] - x, f[1] - z) < 0.75)) return;
+    flowers.push([x, z]);
+    const n = flowers.length, col = fc[(c * 2 + (side > 0 ? 1 : 0) + Math.floor(n / 6)) % 5], g = G(scene, [x, 0, z], [0, ry + n, 0]);
+    [[0, 0.16, 0, 0.32], [0.26, 0.13, 0.08, 0.24], [-0.24, 0.13, -0.06, 0.25]].forEach((b, j) => mk(g, S(b[3], 8, 6), leaf[(n + j) % 2], [b[0], b[1], b[2]], null, [1, 0.75, 1]));
+    for (let j = 0; j < 5; j++) { const a = j * 1.257 + n, r = j ? 0.24 : 0; mk(g, S(0.085, 6, 4), col, [Math.cos(a) * r, 0.36 + (j % 2) * 0.05, Math.sin(a) * r]); }
+    mk(g, S(0.045, 5, 3), col === 0xffd23f ? 0xff9a5a : 0xffd23f, [0, 0.43, 0]);
+  });
+  // 3. even rows of trees set back from the paths, the two sides staggered
+  let nT = 0;
+  along(4.6, 3.7, (x, z, ry, side) => {
+    const k = 1.25;
+    // stagger: move the left side half a step along the path
+    if (side < 0) { x += Math.sin(ry) * 2.3; z += Math.cos(ry) * 2.3; }
+    if (dPath(x, z) < 3.2 || !free(x, z, 1.7) || spots.tree.some(t => Math.hypot(t.x - x, t.z - z) < 3.3)) return;
+    if ((spots.pine || []).concat(spots.pine2 || []).some(t => Math.hypot(t.x - x, t.z - z) < 3.2)) return;
+    tree(x, z, k, nT++ % 2 ? 0x4f9e3e : 0x5fae46, 0x80c95a);
+  });
+  return { flowers: flowers.length, trees: nT };
 }
 
 export function buildWorld(THREE, opt = {}) {
@@ -759,11 +844,11 @@ export function buildWorld(THREE, opt = {}) {
   const spots = { tree: [], mushroom: [] };
   // Other scenery works the same way: slot(kind) is the group its built-in shape goes in, place() records the spot.
   const slot = kind => { if (!flora[kind]) { flora[kind] = G(scene); spots[kind] = []; } return flora[kind]; };
-  const place = (kind, g, k = 1, ry = g.rotation.y) => { slot(kind); spots[kind].push({ x: g.position.x, z: g.position.z, k, ry, dark: false }); return g; };
+  const place = (kind, g, k = 1, ry = g.rotation.y) => { slot(kind); spots[kind].push({ x: g.position.x, z: g.position.z, k, ry, dark: false, g }); return g; };
   K.slot = slot; K.place = place;
   function tree(x, z, k, c1 = 0x5fae46, c2 = 0x80c95a) {
     const t = G(flora.tree, [x, 0, z], [0, R() * 6, 0], k);
-    spots.tree.push({ x, z, k, ry: t.rotation.y, dark: c1 === 0x4f9e3e });
+    spots.tree.push({ x, z, k, ry: t.rotation.y, dark: c1 === 0x4f9e3e, g: t });
     bk(x, z, 0.5 * k);
     mk(t, Cy(0.22, 0.34, 2.2, 10), 0x7a5536, [0, 1.1, 0]);
     const blobs = [[0, 2.7, 0, 1.3], [0.9, 2.4, 0.2, 0.95], [-0.9, 2.5, -0.1, 1.0], [0.2, 3.5, 0.1, 0.95], [-0.3, 2.6, 0.8, 0.85], [0.4, 2.5, -0.8, 0.9]];
@@ -806,11 +891,12 @@ export function buildWorld(THREE, opt = {}) {
   park.south = buildSouth(THREE, scene, K, bk, tree, bush);
   // extra scenery (Meshy models only)
   for (const [kind, x, z, ry, k, r] of DECOR) { K.place(kind, G(K.slot(kind), [x, 0, z], [0, ry, 0], k), k, ry); if (r) bk(x, z, r * k); }
+  tidyPaths(K, scene, spots, block, bk, tree, park.south);
   // low clumps of grass over the open meadows (off the paths, the farm, the water and the rides)
   const RG = rng(41);
   for (let i = 0, n = 0; i < 600 && n < 80; i++) {
     const x = -25 + RG() * 50, z = -9 + RG() * 81, k = 0.8 + RG() * 0.7, ry = RG() * 6.28;
-    if (Math.hypot(x, z) < 6 || Math.hypot(x - PARK.x, z - PARK.z) < 5.5 || (x > 12.5 && x < 24 && z > 1 && z < 12.8) || inPool(x, z, 2.5)) continue;
+    if (Math.hypot(x, z) < 6 || Math.hypot(x - PARK.x, z - PARK.z) < 5.5 || (x > 12.5 && x < 24 && z > 1 && z < 12.8) || inPool(x, z, 2.5) || inBumper(x, z, 0.6)) continue;
     if (((x - POND.x) / (POND.rx + 1)) ** 2 + ((z - POND.z) / (POND.rz + 1)) ** 2 < 1) continue;
     if (PATH_PTS.some(p => Math.abs(p[0] - x) < 1.3 && Math.abs(p[1] - z) < 1.3) || block.some(b => Math.hypot(b.x - x, b.z - z) < b.r + 0.4)) continue;
     n++; K.place('grass', G(K.slot('grass'), [x, 0, z], [0, ry, 0], k), k, ry);

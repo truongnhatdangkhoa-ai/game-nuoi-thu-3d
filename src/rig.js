@@ -145,10 +145,25 @@ export function poseRig(rig, s) {
   let legL = 0, legR = 0, liftL = 0, liftR = 0, tailY = Math.sin(t * (s.happy ? 9 : 4)) * (s.happy ? 0.5 : 0.25);
   const step = (ph, amp, lift) => { legL = Math.sin(ph) * amp; legR = -Math.sin(ph) * amp; liftL = Math.max(0, Math.sin(ph)) * lift; liftR = Math.max(0, -Math.sin(ph)) * lift; armLx = -Math.sin(ph) * amp * 0.6; armRx = Math.sin(ph) * amp * 0.6; };
   const k = s.kind, p = s.p || 0;
-  if (s.swim) {
-    const ph = t * 8;
-    armLx = -0.3 + Math.sin(ph) * 0.35; armRx = -0.3 + Math.sin(ph + Math.PI) * 0.35;
-    legL = Math.sin(ph * 1.3) * 0.5; legR = -legL; hx = -0.25; earDroop = 0.15;
+  if (s.swim === 'float') {
+    // floating on the back: paws out wide, a slow paddle, face to the sky
+    const ph = t * 2;
+    armLx = -0.4 + Math.sin(ph) * 0.15; armRx = -0.4 + Math.sin(ph + 1) * 0.15; armLz = -0.9; armRz = 0.9;
+    legL = Math.sin(ph * 1.5) * 0.18; legR = -legL; hx = 0.25; hy = Math.sin(t * 0.6) * 0.2; earDroop = 0.35; tailY = Math.sin(t * 2) * 0.15;
+  } else if (s.swim) {
+    // swimming belly down: the paws pull in turn (overarm), the back feet kick fast, the head stays up
+    const ph = t * 7;
+    armLx = -1.3 + Math.sin(ph) * 1.1; armRx = -1.3 + Math.sin(ph + Math.PI) * 1.1;
+    armLz = -0.15 - Math.max(0, Math.cos(ph)) * 0.3; armRz = 0.15 + Math.max(0, -Math.cos(ph)) * 0.3;
+    legL = Math.sin(ph * 2) * 0.35; legR = -legL; hx = -0.85; earDroop = -0.1; tailY = Math.sin(ph * 2) * 0.3;
+  } else if (s.ride === 'lie') {
+    // lying back on the lounger: paws behind the head, feet out, a slow look around
+    armLx = armRx = -2.5; armLz = -0.35; armRz = 0.35; legL = legR = -0.15;
+    hx = 0.35; hy = Math.sin(t * 0.5) * 0.3; earDroop = 0.2; tailY = Math.sin(t * 1.5) * 0.15;
+  } else if (s.ride === 'drive') {
+    // both paws on the wheel, sitting, leaning into the turns
+    const jig = Math.sin(t * 9) * 0.05;
+    armLx = armRx = -1.05 + jig; armLz = 0.15; armRz = -0.15; legL = legR = -0.9; hx = -0.05; earDroop = -0.15;
   } else if (s.ride === 'fast') {
     // hands up on the coaster and the slide
     const wv = Math.sin(t * 14) * 0.15;

@@ -1,7 +1,7 @@
 // Live 3D stage: the garden, the active pet, its animations and effects.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildWorld, buildPet, kit, PETS, POND, DOCK, FARM_PLOTS, RIDES, SOUTH_RIDES, POOL, TOWER, STAIR, inPool, fishMesh } from './world.js';
+import { buildWorld, buildPet, kit, PETS, POND, DOCK, FARM_PLOTS, RIDES, SOUTH_RIDES, POOL, TOWER, STAIR, inPool, fishMesh, LOUNGERS, BUMPER, inBumper } from './world.js';
 import { trackAt } from './track.js';
 import { SLIDE_START } from './layouts.js';
 import { PET_MODELS, PROP_MODELS } from './models.js';
@@ -10,6 +10,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 const PET_POS = new THREE.Vector3(0, 0.14, 0.2);
+// The bumper car model's front, as a turn from +z.
+const Bumper = { FWD: 0 };
 // The pet, its props and its effects are built in "pet units" (the pet is about 3.2 tall).
 // PET_SCALE turns that into world size: a door is about 2 tall, so the pet stands about 1.15 tall.
 export const PET_SCALE = 0.36;
@@ -277,15 +279,35 @@ export class Stage {
     for (const [id, r] of Object.entries(RIDES)) if (Math.hypot(x - r.x, z - r.z) < r.r + 0.2) return id;
     for (const [id, r] of Object.entries(SOUTH_RIDES)) if (r.r && Math.hypot(x - r.x, z - r.z) < r.r) return id;
     if (inPool(x, z, -0.6)) return 'pool';
+    if (inBumper(x, z, 0.1)) return 'bumper';
+    const li = LOUNGERS.findIndex(l => Math.hypot(l.x - x, l.z - z) < 0.95);
+    if (li >= 0) { this.loungerPick = li; return 'lounger'; }
     return null;
+  }
+  // Move one placed scenery piece (its Meshy copy and its built-in shape) to x, z, turned ry.
+  moveSpot(kind, i, x, z, ry) {
+    const sp = this.spots[kind] && this.spots[kind][i]; if (!sp) return;
+    sp.x = x; sp.z = z; sp.ry = ry;
+    if (sp.g) { sp.g.position.x = x; sp.g.position.z = z; sp.g.rotation.y = ry; }
+    const out = this.propModels && this.propModels[kind]; if (!out) return;
+    const m = this._mv || (this._mv = new THREE.Matrix4()), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry);
+    m.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(sp.k, sp.k, sp.k)).multiply(out.userData.norm);
+    for (const inst of out.children) { const n = inst.userData.idx.indexOf(i); if (n < 0) continue; inst.setMatrixAt(n, m.clone().multiply(inst.userData.node)); inst.instanceMatrix.needsUpdate = true; inst.computeBoundingSphere(); }
   }
   // A walking route to (x, z) that goes through the park gate and along the southern paths
   // instead of straight through hedges and rides. Returns the waypoints, ending at (x, z).
-  route(x, z) {
-    const V = (a, b) => new THREE.Vector3(a, 0, b), p = this.pen.position;
+  route(x, z, from) {
+    const V = (a, b) => new THREE.Vector3(a, 0, b), p = from || this.pen.position;
+    // the deck behind the pool (where the loungers are) is reached round the pool's east end
+    const behind = (px, pz) => pz > 55.3 && px > 8.5 && px < 23.4;
+    if (behind(p.x, p.z) !== behind(x, z)) {
+      const ring = [V(23.0, 52), V(22.2, 58.7)];
+      if (behind(p.x, p.z)) { const out = [V(p.x, 58.7), ring[1], ring[0]]; return out.concat(this.route(x, z, ring[0])); }
+      const pts = this.route(23.0, 47.9, p); pts.push(...ring, V(x, 58.7), V(x, z)); return pts;
+    }
     const zone = (px, pz) => pz >= 46 ? 'S' : (pz >= 29.5 && Math.abs(px) < 14.5) ? 'P' : 'N';
     const G1 = V(0, 28.5), G2 = V(0, 32), P1 = V(2.6, 34.6), P2 = V(2.5, 39.3);
-    const SP = [V(-19.6, 46.5), V(-8, 46.4), V(2.5, 46.8), V(15, 46.6), V(23.6, 47.6), V(24.9, 58), V(25, 65)];
+    const SP = [V(-19.6, 46.5), V(-8, 46.4), V(2.5, 46.8), V(15, 46.6), V(22, 46.6), V(23.6, 47.6), V(24.9, 58), V(25, 65)];
     const near = (px, pz) => { let b = 0, bd = 1e9; SP.forEach((q, i) => { const d = Math.hypot(q.x - px, q.z - pz); if (d < bd) { bd = d; b = i; } }); return b; };
     const spine = (a, b) => { const o = []; if (a <= b) for (let i = a; i <= b; i++) o.push(SP[i]); else for (let i = a; i >= b; i--) o.push(SP[i]); return o; };
     const zs = zone(p.x, p.z), zd = zone(x, z), pts = [];
@@ -309,6 +331,14 @@ export class Stage {
   nearPark() { const p = this.pen.position; return p.z > 29 && Math.abs(p.x) < 15; }
   // Walk to the ride's waiting spot. From the north the pet goes through the gate first.
   goRide(id, arrive, fail) {
+    if (id === 'lounger') {
+      // round the east end of the pool and along the back of the deck, then up beside the lounger
+      const l = LOUNGERS[this.loungerPick || 0], V = (a, b) => new THREE.Vector3(a, 0, b), p = this.pen.position;
+      const sx = l.x - 0.95, behind = p.z > 55.3 && p.x > 8.5 && p.x < 23.4;
+      const pts = behind ? [V(p.x, 58.7), V(sx, 58.7), V(sx, l.z)] : this.route(sx, l.z);
+      this.goTo(pts, Math.PI / 2, arrive, fail); return;
+    }
+    if (id === 'bumper') { const pts = this.route(BUMPER.stand.x, BUMPER.stand.z); this.goTo(pts, 0, arrive, fail); return; }
     const r = RIDES[id] || SOUTH_RIDES[id];
     const pts = this.route(r.stand.x, r.stand.z);
     this.goTo(pts, Math.atan2(r.x - r.stand.x, r.z - r.stand.z), arrive, fail);
@@ -318,6 +348,8 @@ export class Stage {
   startRide(id, done) {
     const P = this.park; if (!P || this.rideState) return false;
     if (SOUTH_RIDES[id]) return this.startSouth(id, done);
+    if (id === 'lounger') return this.startLounger(done);
+    if (id === 'bumper') return this.startBumper(done);
     this.cancelGo(); this.walk.keys.clear(); this.marker.visible = false;
     const st = { id, t: 0, phase: 'on', done, from: this.pen.position.clone(), turned: 0, bounces: 0 };
     if (id === 'carousel') {
@@ -343,6 +375,8 @@ export class Stage {
   }
   stepRide(dt) {
     if (this.rideState.south) { this.stepSouth(dt); return; }
+    if (this.rideState.id === 'lounger') { this.stepLounger(dt); return; }
+    if (this.rideState.id === 'bumper') { this.stepBumper(dt); return; }
     const st = this.rideState, P = this.park, pen = this.pen.position, v = new THREE.Vector3();
     st.t += dt;
     const hop = 0.7, base = PET_SCALE;
@@ -406,6 +440,158 @@ export class Stage {
   }
   // Swimming freely in the pool (after hopping in), steered by the player.
   get swimming() { const s = this.rideState; return !!s && s.id === 'pool' && s.phase === 'free'; }
+  get driving() { const s = this.rideState; return !!s && s.id === 'bumper' && s.phase === 'free'; }
+  // swimming or driving a bumper car: the player steers, and a tap outside gets the pet out
+  get steering() { return this.swimming || this.driving; }
+  steerTap(nx, ny) {
+    if (this.swimming) return this.swimTap(nx, ny);
+    if (!this.driving) return null;
+    this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+    const hit = new THREE.Vector3(); if (!this.raycaster.ray.intersectPlane(this.ground, hit)) return null;
+    return this.driveToPoint(hit.x, hit.z);
+  }
+  steerToPoint(x, z) { return this.swimming ? this.swimToPoint(x, z) : this.driving ? this.driveToPoint(x, z) : null; }
+
+  // ---------- pool lounger: hop on, lie back in the sun for a while, hop off ----------
+  startLounger(done) {
+    this.cancelGo(); this.walk.keys.clear(); this.marker.visible = false;
+    const l = LOUNGERS[this.loungerPick || 0], pen = this.pen.position;
+    const st = { id: 'lounger', t: 0, phase: 'on', done, from: pen.clone(), dur: 9, l, seat: new THREE.Vector3(l.x, 0.3, l.z - Math.cos(l.ry) * 0.35), face0: this.pen.rotation.y + this.petRoot.rotation.y };
+    st.dist0 = this.distTarget; st.pitch0 = this.pitchTarget;
+    if (!this.overview) { this.distTarget = Math.max(this.distTarget, 1.3); this.pitchTarget = 0.7; }
+    this.rideState = st;
+    return true;
+  }
+  stepLounger(dt) {
+    const st = this.rideState, pen = this.pen.position, hop = 0.7;
+    st.t += dt;
+    const turn = a => { const d = Math.atan2(Math.sin(a - this.pen.rotation.y), Math.cos(a - this.pen.rotation.y)); this.petRoot.rotation.y = d; };
+    if (st.phase === 'on') {
+      const k = Math.min(1, st.t / hop);
+      pen.lerpVectors(st.from, st.seat, k); pen.y += Math.sin(k * Math.PI) * 0.8;
+      turn(st.face0 + Math.atan2(Math.sin(st.l.ry - st.face0), Math.cos(st.l.ry - st.face0)) * k);
+      if (k >= 1) { st.phase = 'ride'; st.t = 0; }
+      return;
+    }
+    if (st.phase === 'ride') {
+      pen.copy(st.seat); turn(st.l.ry);
+      if (Math.random() < dt * 0.9) this.spawn(Math.random() < 0.5 ? 'note' : 'sparkle', pen.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.7, (Math.random() - 0.5) * 0.6)), new THREE.Vector3(0, 0.5, 0), 1.3, 0.22);
+      if (st.t >= st.dur) { st.phase = 'off'; st.t = 0; st.at = pen.clone(); }
+      return;
+    }
+    const k = Math.min(1, st.t / hop);
+    pen.lerpVectors(st.at, st.from, k); pen.y += Math.sin(k * Math.PI) * 0.8;
+    if (k >= 1) {
+      pen.copy(st.from); this.rideState = null;
+      if (!this.overview && st.dist0 != null) { this.distTarget = st.dist0; this.pitchTarget = st.pitch0; }
+      this.walk.face = this.pen.rotation.y + this.petRoot.rotation.y; this.walk.idle = -3;
+      this.burst('heart', 4, 3);
+      if (st.done) st.done();
+    }
+  }
+
+  // ---------- bumper cars: the player drives one, the other two wander and bump ----------
+  // CAR_FWD: the bumper car model's front, as a turn from +z
+  startBumper(done) {
+    this.cancelGo(); this.walk.keys.clear(); this.marker.visible = false;
+    const pen = this.pen.position, list = this.spots.bumper || [];
+    const cars = list.map((sp, i) => ({ i, x: sp.x, z: sp.z, h: sp.ry - Bumper.FWD, v: 0, turn: 0, bump: 0 }));
+    if (!cars.length) return false;
+    // the car nearest the gate is the pet's
+    let mine = 0, bd = 1e9; cars.forEach((c, k) => { const d = Math.hypot(c.x - BUMPER.gate.x, c.z - BUMPER.gate.z); if (d < bd) { bd = d; mine = k; } });
+    const st = { id: 'bumper', t: 0, phase: 'on', done, from: pen.clone(), cars, mine, k: 0.85, target: null, leave: null };
+    st.dist0 = this.distTarget; st.pitch0 = this.pitchTarget;
+    if (!this.overview) { this.distTarget = Math.max(this.distTarget, 1.7); this.pitchTarget = 0.75; }
+    this.rideState = st;
+    return true;
+  }
+  driveToPoint(x, z) {
+    const st = this.rideState; if (!this.driving) return null;
+    if (inBumper(x, z, 0.2)) { st.target = new THREE.Vector3(x, 0, z); st.leave = null; this.marker.position.set(x, 0.1, z); this.marker.visible = true; this.marker.userData.t = 0; return 'drive'; }
+    st.leave = { x, z, walk: Math.hypot(x - BUMPER.stand.x, z - BUMPER.stand.z) > 0.8 };
+    st.target = new THREE.Vector3(BUMPER.gate.x, 0, BUMPER.gate.z + 0.35);
+    this.marker.position.set(x, 0.08, z); this.marker.visible = st.leave.walk; this.marker.userData.t = 0;
+    return 'leave';
+  }
+  leaveBumper(x, z, walk) { if (!this.driving) return false; this.driveToPoint(x, z); this.rideState.leave.walk = walk; if (!walk) this.marker.visible = false; return true; }
+  seatOf(c, out) { return out.set(c.x - Math.sin(c.h) * 0.12, 0.2, c.z - Math.cos(c.h) * 0.12); }
+  stepBumper(dt) {
+    const st = this.rideState, pen = this.pen.position, base = PET_SCALE, hop = 0.7, A = BUMPER, me = st.cars[st.mine], v = new THREE.Vector3();
+    st.t += dt;
+    const face = a => { this.petRoot.rotation.y = Math.atan2(Math.sin(a - this.pen.rotation.y), Math.cos(a - this.pen.rotation.y)); };
+    const moveCars = () => {
+      const R = 0.58, lx = A.hw - R, lz = A.hd - R;
+      for (const c of st.cars) {
+        if (c !== me) {
+          // the other cars wander: a slow turn that changes now and then
+          c.turn += (Math.random() - 0.5) * dt * 3; c.turn = THREE.MathUtils.clamp(c.turn, -1.2, 1.2);
+          c.h += c.turn * dt; c.v += (1.5 - c.v) * Math.min(1, dt * 1.5);
+        }
+        c.x += Math.sin(c.h) * c.v * dt; c.z += Math.cos(c.h) * c.v * dt;
+        // the rubber walls turn a car back in
+        if (Math.abs(c.x - A.x) > lx) { c.x = A.x + Math.sign(c.x - A.x) * lx; c.h = -c.h; c.v *= 0.6; c.bump = 0.25; }
+        if (Math.abs(c.z - A.z) > lz) { c.z = A.z + Math.sign(c.z - A.z) * lz; c.h = Math.PI - c.h; c.v *= 0.6; c.bump = 0.25; }
+      }
+      for (let a = 0; a < st.cars.length; a++) for (let b = a + 1; b < st.cars.length; b++) {
+        const p = st.cars[a], q = st.cars[b], dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
+        if (d > 2 * R || d < 1e-4) continue;
+        const nx = dx / d, nz = dz / d, push = (2 * R - d) / 2;
+        p.x -= nx * push; p.z -= nz * push; q.x += nx * push; q.z += nz * push;
+        if (p.bump <= 0 && q.bump <= 0) {
+          // bump: both bounce away and slow down, with stars where they touched
+          for (const [c, s] of [[p, -1], [q, 1]]) { c.h = Math.atan2(nx * s, nz * s) + (Math.random() - 0.5) * 0.6; c.v = Math.max(1.2, c.v * 0.8); c.bump = 0.45; }
+          if (p === me || q === me) { me.v = 1.4; this.burst('star', 3, 2); }
+          this.spawn('star', new THREE.Vector3(p.x + nx * R, 0.6, p.z + nz * R), new THREE.Vector3(0, 1.0, 0), 0.7, 0.25);
+        }
+      }
+      for (const c of st.cars) { c.bump = Math.max(0, c.bump - dt); this.moveSpot('bumper', c.i, c.x, c.z, c.h + Bumper.FWD); }
+    };
+    if (st.phase === 'on') {
+      const k = Math.min(1, st.t / hop); this.seatOf(me, v);
+      pen.lerpVectors(st.from, v, k); pen.y += Math.sin(k * Math.PI) * 1.0;
+      this.pen.scale.setScalar(base * (1 + (st.k - 1) * k)); face(me.h);
+      if (k >= 1) { st.phase = 'free'; st.t = 0; }
+      return;
+    }
+    if (st.phase === 'free') {
+      const w = this.walk; let dx = 0, dz = 0;
+      if (w.keys.size) {
+        const kk = w.keys, f = (kk.has('up') ? 1 : 0) - (kk.has('down') ? 1 : 0), r = (kk.has('right') ? 1 : 0) - (kk.has('left') ? 1 : 0);
+        const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); dx = -f * sy + r * cy; dz = -f * cy - r * sy; st.target = null; st.leave = null;
+      } else if (st.target) { dx = st.target.x - me.x; dz = st.target.z - me.z; }
+      const len = Math.hypot(dx, dz);
+      if (len > 0.25 && me.bump <= 0.2) {
+        const want = Math.atan2(dx, dz), d = Math.atan2(Math.sin(want - me.h), Math.cos(want - me.h));
+        me.h += THREE.MathUtils.clamp(d, -dt * 3.5, dt * 3.5);
+        me.v += ((Math.abs(d) > 1.6 ? 0.8 : 2.6) - me.v) * Math.min(1, dt * 2.5);
+      } else {
+        me.v *= Math.max(0, 1 - dt * 3);
+        if (st.target && len <= 0.25) {
+          st.target = null; this.marker.visible = false;
+          if (st.leave) { const L = st.leave; st.after = L.walk ? { x: L.x, z: L.z } : null; st.phase = 'off'; st.t = 0; st.at = pen.clone(); return; }
+        }
+      }
+      // close to the gate on the way out
+      if (st.leave && st.target && len < 0.6) { const L = st.leave; st.after = L.walk ? { x: L.x, z: L.z } : null; st.phase = 'off'; st.t = 0; st.at = pen.clone(); me.v = 0; return; }
+      w.moving = me.v > 0.3;
+      moveCars();
+      this.seatOf(me, pen); pen.y += me.bump > 0 ? Math.sin(me.bump * 20) * 0.04 : 0; face(me.h);
+      if (me.v > 1 && Math.random() < dt * 2) this.spawn('sparkle', new THREE.Vector3(me.x, 1.6, me.z), new THREE.Vector3(0, 0.3, 0), 0.6, 0.16);
+      return;
+    }
+    // off: hop out of the car to the gate
+    const k = Math.min(1, st.t / hop), to = new THREE.Vector3(A.stand.x, 0.02, A.stand.z);
+    pen.lerpVectors(st.at, to, k); pen.y += Math.sin(k * Math.PI) * 1.0;
+    this.pen.scale.setScalar(base * (st.k + (1 - st.k) * k));
+    if (k >= 1) {
+      pen.copy(to); this.pen.scale.setScalar(base); this.rideState = null;
+      if (!this.overview && st.dist0 != null) { this.distTarget = st.dist0; this.pitchTarget = st.pitch0; }
+      this.walk.face = Math.PI; this.walk.idle = -3; this.walk.moving = false;
+      this.burst('heart', 4, 3);
+      if (st.done) st.done();
+      if (st.after) this.walkRoute(st.after.x, st.after.z);
+    }
+  }
   poolInner(m) { const hw = POOL.w / 2 - m, hd = POOL.d / 2 - m; return { x0: POOL.x - hw, x1: POOL.x + hw, z0: POOL.z - hd, z1: POOL.z + hd }; }
   // A tap on the screen while swimming: on the water the pet swims there, anywhere else it gets out.
   swimTap(nx, ny) {
@@ -812,6 +998,7 @@ export class Stage {
         const mat = o.material.clone(); if (tex) { mat.map = tex; mat.needsUpdate = true; }
         for (const idx of cells.values()) {
           const inst = new THREE.InstancedMesh(o.geometry, mat, idx.length);
+          inst.userData.idx = idx; inst.userData.node = o.matrixWorld.clone();
           idx.forEach((i, n) => {
             const p = list[i];
             spot.compose(new THREE.Vector3(p.x, 0, p.z), q.setFromAxisAngle(up, p.ry), new THREE.Vector3(p.k, p.k, p.k));
@@ -824,7 +1011,7 @@ export class Stage {
           out.add(inst);
         }
       });
-      out.userData.kind = kind;
+      out.userData.kind = kind; out.userData.norm = norm; out.userData.tint = cfg.tint;
       this.scene.add(out);
       occPatch(out, []);
       this.flora[kind].visible = false;
@@ -961,7 +1148,7 @@ export class Stage {
     this.walkRoute(hit.x, hit.z);
     return true;
   }
-  walkHome() { if (this.swimming) { this.leavePool(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } this.cancelGo(); this.walkRoute(PET_POS.x, PET_POS.z, false); }
+  walkHome() { if (this.driving) { this.leaveBumper(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } if (this.swimming) { this.leavePool(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } this.cancelGo(); this.walkRoute(PET_POS.x, PET_POS.z, false); }
   setKey(k, down) { if (down) { if (!this.walk.keys.size) this.cancelGo(); this.walk.keys.add(k); this.walk.target = null; this.marker.visible = false; } else this.walk.keys.delete(k); }
   clearKeys() { this.walk.keys.clear(); }
   isHome() { return Math.hypot(this.pen.position.x - PET_POS.x, this.pen.position.z - PET_POS.z) < 3; }
@@ -1194,8 +1381,32 @@ export class Stage {
       root.position.y += Math.abs(Math.sin(ph)) * (this.rig ? 0.2 : 0.32); root.rotation.z = Math.sin(ph) * 0.07; root.rotation.x = 0.1;
       ud.wings.forEach((wg, i) => { wg.rotation.z = wg.userData.rz + Math.sin(ph * 1.6) * 0.35 * (i % 2 ? -1 : 1); });
     }
+    this.bodyTilt(dt, root);
     if (this.rig) this.poseModel(dt, t, kind, fx);
     if (!kind && happy && Math.random() < dt * 0.25) this.spawn('heart', new THREE.Vector3(c.x + (Math.random() - 0.5), 3.4 * this.petRoot.scale.y, c.z), new THREE.Vector3(0, 0.6, 0), 1.4, 0.32);
+  }
+
+  // Lying down in the water or on a lounger: the whole body leans, turning about its middle in the water
+  // (crawl: belly down, face forward; float: on its back) or about the hips on the lounger.
+  bodyTilt(dt, root) {
+    const st = this.rideState;
+    let a = 0, pivot = 1.35;
+    const inWater = st && (st.id === 'pool' ? st.phase !== 'on' && st.phase !== 'off' : st.phase === 'swim' || st.phase === 'splash');
+    if (inWater) {
+      // moving: swim belly down; still for a moment: float on the back
+      const moving = st.phase !== 'free' || this.walk.moving;
+      this.stillT = moving ? 0 : (this.stillT || 0) + dt;
+      this.swimStyle = this.stillT > 1.2 ? 'float' : 'crawl';
+      a = this.swimStyle === 'float' ? -1.35 : 1.15;
+    } else this.swimStyle = null;
+    if (st && st.id === 'lounger' && st.phase === 'ride') { a = -1.25; pivot = 0.55; }
+    this.lean = (this.lean || 0) + (a - (this.lean || 0)) * Math.min(1, dt * 4);
+    if (Math.abs(this.lean) < 0.005) return;
+    const ta = this.lean, P = st && st.id === 'lounger' ? 0.55 : pivot;
+    root.rotation.x += ta;
+    root.position.y += P - P * Math.cos(ta); root.position.z -= P * Math.sin(ta);
+    // in the water the crawl dips and rises with each stroke
+    if (inWater) root.position.y += Math.sin(this.t * (this.swimStyle === 'crawl' ? 8 : 2)) * (this.swimStyle === 'crawl' ? 0.06 : 0.04);
   }
 
   // Moves the bones of a rigged model: steps, paws, head, ears and tail.
@@ -1204,13 +1415,16 @@ export class Stage {
     let ride = null, swim = false, climb = false, walk = !kind && this.walk.moving;
     if (st) {
       walk = false;
-      if (st.id === 'pool' || st.phase === 'swim' || st.phase === 'splash') swim = st.phase !== 'on' && st.phase !== 'off';
+      if (st.id === 'lounger') { if (st.phase === 'ride') ride = 'lie'; else walk = true; }
+      else if (st.id === 'bumper') { if (st.phase === 'free') ride = 'drive'; else walk = true; }
+      else if (st.id === 'pool' || st.phase === 'swim' || st.phase === 'splash') swim = st.phase !== 'on' && st.phase !== 'off';
       else if (st.phase === 'climb') climb = true;
       else if (st.south && (st.phase === 'ride' || st.phase === 'top')) ride = 'fast';
       else if (st.phase === 'ride') ride = 'sit';
       else walk = true;
       if (st.id === 'pool' && (st.phase === 'on' || st.phase === 'off')) { swim = false; walk = true; }
     }
+    if (swim) swim = this.swimStyle || 'crawl';
     poseRig(this.rig, { t, dt, walk, walkPh: t * (this.rig.c.gait === 'hop' ? 7 : 11), climb, ride, swim, kind: st ? null : kind, ft: fx ? fx.t : 0, p: fx ? fx.t / fx.dur : 0, sleeping: this.sleeping, sad: this.mood === 'sad', happy: this.mood === 'happy' });
   }
 

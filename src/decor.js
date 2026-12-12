@@ -63,7 +63,8 @@ export const DECOR = [
   ['teacup', -12.4, 43.6, 0.3, 1, 1.6],
   ['unicorn', 18.0, 60.6, 0.2, 1, 1.8],
   // SOUTH: bumper cars, coaster car on show, the pool deck
-  ['bumper', 3.4, 49.4, 0.6, 1, 0.8], ['bumper', 5.0, 51.2, 2.4, 1, 0.8], ['bumper', 3.4, 52.8, -0.8, 1, 0.8],
+  // bumper cars on their floor (they drive about, so they block nothing)
+  ['bumper', 3.0, 49.8, 0.6, 1, 0], ['bumper', 5.0, 51.6, 2.4, 1, 0], ['bumper', 3.2, 53.4, -0.8, 1, 0],
   ['coastercar', -13.6, 48.4, 0, 1, 0.9],
   ['lifeguard', 7.3, 52.2, Math.PI / 2, 1, 0.8],
   ['diving', 18.6, 56.2, -Math.PI / 2, 1, 0.5],
