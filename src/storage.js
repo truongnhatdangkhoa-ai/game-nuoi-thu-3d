@@ -20,7 +20,7 @@ export function cloudSave() {
       if (!d || !user) return false;
       const id = await user.id();
       if (!id) return false;
-      db = d; ref = db.doc(`data/users/${id}/game/save`);
+      db = d; ref = db.doc(`data/users/${id}/save`); // 4 parts: a document
       return true;
     } catch { return false; }
   })();
