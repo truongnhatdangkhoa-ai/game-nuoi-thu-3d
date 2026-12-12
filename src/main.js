@@ -212,7 +212,7 @@ function frame(t) {
   stage.update(dt);
   stage.render();
   // keep the mood bubble above the pet's head
-  head.copy(stage.petRoot.position); head.y += 3.9 * stage.petRoot.scale.y; head.x += 1.1;
+  stage.headAnchor(head);
   head.project(stage.camera);
   const show = !ui.modal && head.z < 1;
   ui.placeBubble((head.x * 0.5 + 0.5) * innerWidth, (-head.y * 0.5 + 0.5) * innerHeight, show);

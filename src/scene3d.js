@@ -5,6 +5,11 @@ import { buildWorld, buildPet, kit, PETS } from './world.js';
 import { PET_MODELS } from './models.js';
 
 const PET_POS = new THREE.Vector3(0, 0.14, 0.2);
+// The pet, its props and its effects are built in "pet units" (the pet is about 3.2 tall).
+// PET_SCALE turns that into world size: a door is about 2 tall, so the pet stands about 1.15 tall.
+export const PET_SCALE = 0.36;
+// How far the camera sits, relative to the first layout, now that the pet is smaller.
+const CAM_K = { wide: 0.56, tall: 0.48 };
 
 // Merge the many small static meshes into one mesh per material, so phones draw it quickly.
 function mergeStatic(scene, skip) {
@@ -118,9 +123,10 @@ export class Stage {
     this.drawGroups = mergeStatic(this.scene, [this.ww, w.fall]);
     this.tex = makeTextures();
     this.props = buildProps();
-    for (const k of ['bowl', 'ball', 'tub', 'dumb', 'egg']) { this.props[k].visible = false; this.scene.add(this.props[k]); }
-    this.props.egg.position.set(1.9, 0.1, 1.2);
-    this.petRoot = new THREE.Group(); this.petRoot.position.copy(PET_POS); this.scene.add(this.petRoot);
+    this.pen = new THREE.Group(); this.pen.position.copy(PET_POS); this.pen.scale.setScalar(PET_SCALE); this.scene.add(this.pen);
+    for (const k of ['bowl', 'ball', 'tub', 'dumb', 'egg']) { this.props[k].visible = false; this.pen.add(this.props[k]); }
+    this.props.egg.position.set(2.7, 0, 1.0);
+    this.petRoot = new THREE.Group(); this.pen.add(this.petRoot);
     this.petRoot.add(this.props.aura);
     this.particles = [];
     this.fx = null; this.mood = 'ok'; this.sleeping = false;
@@ -185,8 +191,8 @@ export class Stage {
     this.fx = { kind, t: 0, dur, emitted: 0 };
     const P = this.props, f = this.petRoot.position;
     P.bowl.visible = kind === 'eat'; P.ball.visible = kind === 'play'; P.tub.visible = kind === 'bath'; P.dumb.visible = kind === 'train';
-    if (kind === 'eat') { P.bowl.position.set(f.x, 0.12, f.z + 1.35); P.bowl.userData.food.scale.setScalar(1); }
-    if (kind === 'bath') P.tub.position.set(f.x, 0.08, f.z);
+    if (kind === 'eat') { P.bowl.position.set(f.x, 0, f.z + 1.35); P.bowl.userData.food.scale.setScalar(1); }
+    if (kind === 'bath') P.tub.position.set(f.x, 0, f.z);
     if (kind === 'evolve' || kind === 'hatch' || kind === 'level') this.burst(kind === 'level' ? 'star' : 'sparkle', 26, 2.2);
     if (kind === 'pat') this.burst('heart', 3, 3.2);
   }
@@ -195,7 +201,7 @@ export class Stage {
     const t = this.tex[kind];
     const mat = new THREE.SpriteMaterial(t ? { map: t, transparent: true, depthWrite: false } : { color: FALLBACK[kind], transparent: true, depthWrite: false });
     const s = new THREE.Sprite(mat); s.position.copy(pos); s.scale.setScalar(size);
-    this.scene.add(s);
+    this.pen.add(s);
     this.particles.push({ s, vel, life, age: 0, size });
   }
   burst(kind, n, y = 1.8) {
@@ -216,7 +222,7 @@ export class Stage {
       this.layout = 'wide';
       const vf = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(17)) * Math.max(1, (16 / 9) / a));
       cam.fov = Math.min(60, THREE.MathUtils.radToDeg(vf));
-      this.base = { pos: new THREE.Vector3(0.2, 4.4, 13.2), look: new THREE.Vector3(1.9, 1.9, -1) };
+      this.base = { pos: new THREE.Vector3(0.2, 4.4, 13.2), look: new THREE.Vector3(1.6, 0.9, -1) };
     } else {
       this.layout = 'tall';
       cam.fov = 50;
@@ -230,10 +236,15 @@ export class Stage {
   placeCamera() {
     const { pos, look } = this.base, cam = this.camera;
     const piv = PET_POS;
-    const off = pos.clone().sub(piv).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
+    const off = pos.clone().sub(piv).multiplyScalar(CAM_K[this.layout]).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
     cam.position.copy(piv).add(off);
-    const lk = look.clone().sub(piv).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).add(piv);
+    const lk = look.clone().sub(piv).multiplyScalar(CAM_K[this.layout]).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).add(piv);
     cam.lookAt(lk);
+  }
+  // World point just above the pet's head, for the mood bubble.
+  headAnchor(v) {
+    v.set(1.1, 3.9 * this.petRoot.scale.y, 0);
+    return this.pen.localToWorld(v);
   }
   drag(dx) { this.yawTarget = THREE.MathUtils.clamp(this.yawTarget - dx * 0.006, -0.9, 0.9); this.dragging = true; }
   release() { this.dragging = false; }
@@ -275,7 +286,7 @@ export class Stage {
       const k = p.age / p.life;
       p.s.material.opacity = k < 0.8 ? 1 : (1 - k) / 0.2;
       p.s.scale.setScalar(p.size * (k < 0.15 ? k / 0.15 : 1));
-      if (p.age >= p.life) { this.scene.remove(p.s); p.s.material.dispose(); this.particles.splice(i, 1); }
+      if (p.age >= p.life) { this.pen.remove(p.s); p.s.material.dispose(); this.particles.splice(i, 1); }
     }
   }
 
