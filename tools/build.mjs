@@ -24,7 +24,7 @@ const cssOut = await esbuild.transform(css, { loader: 'css', minify: true });
 const js = await esbuild.build({
   entryPoints: [p('src/main.js')],
   bundle: true, minify: true, format: 'iife', target: 'es2020', write: false,
-  loader: { '.png': 'dataurl', '.jpg': 'dataurl', '.glb': 'dataurl' },
+  loader: { '.png': 'dataurl', '.jpg': 'dataurl', '.glb': 'binary' },
   legalComments: 'none',
 });
 const script = js.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');

@@ -1,12 +1,12 @@
 // Hand-made 3D models (.glb) for the pets. A model replaces the built-in pet of the same id.
-// Put the file in assets/models/, add an entry here and set its url in assets.js. The model is scaled to the right height
+// Put the file in assets/models/, add an entry here and set its data (and texture) in assets.js. The model is scaled to the right height
 // automatically and should face +Z. If it has an animation named "idle" it plays.
 // A "rig" block ties parts of a still model to bones so the game can move them (see rig.js);
 // its numbers are in the model's own units. Without one, the game bobs and hops the whole model.
 export const PET_MODELS = {
   // Made by the player in Meshy (meshy.ai), CC BY 4.0. Reduced to about 20k triangles for phones.
   hamster: {
-    url: null, // filled in by assets.js (the .glb is bundled into the page)
+    data: null, texture: null, // filled in by assets.js: the .glb bytes and its colour picture
     credit: 'Mô hình Hamster tạo bằng Meshy (meshy.ai), giấy phép CC BY 4.0',
     rig: {
       ground: -0.95,

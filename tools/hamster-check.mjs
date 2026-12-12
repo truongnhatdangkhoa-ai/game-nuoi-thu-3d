@@ -16,7 +16,7 @@ st.setPet('hamster', { stage: 1 }); st.resize(+w, +h);
 const glb = fs.readFileSync(new URL('../assets/models/hamster.glb', import.meta.url));
 const orig = console.warn; let warns = 0; console.warn = (...a) => { warns++; orig(...a); };
 const oe = console.error; console.error = () => {};
-await st.loadModel('hamster', 'data:model/gltf-binary;base64,' + glb.toString('base64'), PET_MODELS.hamster.rig);
+await st.loadModel('hamster', new Uint8Array(glb), PET_MODELS.hamster.rig);
 console.error = oe;
 console.log('rigged', !!st.rig, 'bones', st.rig && Object.keys(st.rig.bones).length);
 // texture: headless has no image decoder, so give it the raw pixels

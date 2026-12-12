@@ -6,6 +6,7 @@ import { trackAt } from './track.js';
 import { SLIDE_START } from './layouts.js';
 import { PET_MODELS } from './models.js';
 import { rigModel, poseRig } from './rig.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const PET_POS = new THREE.Vector3(0, 0.14, 0.2);
 // The pet, its props and its effects are built in "pet units" (the pet is about 3.2 tall).
@@ -694,8 +695,8 @@ export class Stage {
     const ud = this.pet.userData;
     ud.wings.forEach(w => { w.userData.rz = w.rotation.z; });
     this.setStage(pet ? pet.stage : 1, v);
-    const m = PET_MODELS[id], url = m && (typeof m === 'string' ? m : m.url);
-    if (url) this.loadModel(id, url, m.rig);
+    const m = PET_MODELS[id], src = m && (typeof m === 'string' ? m : m.data || m.url);
+    if (src) this.loadModel(id, src, m.rig, m.texture);
   }
 
   setStage(stage, v = PETS.find(p => p.id === this.petId)) {
@@ -710,12 +711,20 @@ export class Stage {
 
   // Swap in a hand-made .glb model for this pet. The procedural pet stays if loading fails.
   // With a rig config, parts of a still model are tied to bones that animatePet moves.
-  async loadModel(id, url, rigCfg) {
+  // src is the .glb as bytes (Uint8Array) or a URL; texUrl is an optional colour picture (data: URL) for it.
+  async loadModel(id, src, rigCfg, texUrl) {
     try {
-      if (!this.loader) { const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js'); this.loader = new GLTFLoader(); }
-      const gltf = await this.loader.loadAsync(url);
+      if (!this.loader) this.loader = new GLTFLoader();
+      const gltf = typeof src === 'string' ? await this.loader.loadAsync(src)
+        : await new Promise((res, rej) => this.loader.parse(src.buffer.slice(src.byteOffset, src.byteOffset + src.byteLength), '', res, rej));
       if (this.petId !== id) return;
       const model = gltf.scene;
+      if (texUrl) {
+        const tex = await new THREE.TextureLoader().loadAsync(texUrl);
+        tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+        model.traverse(o => { if (o.isMesh) { o.material.map = tex; o.material.needsUpdate = true; } });
+        if (this.petId !== id) return;
+      }
       const rig = rigCfg && !(gltf.animations && gltf.animations.length) ? rigModel(THREE, model, rigCfg) : null;
       const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
       model.scale.setScalar(3.2 / (size.y || 1));
@@ -730,7 +739,7 @@ export class Stage {
         const clip = gltf.animations.find(a => /idle/i.test(a.name)) || gltf.animations[0];
         this.mixer.clipAction(clip).play();
       }
-    } catch (e) { console.warn('Không tải được mô hình', url, e); }
+    } catch (e) { console.warn('Không tải được mô hình', id, e); if (this.onModelError) this.onModelError(id, e); }
   }
 
   setMood(m) { this.mood = m; this.sleeping = m === 'sleep'; }

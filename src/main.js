@@ -80,6 +80,7 @@ function init3D() {
     const low = isLow();
     renderer = makeRenderer(canvas, low);
     stage = new Stage(renderer, { low });
+    stage.onModelError = (id, e) => ui.toast(`Chưa tải được mô hình 3D của bé, đang dùng hình dự phòng (${String(e && e.message || e).slice(0, 80)})`);
     stage.setPet(state.active, G.activePet(state));
     bindCanvas();
     onResize();
