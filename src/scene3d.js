@@ -456,7 +456,7 @@ export class Stage {
   startLounger(done) {
     this.cancelGo(); this.walk.keys.clear(); this.marker.visible = false;
     const l = LOUNGERS[this.loungerPick || 0], pen = this.pen.position;
-    const st = { id: 'lounger', t: 0, phase: 'on', done, from: pen.clone(), dur: 9, l, seat: new THREE.Vector3(l.x, 0.3, l.z - Math.cos(l.ry) * 0.35), face0: this.pen.rotation.y + this.petRoot.rotation.y };
+    const st = { id: 'lounger', t: 0, phase: 'on', done, from: pen.clone(), dur: 9, l, seat: new THREE.Vector3(l.x, 0.3, l.z + Math.cos(l.ry) * 0.1), face0: this.pen.rotation.y + this.petRoot.rotation.y };
     st.dist0 = this.distTarget; st.pitch0 = this.pitchTarget;
     if (!this.overview) { this.distTarget = Math.max(this.distTarget, 1.3); this.pitchTarget = 0.7; }
     this.rideState = st;
@@ -514,7 +514,8 @@ export class Stage {
     return 'leave';
   }
   leaveBumper(x, z, walk) { if (!this.driving) return false; this.driveToPoint(x, z); this.rideState.leave.walk = walk; if (!walk) this.marker.visible = false; return true; }
-  seatOf(c, out) { return out.set(c.x - Math.sin(c.h) * 0.12, 0.2, c.z - Math.cos(c.h) * 0.12); }
+  // the seats are at the back of the car, behind the wheel
+  seatOf(c, out) { return out.set(c.x - Math.sin(c.h) * 0.32, 0.24, c.z - Math.cos(c.h) * 0.32); }
   stepBumper(dt) {
     const st = this.rideState, pen = this.pen.position, base = PET_SCALE, hop = 0.7, A = BUMPER, me = st.cars[st.mine], v = new THREE.Vector3();
     st.t += dt;

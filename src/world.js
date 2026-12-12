@@ -542,7 +542,8 @@ function buildPark(THREE, scene, K, bk, tree, bush) {
   for (let k = 0; k < 6; k++) {
     const a = (k / 6) * Math.PI * 2, x = Math.cos(a) * 1.75, z = Math.sin(a) * 1.75;
     mk(carousel, Cy(0.045, 0.045, 3.2, 8), 0xf5f5f5, [x, 1.7, z]);
-    const h = G(carousel, [x, 1.0, z], [0, -a, 0]);
+    // each horse faces the way the platform turns
+    const h = G(carousel, [x, 1.0, z], [0, Math.PI / 2 - a, 0]);
     const col = pastel[k % 6];
     mk(h, K.capsule(0.2, 0.5), col, [0, 0, 0], [0, 0, Math.PI / 2]);
     mk(h, K.capsule(0.11, 0.3), col, [0.38, 0.25, 0], [0, 0, -0.6]);

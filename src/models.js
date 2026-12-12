@@ -113,7 +113,7 @@ export const PROP_MODELS = {
   picnic: { data: null, texture: null, height: 0.85, sink: 0, tint: false, credit: 'Mô hình Bàn picnic (Wooden Picnic Table) trong thư viện cộng đồng Meshy, giấy phép CC0' },
   sign: { data: null, texture: null, height: 2.0, sink: 0.03, tint: false, credit: 'Mô hình Biển chỉ đường (Wooden Signpost) trong thư viện cộng đồng Meshy, giấy phép CC0' },
   pier: { data: null, texture: null, height: 0.55, sink: 0, tint: false, credit: 'Mô hình Cầu tàu nhỏ (Wooden Walkway) trong thư viện cộng đồng Meshy, giấy phép CC0' },
-  bumper: { data: null, texture: null, height: 0.9, sink: 0, tint: false, credit: 'Mô hình Xe điện đụng (Yellow Bumper Car) trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  bumper: { data: null, texture: null, height: 0.9, sink: 0, yaw: Math.PI / 2, tint: false, credit: 'Mô hình Xe điện đụng (Yellow Bumper Car) trong thư viện cộng đồng Meshy, giấy phép CC0' },
   swing2: { data: null, texture: null, height: 2.5, sink: 0.02, tint: false, credit: 'Mô hình Xích đu (schoolyard swingset) trong thư viện cộng đồng Meshy, giấy phép CC0' },
   snowman: { data: null, texture: null, height: 1.4, sink: 0, tint: false, credit: 'Mô hình Người tuyết đội mũ Noel (snowman) trong thư viện cộng đồng Meshy, giấy phép CC0' },
   cave: { data: null, texture: null, height: 3.5, sink: 0.05, tint: false, credit: 'Mô hình Hang pha lê (crystal grotto) trong thư viện cộng đồng Meshy, giấy phép CC0' },
