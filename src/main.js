@@ -83,6 +83,7 @@ function init3D() {
     stage.onModelError = (id, e) => ui.toast(`Chưa tải được mô hình 3D của bé, đang dùng hình dự phòng (${String(e && e.message || e).slice(0, 80)})`);
     stage.setPet(state.active, G.activePet(state));
     bindCanvas();
+    hookStage();
     onResize();
     minimap.build();
     document.body.classList.remove('no3d');
@@ -199,6 +200,7 @@ function syncCamBtn() { const b = document.getElementById('camOverview'); if (b 
 // The farm menu button takes the pet to the farm on the map, to the plot that needs it most.
 function goFarm() {
   if (!stage) { ui.open('farm:list'); return; }
+  if (stage.zone === 'snow') { travel('home', goFarm); return; }
   if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi ra trang trại nhé'); return; }
   if (fishing.on) fishing.stop();
   const sts = state.farm.plots.map((_, i) => G.plotState(state, i, now()));
@@ -216,9 +218,35 @@ function goFish() {
   stage.goFish(() => fishing.start(), () => ui.toast('Bé chưa ra được bến câu, thử chạm lại nhé'));
 }
 
+// ---------- snow mountain ----------
+// The snow mountain is its own big map: a short fade, then the pet stands at the foot of the slope.
+const fade = document.createElement('div'); fade.className = 'zone-fade'; app.appendChild(fade);
+let travelling = false;
+function travel(zone, then) {
+  if (!stage || travelling) return;
+  if (stage.zone === zone) { then && then(); return; }
+  if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi nhé'); return; }
+  if (stage.riding) { if (stage.rideState && stage.rideState.id === 'board') stage.endBoard(); else { ui.toast('Bé đang chơi, chờ chút nhé'); return; } }
+  if (fishing.on) fishing.stop();
+  travelling = true; fade.classList.add('on');
+  setTimeout(() => {
+    const ok = stage && stage.setZone(zone);
+    if (ok) minimap.build();
+    fade.classList.remove('on'); travelling = false;
+    if (!ok) { ui.toast('Chưa đi được, thử lại nhé'); return; }
+    if (zone === 'snow') { if (!then) ui.toast('Tới núi tuyết rồi! Chạm vào cáp treo để bé lên đỉnh dốc, bấm nút ngôi nhà để về', 'good'); }
+    else if (!then) ui.toast('Bé đã về khu vườn', 'good');
+    then && then();
+  }, 380);
+}
+const JUMP_TXT = ['Bé bay qua dốc nhảy!', 'Bay xa quá!', 'Đáp đẹp lắm!'];
+let jumpN = 0;
+function hookStage() { if (stage) stage.onJump = (air, spun) => { ui.toast(spun ? 'Bé bay và xoay một vòng!' : JUMP_TXT[jumpN++ % JUMP_TXT.length], 'good'); sfx('coin'); }; }
+
 // ---------- amusement park ----------
 function goPark() {
   if (!stage) { ui.toast('Khu vui chơi chỉ có ở chế độ 3D', 'bad'); return; }
+  if (stage.zone === 'snow') { travel('home', goPark); return; }
   if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi chơi nhé'); return; }
   if (stage.riding) return;
   if (fishing.on) fishing.stop();
@@ -233,6 +261,8 @@ function leaveMsg() { return stage.driving ? 'Bé lái xe ra cổng rồi xuốn
 // Walk to a ride, get on, and when the ride ends show what the pet got.
 function goRide(id) {
   if (!stage || stage.riding) return;
+  // the snowboard is on the snow mountain, every other ride is back in the garden
+  if ((id === 'board') !== (stage.zone === 'snow')) { if (G.canRide(state, id, now()).ok) travel(id === 'board' ? 'snow' : 'home', () => goRide(id)); else { ui.toast(G.canRide(state, id, now()).msg, 'bad'); sfx('error'); } return; }
   const can = G.canRide(state, id, now());
   if (!can.ok) { ui.toast(can.msg, 'bad'); sfx('error'); return; }
   if (fishing.on) fishing.stop();
@@ -240,7 +270,11 @@ function goRide(id) {
     const res = G.ride(state, id, now());
     if (!res.ok) { run(res); return; }
     sfx('play'); afterChange();
-    stage.startRide(id, () => { ui.toast(res.msg, 'good'); handleEvents(res.events); afterChange(); });
+    stage.startRide(id, stats => {
+      const extra = id === 'board' && stats ? ` Bé bay ${stats.jumps} lần${stats.spins ? `, xoay ${stats.spins} vòng` : ''}.` : '';
+      ui.toast(res.msg + extra, 'good'); handleEvents(res.events); afterChange();
+    });
+    if (id === 'board') ui.toast('Bé đi cáp treo lên đỉnh dốc. Tới nơi, dùng phím trái phải để rẽ, phím lên để lấy đà, phím xuống để phanh, hoặc chạm vào tuyết để bé trượt tới đó', 'good');
     if (id === 'pool') ui.toast('Bé đang bơi tự do: chạm vào mặt nước hoặc dùng phím mũi tên để bé bơi, đứng yên thì bé nằm ngửa nổi, chạm ra ngoài hồ để bé lên bờ', 'good');
     if (id === 'boat') ui.toast('Bé chèo thuyền: chạm vào mặt ao hoặc dùng phím mũi tên để chèo, chạm lên bờ để bé cập bờ rồi xuống', 'good');
     if (id === 'bumper') ui.toast('Bé lái xe điện đụng: chạm vào sàn xe hoặc dùng phím mũi tên để lái, chạm ra ngoài sàn để bé xuống xe', 'good');
@@ -295,7 +329,8 @@ const H = {
   'close-picker': () => ui.hidePicker(),
   dev: a => { const msg = devRun(state, a, now()); G.tick(state, now()); afterChange(); labels.refresh(state, now()); ui.toast(msg, 'good'); sfx('coin'); ui.renderModal(true); }, // TEST:
   close: () => ui.close(),
-  home: () => { if (!stage) return; if (stage.steering) { const drv = stage.driving; stage.walkHome(); ui.toast(drv ? 'Bé xuống xe rồi về nhà' : stage.rowing ? 'Bé chèo vào bờ rồi về nhà' : 'Bé lên bờ rồi về nhà', 'good'); sfx('click'); return; } if (stage.riding) { ui.toast('Bé đang chơi, chờ chút nhé'); return; } if (stage.isHome()) { ui.toast('Bé đang ở nhà rồi'); return; } stage.walkHome(); ui.toast('Bé đang đi về nhà', 'good'); sfx('click'); },
+  'go-snow': () => { if (!stage) { ui.toast('Núi tuyết chỉ có ở chế độ 3D', 'bad'); return; } ui.close(); sfx('click'); travel(stage.zone === 'snow' ? 'home' : 'snow'); },
+  home: () => { if (!stage) return; if (stage.zone === 'snow') { sfx('click'); travel('home'); return; } if (stage.steering) { const drv = stage.driving; stage.walkHome(); ui.toast(drv ? 'Bé xuống xe rồi về nhà' : stage.rowing ? 'Bé chèo vào bờ rồi về nhà' : 'Bé lên bờ rồi về nhà', 'good'); sfx('click'); return; } if (stage.riding) { ui.toast('Bé đang chơi, chờ chút nhé'); return; } if (stage.isHome()) { ui.toast('Bé đang ở nhà rồi'); return; } stage.walkHome(); ui.toast('Bé đang đi về nhà', 'good'); sfx('click'); },
   tab: a => { const [m, t] = a.split(':'); ui.tab[m] = t; ui.renderModal(true); sfx('click'); },
   action: a => {
     if (stage && stage.riding) { ui.toast('Bé đang chơi, chờ chút nhé'); return; }

@@ -174,6 +174,18 @@ export function poseRig(rig, s) {
     const wv = Math.sin(t * 14) * 0.15;
     armLx = -0.7 + wv; armRx = -0.7 - wv; armLz = -0.25; armRz = 0.25; hx = -0.15; earDroop = -0.2;
     legL = -0.25; legR = -0.25;
+  } else if (s.ride === 'board') {
+    // snowboarding sideways: paws out for balance, tipping with the lean, head turned to look ahead;
+    // in the air the knees tuck up and the paws go high
+    const b = s.board || {}, lean = b.lean || 0, air = b.air ? 1 : 0, wob = Math.sin(t * 3.1) * 0.08;
+    armLz = -1.2 + lean * 0.5 - air * 0.35 + wob; armRz = 1.2 + lean * 0.5 + air * 0.35 + wob;
+    armLx = -0.25 - air * 0.3; armRx = -0.25 - air * 0.3;
+    legL = legR = -0.12 - air * 0.55; hy = 0.95; hx = -0.08; hz = -lean * 0.3;
+    earDroop = -0.3 - air * 0.15; tailY = Math.sin(t * 6) * 0.35;
+  } else if (s.ride === 'chair') {
+    // sitting on the chair lift: legs forward and dangling, paws on the bar, looking around
+    armLx = armRx = -0.8; armLz = 0.12; armRz = -0.12; legL = -1.25 + Math.sin(t * 2.2) * 0.12; legR = -1.25 - Math.sin(t * 2.2) * 0.12;
+    hy = Math.sin(t * 0.7) * 0.5;
   } else if (s.ride === 'sit') {
     armLx = -0.35; armRx = -0.35; legL = legR = -0.2;
   } else if (s.fishing) {

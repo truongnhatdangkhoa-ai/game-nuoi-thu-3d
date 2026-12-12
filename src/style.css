@@ -381,3 +381,6 @@ h4.lose { color: #a83a2a; font-size: 40u; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .park-go .row-btns { display: flex; gap: 10u; justify-content: center; flex-wrap: wrap; margin-top: 6u; }
+
+.zone-fade { position: absolute; inset: 0; background: #eef5ff; opacity: 0; pointer-events: none; transition: opacity .35s; z-index: 25; }
+.zone-fade.on { opacity: 1; pointer-events: auto; }

@@ -692,7 +692,9 @@ export function buildWorld(THREE, opt = {}) {
     col.push(c.r, c.g, c.b);
   }
   skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  scene.add(new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false })));
+  // drawn first and behind everything, so the dome can follow the camera anywhere (the snow mountain is far away)
+  const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  sky.name = 'sky'; sky.renderOrder = -1; scene.add(sky);
   scene.fog = new THREE.Fog(0xd9ecff, 28, 80);
 
   // lights

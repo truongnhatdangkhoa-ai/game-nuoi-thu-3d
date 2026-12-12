@@ -1,4 +1,5 @@
 // Small map in the corner: a top-down picture of the garden, an arrow for the pet and the camera's view.
+const SNOW_LABELS = [['Nhà gỗ', 17, -153], ['Cáp treo', -28, -166], ['Đỉnh dốc', -12, -324], ['Dốc nhảy', 1, -213], ['Rừng thông', 30, -260]];
 const LABELS = [['Nhà', -5.6, -4.2], ['Nông trại', 18, 7], ['Ao', -17, 7], ['Sân chơi', 0, 19], ['Khu vui chơi', 0, 33.5], ['Tàu lượn', -12, 58], ['Hồ bơi', 15, 51.5], ['Trượt nước', 18, 63]];
 
 export class Minimap {
@@ -28,7 +29,7 @@ export class Minimap {
       const off = document.createElement('canvas'); off.width = m.w; off.height = m.h;
       const ox = off.getContext('2d'); if (!ox) throw new Error('no 2d');
       ox.putImageData(new ImageData(m.data, m.w, m.h), 0, 0);
-      this.img = off; this.m = m;
+      this.img = off; this.m = m; this.zone = m.zone || 'home';
       this.el.classList.remove('hidden');
     } catch (e) { console.warn('Không vẽ được bản đồ', e); this.el.classList.add('hidden'); }
   }
@@ -48,10 +49,11 @@ export class Minimap {
     if (!W || !H) return;
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const g = this.ctx, info = st.mapInfo(), k = W / 176;
+    if ((info.zone || 'home') !== this.zone) { this.build(); if (!this.img) return; }
     g.drawImage(this.img, 0, 0, W, H);
     // labels
     g.font = `800 ${Math.round(11 * k)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3 * k; g.strokeStyle = 'rgba(30,40,60,.85)'; g.fillStyle = '#fff';
-    for (const [t, x, z] of LABELS) { const [px, py] = this.toMap(x, z, W, H); g.strokeText(t, px, py); g.fillText(t, px, py); }
+    for (const [t, x, z] of (this.zone === 'snow' ? SNOW_LABELS : LABELS)) { const [px, py] = this.toMap(x, z, W, H); g.strokeText(t, px, py); g.fillText(t, px, py); }
     // the spot the pet is walking to
     if (info.target) { const [tx, ty] = this.toMap(info.target.x, info.target.z, W, H); g.beginPath(); g.arc(tx, ty, 4 * k, 0, 7); g.strokeStyle = '#ffe066'; g.lineWidth = 2 * k; g.stroke(); }
     // the other pets: small coloured dots

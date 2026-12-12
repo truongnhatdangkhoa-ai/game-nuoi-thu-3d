@@ -7,6 +7,7 @@ import { SLIDE_START } from './layouts.js';
 import { PET_MODELS, PROP_MODELS } from './models.js';
 import { rigModel, poseRig } from './rig.js';
 import { Crowd } from './npcs.js';
+import { SNOW, snowH, snowGrad, snowU, buildSnow } from './snow.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
@@ -86,7 +87,7 @@ function occPatch(root, skip) {
 
 // Small canvas textures for floating effects. Falls back to plain colours without a DOM.
 function makeTextures() {
-  const kinds = ['heart', 'star', 'bubble', 'z', 'note', 'crumb', 'sparkle', 'drop'];
+  const kinds = ['heart', 'star', 'bubble', 'z', 'note', 'crumb', 'sparkle', 'drop', 'puff'];
   const out = {};
   const hasDom = typeof document !== 'undefined' && document.createElement;
   for (const k of kinds) {
@@ -118,6 +119,9 @@ function makeTextures() {
       x.fillRect(31, 10, 6, 38); x.beginPath(); x.moveTo(31, 10); x.quadraticCurveTo(52, 14, 50, 30); x.lineTo(37, 22); x.fill();
     } else if (k === 'crumb') {
       x.fillStyle = '#a8632e'; x.beginPath(); x.arc(32, 32, 16, 0, 7); x.fill();
+    } else if (k === 'puff') {
+      const g = x.createRadialGradient(32, 32, 2, 32, 32, 30); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.55, 'rgba(240,248,255,0.75)'); g.addColorStop(1, 'rgba(230,242,255,0)');
+      x.fillStyle = g; x.beginPath(); x.arc(32, 32, 30, 0, 7); x.fill();
     } else if (k === 'drop') {
       x.fillStyle = '#5ec8ff'; x.strokeStyle = '#fff'; x.lineWidth = 4;
       x.beginPath(); x.moveTo(32, 6); x.quadraticCurveTo(54, 36, 32, 56); x.quadraticCurveTo(10, 36, 32, 6); x.stroke(); x.fill();
@@ -126,7 +130,7 @@ function makeTextures() {
   }
   return out;
 }
-const FALLBACK = { heart: 0xff4f8a, star: 0xffd23f, sparkle: 0xffffff, bubble: 0xbfe8ff, z: 0x6b5bd8, note: 0x3d8bfd, crumb: 0xa8632e, drop: 0x5ec8ff };
+const FALLBACK = { heart: 0xff4f8a, star: 0xffd23f, sparkle: 0xffffff, bubble: 0xbfe8ff, z: 0x6b5bd8, note: 0x3d8bfd, crumb: 0xa8632e, drop: 0x5ec8ff, puff: 0xffffff };
 
 function buildProps() {
   const { mk, S, Cy, T, G, B, Co } = kit(THREE);
@@ -159,7 +163,18 @@ function buildProps() {
   const haloMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0xffb000, emissiveIntensity: 0.8, roughness: 0.3 });
   mk(halo, T(0.5, 0.06), haloMat, [0, 0, 0], [Math.PI / 2, 0, 0]).castShadow = false;
   for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; mk(halo, Co(0.08, 0.22, 4), haloMat, [Math.cos(a) * 0.5, 0.12, Math.sin(a) * 0.5]).castShadow = false; }
-  return { bowl, ball, tub, dumb, egg, aura, halo };
+  // snowboard, along the pet's sideways axis (x), its top at the pet's feet
+  const board = G(null);
+  mk(board, B(3.3, 0.16, 1.25), 0xff5f99, [0, -0.08, 0]);
+  for (const s of [-1, 1]) {
+    mk(board, Cy(0.625, 0.625, 0.16, 28), 0xff5f99, [s * 1.65, 0.0, 0], [0, 0, s * 0.18]);
+    mk(board, B(0.5, 0.17, 1.27), 0xffffff, [s * 0.95, -0.08, 0]);
+    mk(board, B(0.55, 0.22, 1.0), 0x2b2b33, [s * 0.55, 0.05, 0]);
+    mk(board, B(0.12, 0.45, 1.0), 0x2b2b33, [s * 0.55 + s * 0.27, 0.2, 0]);
+  }
+  mk(board, B(3.3, 0.04, 0.3), 0x3fb8ff, [0, 0.01, 0]);
+  board.visible = false;
+  return { bowl, ball, tub, dumb, egg, aura, halo, board };
 }
 
 // Live farm plots: soil, a lock for unopened plots, crops that grow with the save.
@@ -206,7 +221,7 @@ export class Stage {
     this.block = w.block; this.bounds = w.bounds;
     this.park = w.park;
     this.south = w.park.south;
-    this.drawGroups = mergeStatic(this.scene, [this.ww, w.fall, w.park.carousel, w.park.wheel, w.park.trampMat, ...w.park.south.cars, ...Object.values(w.flora)]);
+    this.drawGroups = mergeStatic(this.scene, [w.scene.getObjectByName('sky'), this.ww, w.fall, w.park.carousel, w.park.wheel, w.park.trampMat, ...w.park.south.cars, ...Object.values(w.flora)]);
     // built-in trees and mushrooms stay (merged) until their Meshy model is ready, and if it fails
     this.flora = w.flora; this.spots = w.spots;
     for (const k in w.flora) this.drawGroups += mergeStatic(w.flora[k], []);
@@ -243,6 +258,16 @@ export class Stage {
     occPatch(this.scene, this.occSkip);
     this.buildPondFish();
     this.wakes = [];
+    // the snow mountain: a map of its own far to the north, shown instead of the garden while the pet is there
+    this.sky = this.scene.getObjectByName('sky');
+    this.hemi = this.scene.children.find(o => o.isHemisphereLight);
+    this.homeObjs = this.scene.children.filter(o => !o.isLight && o !== this.sun.target && o !== this.pen && o !== this.marker && o !== this.props.egg && o !== this.sky);
+    this.snow = buildSnow(THREE, { low: this.low });
+    this.drawGroups += mergeStatic(this.snow.stat, []);
+    occPatch(this.snow.group, [this.snow.terrain, this.snow.flakes]);
+    this.snow.group.visible = false; this.scene.add(this.snow.group);
+    this.zone = 'home'; this.homeBlock = this.block; this.homeBounds = this.bounds;
+    this.props.board.visible = false; this.petRoot.add(this.props.board);
     // other pets run by the computer, who play around the map like players do
     this.crowd = opts.crowd === false ? null : new Crowd(this, this.low ? 6 : 10);
   }
@@ -310,6 +335,7 @@ export class Stage {
   // Which plot, or the pond, is under the screen point. null when neither.
   pickSpot(nx, ny) {
     this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+    if (this.zone === 'snow') { const h = this.snowHit(); return h && this.rideAt(h.x, h.z) ? { type: 'ride', id: 'board' } : null; }
     const hits = this.raycaster.intersectObjects(this.plots.map(p => p.hit), false);
     if (hits.length) return { type: 'plot', i: hits[0].object.userData.plot };
     if (this.raycaster.intersectObjects(this.south.cars, true).length) return { type: 'ride', id: 'coaster' };
@@ -322,6 +348,7 @@ export class Stage {
   }
   // Which ride a ground point is on, or null.
   rideAt(x, z) {
+    if (this.zone === 'snow') { const L = SNOW.lift; return Math.abs(x - L.x) < 4 && Math.abs(z - L.zb) < 3.5 ? 'board' : null; }
     for (const [id, r] of Object.entries(RIDES)) if (Math.hypot(x - r.x, z - r.z) < r.r + 0.2) return id;
     for (const [id, r] of Object.entries(SOUTH_RIDES)) if (r.r && Math.hypot(x - r.x, z - r.z) < r.r) return id;
     if (inPool(x, z, -0.6)) return 'pool';
@@ -345,6 +372,7 @@ export class Stage {
   // instead of straight through hedges and rides. Returns the waypoints, ending at (x, z).
   route(x, z, from) {
     const V = (a, b) => new THREE.Vector3(a, 0, b), p = from || this.pen.position;
+    if (this.zone === 'snow') return [V(x, z)];
     // the deck behind the pool (where the loungers are) is reached round the pool's east end
     const behind = (px, pz) => pz > 55.3 && px > 8.5 && px < 23.4;
     if (behind(p.x, p.z) !== behind(x, z)) {
@@ -386,6 +414,7 @@ export class Stage {
       this.goTo(pts, Math.PI / 2, arrive, fail); return;
     }
     if (id === 'bumper') { const pts = this.route(BUMPER.stand.x, BUMPER.stand.z); this.goTo(pts, 0, arrive, fail); return; }
+    if (id === 'board') { if (this.zone !== 'snow') { fail && fail(); return; } const L = SNOW.lift.stand; this.goTo([new THREE.Vector3(L.x, 0, L.z)], Math.PI, arrive, fail); return; }
     if (id === 'boat') { const b = this.boatSpot(); if (!b) { fail && fail(); return; } const s = this.shoreOf(b.x, b.z); this.goTo(this.pondWalk(s.x, s.z), Math.atan2(b.x - s.x, b.z - s.z), arrive, fail); return; }
     const r = RIDES[id] || SOUTH_RIDES[id];
     const pts = this.route(r.stand.x, r.stand.z);
@@ -400,6 +429,7 @@ export class Stage {
     if (id === 'lounger') return this.startLounger(done);
     if (id === 'bumper') return this.startBumper(done);
     if (id === 'boat') return this.startBoat(done);
+    if (id === 'board') return this.startBoard(done);
     this.cancelGo(); this.walk.keys.clear(); this.marker.visible = false;
     const st = { id, t: 0, phase: 'on', done, from: this.pen.position.clone(), turned: 0, bounces: 0 };
     if (id === 'carousel') {
@@ -428,6 +458,7 @@ export class Stage {
     if (this.rideState.id === 'lounger') { this.stepLounger(dt); return; }
     if (this.rideState.id === 'bumper') { this.stepBumper(dt); return; }
     if (this.rideState.id === 'boat') { this.stepBoat(dt); return; }
+    if (this.rideState.id === 'board') { this.stepBoard(dt); return; }
     const st = this.rideState, P = this.park, pen = this.pen.position, v = new THREE.Vector3();
     st.t += dt;
     const hop = 0.7, base = PET_SCALE;
@@ -494,15 +525,17 @@ export class Stage {
   get driving() { const s = this.rideState; return !!s && s.id === 'bumper' && s.phase === 'free'; }
   // swimming or driving a bumper car: the player steers, and a tap outside gets the pet out
   get rowing() { const s = this.rideState; return !!s && s.id === 'boat' && s.phase === 'free'; }
-  get steering() { return this.swimming || this.driving || this.rowing; }
+  get boarding() { const s = this.rideState; return !!s && s.id === 'board' && s.phase === 'free'; }
+  get steering() { return this.swimming || this.driving || this.rowing || this.boarding; }
   steerTap(nx, ny) {
     if (this.swimming) return this.swimTap(nx, ny);
+    if (this.boarding) { this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera); const h = this.snowHit(); return h ? this.boardToPoint(h.x, h.z) : null; }
     if (!this.driving && !this.rowing) return null;
     this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
     const hit = new THREE.Vector3(); if (!this.raycaster.ray.intersectPlane(this.ground, hit)) return null;
     return this.rowing ? this.rowToPoint(hit.x, hit.z) : this.driveToPoint(hit.x, hit.z);
   }
-  steerToPoint(x, z) { return this.swimming ? this.swimToPoint(x, z) : this.driving ? this.driveToPoint(x, z) : this.rowing ? this.rowToPoint(x, z) : null; }
+  steerToPoint(x, z) { return this.boarding ? this.boardToPoint(x, z) : this.swimming ? this.swimToPoint(x, z) : this.driving ? this.driveToPoint(x, z) : this.rowing ? this.rowToPoint(x, z) : null; }
 
   // ---------- pool lounger: hop on, lie back in the sun for a while, hop off ----------
   startLounger(done) {
@@ -750,6 +783,237 @@ export class Stage {
       if (L.walk) this.walkRoute(L.x, L.z);
     }
   }
+  // ---------- the snow mountain ----------
+  // Where the screen ray (already set from the camera) meets the snowy ground, or null.
+  snowHit() {
+    const h = this.raycaster.intersectObject(this.snow.terrain, false);
+    return h.length ? h[0].point.clone() : null;
+  }
+  // Go to the snow mountain ('snow') or back to the garden ('home'). The pet appears at the arrival spot.
+  setZone(z) {
+    if (z === this.zone || this.rideState) return false;
+    if (this.fishing) this.fishStop();
+    const snow = z === 'snow', w = this.walk, pen = this.pen.position;
+    this.zone = z;
+    for (const o of this.homeObjs) { if (snow) { o.userData.zv = o.visible; o.visible = false; } else o.visible = o.userData.zv !== false; }
+    this.snow.group.visible = snow;
+    this.block = snow ? this.snow.block : this.homeBlock; this.bounds = snow ? SNOW.bounds : this.homeBounds;
+    this.scene.fog.color.set(snow ? 0xe4eefa : 0xd9ecff);
+    // a cooler, hazier sky over the mountain (its low half shows below the far ridges)
+    if (this.sky) {
+      const col = this.sky.geometry.attributes.color, pos = this.sky.geometry.attributes.position;
+      if (!this.skyHome) this.skyHome = col.array.slice();
+      if (snow) {
+        const top = new THREE.Color(0x6aa8ec), mid = new THREE.Color(0xc4dcf5), hor = new THREE.Color(0xe4eefa), c = new THREE.Color();
+        for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / 120; if (y > 0.2) c.copy(mid).lerp(top, Math.min(1, (y - 0.2) / 0.6)); else c.copy(hor).lerp(mid, Math.max(0, y / 0.2)); col.setXYZ(i, c.r, c.g, c.b); }
+      } else col.array.set(this.skyHome);
+      col.needsUpdate = true;
+    }
+    if (this.hemi) this.hemi.groundColor.set(snow ? 0xc4d4ec : 0x6a9a4a);
+    this.cancelGo(); w.target = null; w.path = []; w.keys.clear(); w.moving = false; w.idle = -3; this.marker.visible = false;
+    if (snow) pen.set(SNOW.arrive.x, snowH(SNOW.arrive.x, SNOW.arrive.z) + 0.02, SNOW.arrive.z); else pen.copy(PET_POS);
+    this.camPiv.copy(pen);
+    // at the mountain the camera looks up the slope, at home the usual way; the pet faces that way too
+    const d = Math.atan2(Math.sin(-this.yawTarget), Math.cos(-this.yawTarget));
+    this.yawTarget += d; this.yaw = this.yawTarget;
+    this.overview = false; this.distTarget = snow ? 1.25 : 1; this.pitch = null; this.pitchTarget = null;
+    w.face = snow ? Math.PI : 0; this.petRoot.rotation.set(0, w.face - this.pen.rotation.y, 0);
+    this.pen.updateMatrixWorld();
+    this.placeCamera();
+    return true;
+  }
+  // Ride the chair lift up, then snowboard down under the player's control.
+  startBoard(done) {
+    if (this.zone !== 'snow') return false;
+    this.cancelGo(); this.walk.keys.clear(); this.marker.visible = false;
+    const st = { id: 'board', t: 0, phase: 'wait', done, from: this.pen.position.clone(), chair: -1, k: 0.92, h: 0, vx: 0, vz: 0, y: 0, vy: 0, air: false, airT: 0, spin: 0, lean: 0, hdot: 0, target: null, still: 0, sprayT: 0, bonk: 0, stats: { jumps: 0, spins: 0, top: 0, best: 0 } };
+    st.dist0 = this.distTarget; st.pitch0 = this.pitchTarget;
+    if (!this.overview) { this.distTarget = 1.2; this.pitchTarget = 0.38; }
+    this.walk.face = Math.PI;
+    this.rideState = st;
+    return true;
+  }
+  // Tap while boarding: steer toward that point on the snow.
+  boardToPoint(x, z) {
+    const st = this.rideState; if (!this.boarding) return null;
+    st.target = new THREE.Vector3(x, 0, z);
+    this.marker.position.set(x, snowH(x, z) + 0.1, z); this.marker.visible = true; this.marker.userData.t = 0;
+    return 'steer';
+  }
+  // Stop boarding now (the home button): the pet steps off where it is.
+  endBoard() {
+    const st = this.rideState; if (!st || st.id !== 'board') return;
+    const pen = this.pen.position;
+    if (st.phase === 'lift' || st.phase === 'on' || st.phase === 'wait') { const s = SNOW.lift.stand; pen.set(s.x, 0, s.z); }
+    if (st.phase === 'hop') { pen.x = SNOW.start.x; pen.z = SNOW.start.z; }
+    pen.y = snowH(pen.x, pen.z) + 0.02;
+    this.finishBoard(st);
+  }
+  finishBoard(st) {
+    this.props.board.visible = false; this.pen.scale.setScalar(PET_SCALE);
+    const face = st.phase === 'free' || st.phase === 'off' ? st.h : Math.PI;
+    this.petRoot.quaternion.identity(); this.petRoot.rotation.set(0, face - this.pen.rotation.y, 0);
+    this.rideState = null; this.marker.visible = false;
+    if (!this.overview && st.dist0 != null) { this.distTarget = st.dist0; this.pitchTarget = st.pitch0; }
+    const w = this.walk; w.face = face; w.idle = -3; w.moving = false;
+    if (st.done) st.done(st.stats);
+  }
+  stepBoard(dt) {
+    const st = this.rideState, pen = this.pen.position, L = this.snow.lift, base = PET_SCALE, v = new THREE.Vector3(), dir = new THREE.Vector3();
+    st.t += dt; this.walk.moving = false;
+    const face = a => { this.petRoot.quaternion.identity(); this.petRoot.rotation.set(0, Math.atan2(Math.sin(a - this.pen.rotation.y), Math.cos(a - this.pen.rotation.y)), 0); };
+    const seat = out => { L.seat(st.chair, this.t, out, dir); out.y -= 0.4; return out; };
+    if (st.phase === 'wait') {
+      // the next chair that will reach the boarding spot as the pet hops in
+      const s0 = 1.0, lead = L.speed * 0.6;
+      for (let i = 0; i < L.count; i++) {
+        const gap = (((L.chairS(i, this.t) - (s0 - lead)) % L.loop) + L.loop) % L.loop;
+        if (gap < L.speed * dt * 1.5) { st.chair = i; st.phase = 'on'; st.t = 0; st.from = pen.clone(); break; }
+      }
+      face(Math.PI);
+      return;
+    }
+    if (st.phase === 'on' || st.phase === 'lift') {
+      seat(v);
+      const a = Math.atan2(dir.x, dir.z);
+      if (st.phase === 'on') {
+        const k = Math.min(1, st.t / 0.6);
+        pen.lerpVectors(st.from, v, k); pen.y += Math.sin(k * Math.PI) * 0.5;
+        this.pen.scale.setScalar(base * (1 + (st.k - 1) * k));
+        if (k >= 1) { st.phase = 'lift'; st.t = 0; st.fast = true; }
+      } else {
+        pen.copy(v);
+        this.chase(dir, dt * 2);
+        const s = ((L.chairS(st.chair, this.t) % L.loop) + L.loop) % L.loop;
+        if (s >= L.upLen - 1.0) { st.phase = 'hop'; st.t = 0; st.from = pen.clone(); st.fast = false; }
+      }
+      face(a);
+      return;
+    }
+    if (st.phase === 'hop') {
+      const S = SNOW.start, to = new THREE.Vector3(S.x, snowH(S.x, S.z) + 0.08, S.z), k = Math.min(1, st.t / 0.8);
+      const h0 = Math.atan2(0 - S.x, -298 - S.z);
+      pen.lerpVectors(st.from, to, k); pen.y += Math.sin(k * Math.PI) * 1.0;
+      this.pen.scale.setScalar(base * (st.k + (1 - st.k) * k));
+      face(Math.PI + (h0 - Math.PI / 2 - Math.PI) * k);
+      this.chase(new THREE.Vector3(Math.sin(h0), 0, Math.cos(h0)), dt * 2);
+      if (k >= 1) {
+        st.phase = 'free'; st.t = 0; st.h = h0; st.vx = Math.sin(h0) * 2; st.vz = Math.cos(h0) * 2; st.y = to.y - 0.08; st.vy = 0; st.fast = true;
+        this.props.board.visible = true; this.burst('sparkle', 6, 2);
+        if (!this.overview) { this.distTarget = 1.1; this.pitchTarget = 0.36; }
+      }
+      return;
+    }
+    if (st.phase === 'free') {
+      const keys = this.walk.keys;
+      let turn = 0, push = 0, brake = 0;
+      const sp0 = Math.hypot(st.vx, st.vz);
+      if (keys.size) {
+        turn = (keys.has('left') ? 1 : 0) - (keys.has('right') ? 1 : 0); push = keys.has('up') ? 1 : 0; brake = keys.has('down') ? 1 : 0;
+        st.target = null; this.marker.visible = false;
+      } else if (st.target) {
+        const tx = st.target.x - pen.x, tz = st.target.z - pen.z, dist = Math.hypot(tx, tz);
+        const d = Math.atan2(Math.sin(Math.atan2(tx, tz) - st.h), Math.cos(Math.atan2(tx, tz) - st.h));
+        if (dist < 2.2 || (Math.abs(d) > 2.3 && sp0 > 3)) { st.target = null; this.marker.visible = false; }
+        else { turn = THREE.MathUtils.clamp(d * 2.2, -1, 1); if (sp0 < 4.5 && Math.abs(d) < 0.9) push = 1; }
+      }
+      const n = Math.max(1, Math.ceil(dt * 60)), h = dt / n;
+      for (let i = 0; i < n; i++) this.boardPhysics(st, h, turn, push, brake);
+      const sp = Math.hypot(st.vx, st.vz);
+      st.stats.top = Math.max(st.stats.top, sp);
+      pen.y = st.y + 0.06;
+      this.boardOrient(st, dt);
+      // the camera swings round behind the board
+      if (sp > 1.2) this.chase(new THREE.Vector3(st.vx, 0, st.vz), dt * 2.6);
+      if (!this.overview) this.distTarget = 1.05 + Math.min(0.35, sp * 0.02);
+      // snow spray from the board's edge when it carves or brakes
+      st.sprayT -= dt;
+      if (!st.air && st.sprayT <= 0 && sp > 2.5 && (Math.abs(turn) > 0.3 || brake || sp > 9)) {
+        st.sprayT = brake ? 0.03 : 0.06;
+        for (let k = 0; k < 2; k++) this.spawn('puff', new THREE.Vector3(pen.x - st.vx * 0.04 + (Math.random() - 0.5) * 0.5, pen.y + 0.1, pen.z - st.vz * 0.04 + (Math.random() - 0.5) * 0.5), new THREE.Vector3(-st.vx * 0.15 + (Math.random() - 0.5) * 1.5, 1.2 + Math.random(), -st.vz * 0.15 + (Math.random() - 0.5) * 1.5), 0.7, 0.35 + Math.random() * 0.3, true);
+      }
+      // stopped on the flat at the bottom: the run is over
+      const idle = !push && !turn && !st.target;
+      if (!st.air && snowU(pen.z) < 0.03 && sp < 0.8 && idle) { st.still += dt; if (st.still > 0.8) { st.phase = 'off'; st.t = 0; st.from = pen.clone(); st.fast = false; } } else st.still = 0;
+      return;
+    }
+    // off: step off the board and pick it up
+    const k = Math.min(1, st.t / 0.6);
+    pen.copy(st.from); pen.y += Math.sin(k * Math.PI) * 0.5;
+    if (k >= 1) { pen.y = snowH(pen.x, pen.z) + 0.02; this.burst('heart', 4, 3); this.finishBoard(st); }
+  }
+  // One small physics step on the board: gravity down the slope, the edge's grip, pushing, braking, jumps and bumps.
+  boardPhysics(st, dt, turn, push, brake) {
+    const G = 13, pen = this.pen.position, g = snowGrad(pen.x, pen.z, this._g || (this._g = {}));
+    st.hdot = turn * (st.air ? 1.3 : 2.3); st.h += st.hdot * dt;
+    let dx = Math.sin(st.h), dz = Math.cos(st.h), vx = st.vx, vz = st.vz;
+    if (!st.air) {
+      const k = 1 / (1 + g.x * g.x + g.z * g.z);
+      vx -= G * g.x * k * dt; vz -= G * g.z * k * dt;
+      let f = vx * dx + vz * dz, l = vx * dz - vz * dx;
+      l *= Math.exp(-dt * 7);
+      if (push && f < 7) f += 6 * dt;
+      // the flat at the bottom is soft, unpisted snow that slows the board down
+      const fr = (brake ? 7 : snowU(pen.z) < 0.04 && !push ? 2.6 : 0.35) * dt; f = Math.abs(f) <= fr ? 0 : f - Math.sign(f) * fr;
+      // sliding backwards: the pet swings the board round to go forwards
+      if (f < -0.4 && !brake) { st.h += Math.PI; dx = -dx; dz = -dz; f = -f; l = -l; }
+      vx = dx * f + dz * l; vz = dz * f - dx * l;
+    }
+    let sp = Math.hypot(vx, vz);
+    const drag = 1 - Math.min(0.5, 0.012 * sp * dt); vx *= drag; vz *= drag; sp *= drag;
+    if (sp > 17) { vx *= 17 / sp; vz *= 17 / sp; }
+    let nx = pen.x + vx * dt, nz = pen.z + vz * dt;
+    // trees, the lodge, the lift towers and the snowmen
+    if (st.y < snowH(nx, nz) + 2.2) for (const o of this.block) {
+      const ox = nx - o.x, oz = nz - o.z, rr = o.r + 0.35, d2 = ox * ox + oz * oz;
+      if (d2 >= rr * rr) continue;
+      const d = Math.sqrt(d2) || 0.001, ux = ox / d, uz = oz / d, vn = vx * ux + vz * uz;
+      nx = o.x + ux * rr; nz = o.z + uz * rr;
+      if (vn < 0) {
+        vx -= ux * vn * 1.5; vz -= uz * vn * 1.5; vx *= 0.55; vz *= 0.55;
+        if (-vn > 2 && st.bonk <= 0) { st.bonk = 0.8; for (let i = 0; i < 4; i++) this.spawn('star', new THREE.Vector3(pen.x, pen.y + 1.1, pen.z), new THREE.Vector3((Math.random() - 0.5) * 2, 1.5, (Math.random() - 0.5) * 2), 0.9, 0.3, true); }
+      }
+    }
+    st.bonk -= dt;
+    const b = this.bounds;
+    if (nx < b.minX || nx > b.maxX) { nx = THREE.MathUtils.clamp(nx, b.minX, b.maxX); vx = 0; }
+    if (nz < b.minZ || nz > b.maxZ) { nz = THREE.MathUtils.clamp(nz, b.minZ, b.maxZ); vz = 0; }
+    const gy = snowH(nx, nz);
+    if (!st.air) {
+      // the ground falls away faster than the pet can drop: it takes off
+      const fall = st.y + st.vy * dt - 0.5 * G * dt * dt;
+      if (fall > gy + 0.03) { st.air = true; st.airT = 0; st.vy -= G * dt; st.y = fall; }
+      else { st.vy = (gy - st.y) / dt; st.y = gy; }
+    } else {
+      st.vy -= G * dt; st.y += st.vy * dt; st.airT += dt;
+      if (st.airT > 0.22) st.spin += dt * 8.5;
+      if (st.y <= gy) {
+        st.air = false; st.y = gy; st.vy = 0; vx *= 0.94; vz *= 0.94;
+        if (st.airT > 0.4) {
+          st.stats.jumps++; st.stats.best = Math.max(st.stats.best, st.airT);
+          const spun = st.spin > 5.0; if (spun) st.stats.spins++;
+          for (let i = 0; i < (spun ? 10 : 5); i++) this.spawn('star', new THREE.Vector3(nx, gy + 1.2, nz), new THREE.Vector3((Math.random() - 0.5) * 3, 1.5 + Math.random() * 1.5, (Math.random() - 0.5) * 3), 1.0, 0.35, true);
+          for (let i = 0; i < 6; i++) this.spawn('puff', new THREE.Vector3(nx + (Math.random() - 0.5), gy + 0.15, nz + (Math.random() - 0.5)), new THREE.Vector3((Math.random() - 0.5) * 3, 1 + Math.random(), (Math.random() - 0.5) * 3), 0.8, 0.5, true);
+          if (this.onJump) this.onJump(st.airT, spun);
+        }
+        st.spin = Math.atan2(Math.sin(st.spin), Math.cos(st.spin));
+      }
+    }
+    if (!st.air && Math.abs(st.spin) > 1e-3) st.spin *= Math.max(0, 1 - dt * 12);
+    st.vx = vx; st.vz = vz; pen.x = nx; pen.z = nz;
+  }
+  // Stand sideways on the board, tilted with the slope and leaning into turns; spin in the air.
+  boardOrient(st, dt) {
+    const g = snowGrad(this.pen.position.x, this.pen.position.z, this._g2 || (this._g2 = {}));
+    const sp = Math.hypot(st.vx, st.vz), up = new THREE.Vector3(0, 1, 0);
+    const n = st.air ? up.clone() : new THREE.Vector3(-g.x, 1, -g.z).normalize();
+    const want = THREE.MathUtils.clamp(st.hdot * sp * 0.05, -0.55, 0.55);
+    st.lean += (want - st.lean) * Math.min(1, dt * 6);
+    const tgt = n.add(new THREE.Vector3(Math.cos(st.h), 0, -Math.sin(st.h)).multiplyScalar(st.lean)).normalize();
+    const nq = this._nq || (this._nq = new THREE.Vector3(0, 1, 0)); nq.lerp(tgt, Math.min(1, dt * 10)).normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(up, nq).multiply(new THREE.Quaternion().setFromAxisAngle(up, st.h - Math.PI / 2 + st.spin));
+    this.petRoot.quaternion.copy(this.pen.quaternion.clone().invert().multiply(q));
+  }
   addWake(x, z) {
     const m = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.02, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false }));
     m.rotation.x = -Math.PI / 2; m.position.set(x, 0.12, z); this.scene.add(m); this.wakes.push({ m, age: 0 });
@@ -951,7 +1215,8 @@ export class Stage {
     const w = this.walk;
     w.keys.clear(); w.path = points.slice(1); w.target = points[0].clone(); w.stuck = 0;
     w.arrive = arrive; w.fail = fail || null; w.arriveFace = face;
-    this.marker.position.set(points[points.length - 1].x, 0.08, points[points.length - 1].z); this.marker.visible = true; this.marker.userData.t = 0;
+    const last = points[points.length - 1];
+    this.marker.position.set(last.x, this.zone === 'snow' ? snowH(last.x, last.z) + 0.1 : 0.08, last.z); this.marker.visible = true; this.marker.userData.t = 0;
   }
   // Drop a planned trip. Only a trip that got stuck tells the caller.
   cancelGo(notify = false) { const w = this.walk, f = w.fail; w.path = []; w.arrive = null; w.fail = null; if (notify && f) f(); }
@@ -959,6 +1224,10 @@ export class Stage {
     const p = FARM_PLOTS[i], pen = this.pen.position, pts = [];
     const inside = pen.x > 13 && pen.x < 23.5 && pen.z > 1.6 && pen.z < 12.3;
     if (!inside) pts.push(new THREE.Vector3(12.0, 0, THREE.MathUtils.clamp(p.z, 2.6, 11)));
+    // the little fence east of the house stands between home and the farm: go round its west end
+    if (!inside) { const q = pts[0], cr = (ax, az, bx, bz, cx, cz) => (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+      const F = [3.4, 1.2, 7.4, -0.6], s1 = cr(F[0], F[1], F[2], F[3], pen.x, pen.z), s2 = cr(F[0], F[1], F[2], F[3], q.x, q.z), s3 = cr(pen.x, pen.z, q.x, q.z, F[0], F[1]), s4 = cr(pen.x, pen.z, q.x, q.z, F[2], F[3]);
+      if (s1 * s2 < 0 && s3 * s4 < 0) pts.unshift(new THREE.Vector3(2.9, 0, 2.2)); }
     pts.push(new THREE.Vector3(p.x - 1.35, 0, p.z));
     this.goTo(pts, Math.PI / 2, arrive, fail);
   }
@@ -1292,6 +1561,7 @@ export class Stage {
     off.multiplyScalar(this.camZoom);
     cam.position.copy(piv).add(off);
     if (cam.position.y < 0.35) cam.position.y = 0.35;
+    if (this.zone === 'snow') { const gy = snowH(cam.position.x, cam.position.z) + 0.7; if (cam.position.y < gy) cam.position.y = gy; }
     // look a little ahead of the pet as designed; looking down from high up, look straight at it
     const high = THREE.MathUtils.clamp((this.pitch - e0) / (1.4 - e0), 0, 1), far = THREE.MathUtils.clamp((this.dist - 1) / 3, 0, 1);
     const lk = look.clone().sub(PET_POS).multiplyScalar(K * (1 - 0.85 * Math.max(high, far))).applyAxisAngle(up, this.yaw).add(piv);
@@ -1299,7 +1569,7 @@ export class Stage {
     cam.lookAt(lk);
     // push the fog back and widen the sun's shadow when far away
     const d = off.length(), fog = this.scene.fog;
-    if (fog) { const extra = Math.max(0, d - r0 * 1.2); fog.near = 28 + extra; fog.far = 80 + extra * 1.3; }
+    if (fog) { const extra = Math.max(0, d - r0 * 1.2), sn = this.zone === 'snow'; fog.near = (sn ? 40 : 28) + extra; fog.far = (sn ? 175 : 80) + extra * 1.3; }
     const sk = THREE.MathUtils.clamp(d / (r0 * 1.6), 1, 2.8);
     if (this.sun && Math.abs(sk - this.shadowK) > 0.05) {
       this.shadowK = sk; const sc = this.sun.shadow.camera, e = 13 * sk;
@@ -1328,8 +1598,9 @@ export class Stage {
   // Walk to the ground point under the screen point (nx, ny in -1..1). Returns false when off the map.
   walkTo(nx, ny) {
     this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
-    const hit = new THREE.Vector3();
-    if (!this.raycaster.ray.intersectPlane(this.ground, hit)) return false;
+    let hit = new THREE.Vector3();
+    if (this.zone === 'snow') { hit = this.snowHit(); if (!hit) return false; }
+    else if (!this.raycaster.ray.intersectPlane(this.ground, hit)) return false;
     const b = this.bounds;
     if (hit.x < b.minX - 1 || hit.x > b.maxX + 1 || hit.z < b.minZ - 1 || hit.z > b.maxZ + 1) return false;
     hit.x = THREE.MathUtils.clamp(hit.x, b.minX, b.maxX); hit.z = THREE.MathUtils.clamp(hit.z, b.minZ, b.maxZ);
@@ -1337,10 +1608,10 @@ export class Stage {
     this.walkRoute(hit.x, hit.z);
     return true;
   }
-  walkHome() { if (this.rowing) { this.rowToPoint(PET_POS.x, PET_POS.z); this.marker.visible = false; return; } if (this.driving) { this.leaveBumper(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } if (this.swimming) { this.leavePool(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } this.cancelGo(); this.walkRoute(PET_POS.x, PET_POS.z, false); }
+  walkHome() { if (this.zone === 'snow') { if (this.rideState && this.rideState.id === 'board') this.endBoard(); this.cancelGo(); const a = SNOW.arrive; this.walkRoute(a.x, a.z, false); return; } if (this.rowing) { this.rowToPoint(PET_POS.x, PET_POS.z); this.marker.visible = false; return; } if (this.driving) { this.leaveBumper(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } if (this.swimming) { this.leavePool(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } this.cancelGo(); this.walkRoute(PET_POS.x, PET_POS.z, false); }
   setKey(k, down) { if (down) { if (!this.walk.keys.size) this.cancelGo(); this.walk.keys.add(k); this.walk.target = null; this.marker.visible = false; } else this.walk.keys.delete(k); }
   clearKeys() { this.walk.keys.clear(); }
-  isHome() { return Math.hypot(this.pen.position.x - PET_POS.x, this.pen.position.z - PET_POS.z) < 3; }
+  isHome() { if (this.zone === 'snow') return false; return Math.hypot(this.pen.position.x - PET_POS.x, this.pen.position.z - PET_POS.z) < 3; }
 
   stepWalk(dt) {
     const w = this.walk, pen = this.pen.position;
@@ -1374,7 +1645,7 @@ export class Stage {
       const b = this.bounds;
       nx = THREE.MathUtils.clamp(nx, b.minX, b.maxX); nz = THREE.MathUtils.clamp(nz, b.minZ, b.maxZ);
       // keep out of the pond, sliding along its edge
-      if (this.inWater(nx, nz)) { if (!this.inWater(nx, pen.z)) nz = pen.z; else if (!this.inWater(pen.x, nz)) nx = pen.x; else { nx = pen.x; nz = pen.z; } }
+      if (this.zone !== 'snow' && this.inWater(nx, nz)) { if (!this.inWater(nx, pen.z)) nz = pen.z; else if (!this.inWater(pen.x, nz)) nx = pen.x; else { nx = pen.x; nz = pen.z; } }
       const moved = Math.hypot(nx - pen.x, nz - pen.z);
       if (w.target && moved < step * 0.2) { w.stuck += dt; if (w.stuck > 0.5) { w.target = null; this.marker.visible = false; this.cancelGo(true); } } else w.stuck = 0;
       pen.x = nx; pen.z = nz;
@@ -1385,7 +1656,8 @@ export class Stage {
     }
     // stand on the plaza stones near home, on the grass elsewhere
     const onPlaza = Math.hypot(pen.x, pen.z) < 3.0, onBoards = this.inPond(pen.x, pen.z, 0.1) && this.onDock(pen.x, pen.z);
-    pen.y += ((onPlaza ? PET_POS.y : onBoards ? DOCK.top : 0.02) - pen.y) * Math.min(1, dt * 10);
+    if (this.zone === 'snow') pen.y = snowH(pen.x, pen.z) + 0.02;
+    else pen.y += ((onPlaza ? PET_POS.y : onBoards ? DOCK.top : 0.02) - pen.y) * Math.min(1, dt * 10);
     // turn to face where it walks
     const want = w.face - this.pen.rotation.y;
     let diff = Math.atan2(Math.sin(want - this.petRoot.rotation.y), Math.cos(want - this.petRoot.rotation.y));
@@ -1400,7 +1672,7 @@ export class Stage {
     const pivTo = this.overview ? new THREE.Vector3((this.bounds.minX + this.bounds.maxX) / 2, 0, (this.bounds.minZ + this.bounds.maxZ) / 2) : pen;
     const fast = this.rideState && this.rideState.fast && !this.overview;
     this.camPiv.lerp(pivTo, 1 - Math.pow(this.overview ? 0.15 : fast ? 0.00002 : 0.03, dt));
-    this.sun.position.set(this.camPiv.x - 8, 14, this.camPiv.z + 9); this.sun.target.position.copy(this.camPiv); this.sun.target.updateMatrixWorld();
+    this.sun.position.set(this.camPiv.x - 8, Math.max(0, this.camPiv.y) + 14, this.camPiv.z + 9); this.sun.target.position.copy(this.camPiv); this.sun.target.updateMatrixWorld();
   }
 
   // World point just above the pet's head, for the mood bubble.
@@ -1416,25 +1688,32 @@ export class Stage {
   // ---------- map ----------
   mapInfo() {
     const p = this.pen.position;
-    return { bounds: this.bounds, npcs: this.crowd ? this.crowd.dots() : [], x: p.x, z: p.z, heading: this.pen.rotation.y + this.petRoot.rotation.y, yaw: this.yaw, target: this.marker.visible ? this.marker.position : null };
+    const st = this.rideState, board = st && st.id === 'board' && (st.phase === 'free' || st.phase === 'off');
+    return { zone: this.zone, bounds: this.bounds, npcs: this.crowd && this.zone === 'home' ? this.crowd.dots() : [], x: p.x, z: p.z, heading: board ? st.h : this.pen.rotation.y + this.petRoot.rotation.y, yaw: this.yaw, target: this.marker.visible ? this.marker.position : null };
   }
   // A top-down picture of the map, w x h RGBA pixels, top row first (north up).
   renderMap(w, h) {
-    const b = this.bounds, m = 1.5;
-    const cam = new THREE.OrthographicCamera(b.minX - m, b.maxX + m, -(b.minZ - m), -(b.maxZ + m), 1, 200);
-    cam.position.set(0, 80, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
+    const b = this.bounds, m = 1.5, cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
+    // the same scale across and down, so the picture is not stretched
+    let hx = (b.maxX - b.minX) / 2 + m, hz = (b.maxZ - b.minZ) / 2 + m;
+    if (hx / hz < w / h) hx = hz * w / h; else hz = hx * h / w;
+    const cam = new THREE.OrthographicCamera(-hx, hx, hz, -hz, 1, 400);
+    cam.position.set(cx, 160, cz); cam.up.set(0, 0, -1); cam.lookAt(cx, 0, cz);
+    const flakes = this.snow && this.snow.flakes.visible; if (this.snow) this.snow.flakes.visible = false;
     const rt = new THREE.WebGLRenderTarget(w, h); rt.texture.colorSpace = THREE.SRGBColorSpace;
     const fog = this.scene.fog, hidden = [this.pen, this.marker, this.props.egg, ...(this.crowd ? this.crowd.list.flatMap(N => [N.g, N.tag].filter(Boolean)) : [])].filter(o => o.visible);
     this.scene.fog = null; hidden.forEach(o => { o.visible = false; });
-    const sun = this.sun.position.clone(), tgt = this.sun.target.position.clone();
+    const sun = this.sun.position.clone(), tgt = this.sun.target.position.clone(), si = this.sun.intensity;
+    // straight-down sun on bright snow washes out to beige: light the mountain map more softly, from the south-east
+    if (this.zone === 'snow') { this.sun.intensity = si * 0.7; this.sun.target.position.set(cx, 0, cz); this.sun.position.set(cx + 40, 160, cz + 60); this.sun.target.updateMatrixWorld(); }
     this.r.setRenderTarget(rt); this.r.render(this.scene, cam); this.r.setRenderTarget(null);
     const px = new Uint8Array(w * h * 4); this.r.readRenderTargetPixels(rt, 0, 0, w, h, px);
-    this.scene.fog = fog; hidden.forEach(o => { o.visible = true; });
-    this.sun.position.copy(sun); this.sun.target.position.copy(tgt);
+    this.scene.fog = fog; hidden.forEach(o => { o.visible = true; }); if (this.snow) this.snow.flakes.visible = flakes;
+    this.sun.position.copy(sun); this.sun.target.position.copy(tgt); this.sun.intensity = si; this.sun.target.updateMatrixWorld();
     rt.dispose();
     const out = new Uint8ClampedArray(w * h * 4);
     for (let y = 0; y < h; y++) out.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
-    return { w, h, data: out, x0: b.minX - m, x1: b.maxX + m, z0: b.minZ - m, z1: b.maxZ + m };
+    return { w, h, data: out, zone: this.zone, x0: cx - hx, x1: cx + hx, z0: cz - hz, z1: cz + hz };
   }
   // Send the pet to a map point (from the minimap).
   walkToPoint(x, z) {
@@ -1457,6 +1736,8 @@ export class Stage {
     this.animateRides(dt, t);
     this.stepWalk(dt);
     this.placeCamera(dt);
+    if (this.sky) this.sky.position.copy(this.camera.position);
+    if (this.zone === 'snow') this.snow.step(dt, t, this.camera.position);
     this.updateOcc();
     this.stepFishing(dt);
     this.stepPondFish(dt);
@@ -1610,6 +1891,7 @@ export class Stage {
       if (st.id === 'lounger') { if (st.phase === 'ride') ride = 'lie'; else walk = true; }
       else if (st.id === 'bumper') { if (st.phase === 'free') ride = 'drive'; else walk = true; }
       else if (st.id === 'boat') { if (st.phase === 'free') ride = 'row'; else walk = true; }
+      else if (st.id === 'board') { if (st.phase === 'lift') ride = 'chair'; else if (st.phase === 'free' || st.phase === 'off') ride = 'board'; }
       else if (st.id === 'pool' || st.phase === 'swim' || st.phase === 'splash') swim = st.phase !== 'on' && st.phase !== 'off';
       else if (st.phase === 'climb') climb = true;
       else if (st.south && (st.phase === 'ride' || st.phase === 'top')) ride = 'fast';
@@ -1618,7 +1900,7 @@ export class Stage {
       if (st.id === 'pool' && (st.phase === 'on' || st.phase === 'off')) { swim = false; walk = true; }
     }
     if (swim) swim = this.swimStyle || 'crawl';
-    poseRig(this.rig, { t, dt, walk, walkPh: t * (this.rig.c.gait === 'hop' ? 7 : 11), climb, ride, swim, rowPh: st && st.id === 'boat' ? st.rowPh : 0, fishing: !st && !kind && this.fishing ? this.fishing.phase : null, kind: st ? null : kind, ft: fx ? fx.t : 0, p: fx ? fx.t / fx.dur : 0, sleeping: this.sleeping, sad: this.mood === 'sad', happy: this.mood === 'happy' });
+    poseRig(this.rig, { t, dt, walk, walkPh: t * (this.rig.c.gait === 'hop' ? 7 : 11), climb, ride, swim, rowPh: st && st.id === 'boat' ? st.rowPh : 0, board: st && st.id === 'board' ? st : null, fishing: !st && !kind && this.fishing ? this.fishing.phase : null, kind: st ? null : kind, ft: fx ? fx.t : 0, p: fx ? fx.t / fx.dur : 0, sleeping: this.sleeping, sad: this.mood === 'sad', happy: this.mood === 'happy' });
   }
 
   endFx(fx) {

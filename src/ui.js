@@ -43,6 +43,7 @@ export class UI {
 <button class="devbtn" data-act="open" data-arg="test" aria-label="Bảng thử nghiệm">TEST</button><!-- TEST: -->
 <div class="sys panel">
   <button data-act="home" aria-label="Gọi bé về nhà" title="Gọi bé về nhà">${ICON.home}</button>
+  <button data-act="go-snow" id="snowbtn" aria-label="Đi tới núi tuyết hoặc về nhà" title="Núi tuyết">${ICON.snow}</button>
   <button data-act="open" data-arg="mail" aria-label="Hộp thư">${ICON.mail}<i class="dot" id="dot-mail"></i></button>
   <button data-act="open" data-arg="alerts" aria-label="Thông báo">${ICON.bell}<i class="dot" id="dot-bell"></i></button>
   <button data-act="music" id="musicbtn" aria-label="Bật hoặc tắt nhạc nền" title="Nhạc nền">${ICON.music}<i class="off-x"></i></button>
@@ -246,7 +247,9 @@ export class UI {
       .map(([k, ic, n, d]) => `<button class="tile big" data-act="open" data-arg="${k}">${img(IMG.icons[ic])}<b>${n}</b><span class="muted">${d}</span></button>`).join('')}</div>
       <div class="center park-go"><p class="muted">Khu vui chơi ở phía nam bản đồ: ngựa gỗ xoay, đu quay và bạt nhún.</p>${btn('go-park', '', 'Đưa bé tới khu vui chơi', 'big')}
       <p class="muted">Xa hơn về phía nam có tàu lượn siêu tốc, cầu trượt nước và hồ bơi.</p>
-      <div class="row-btns">${btn('go-ride', 'coaster', 'Tàu lượn')}${btn('go-ride', 'slide', 'Trượt nước')}${btn('go-ride', 'pool', 'Hồ bơi')}${btn('go-ride', 'bumper', 'Xe điện đụng')}${btn('go-ride', 'lounger', 'Ghế nằm')}${btn('go-ride', 'boat', 'Chèo thuyền')}</div></div>`;
+      <div class="row-btns">${btn('go-ride', 'coaster', 'Tàu lượn')}${btn('go-ride', 'slide', 'Trượt nước')}${btn('go-ride', 'pool', 'Hồ bơi')}${btn('go-ride', 'bumper', 'Xe điện đụng')}${btn('go-ride', 'lounger', 'Ghế nằm')}${btn('go-ride', 'boat', 'Chèo thuyền')}</div>
+      <p class="muted">Núi tuyết là một bản đồ riêng rất rộng: đi cáp treo lên đỉnh rồi bé tự lái ván trượt xuống, bay qua các dốc nhảy.</p>
+      <div class="row-btns">${btn('go-snow', '', 'Đi tới núi tuyết')}${btn('go-ride', 'board', 'Trượt ván tuyết')}</div></div>`;
   }
 
   m_evolve() {
