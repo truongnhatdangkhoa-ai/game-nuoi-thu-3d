@@ -42,6 +42,45 @@ function mergeStatic(scene, skip) {
   return groups.size;
 }
 
+// See-through hole: anything between the camera and the pet (trees, roofs, walls) is cut away
+// in a soft dithered tube around the line of sight, so the pet never disappears behind it.
+// Shadows keep their own depth material, so they stay whole.
+const OCC = { uOccCam: { value: new THREE.Vector3() }, uOccPet: { value: new THREE.Vector3() }, uOccR: { value: 1.25 }, uOccTMax: { value: 0 }, uOccOn: { value: 0 } };
+function occPatchMat(mat) {
+  if (!mat || mat.userData.occ || !(mat.isMeshStandardMaterial || mat.isMeshLambertMaterial || mat.isMeshPhongMaterial || mat.isMeshBasicMaterial || mat.isMeshToonMaterial)) return;
+  mat.userData.occ = true;
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, OCC);
+    sh.vertexShader = 'varying vec3 vOccWp;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 occP = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        occP = instanceMatrix * occP;
+      #endif
+      vOccWp = (modelMatrix * occP).xyz;`);
+    sh.fragmentShader = 'varying vec3 vOccWp;\nuniform vec3 uOccCam;\nuniform vec3 uOccPet;\nuniform float uOccR;\nuniform float uOccTMax;\nuniform float uOccOn;\n'
+      + sh.fragmentShader.replace(/void main\(\)\s*\{/, `void main() {
+      if (uOccOn > 0.5 && vOccWp.y > 0.22) {
+        vec3 occD = uOccPet - uOccCam, occW = vOccWp - uOccCam;
+        float occT = dot(occW, occD) / dot(occD, occD);
+        if (occT > 0.0 && occT < uOccTMax) {
+          float occR = length(occW - occD * occT);
+          float occE = clamp((uOccR - occR) / 0.45, 0.0, 1.0) * smoothstep(uOccTMax, uOccTMax - 0.04, occT);
+          float occH = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          if (occH < occE) discard;
+        }
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'occ';
+  mat.needsUpdate = true;
+}
+function occPatch(root, skip) {
+  root.traverse(o => {
+    if (!o.isMesh || o.isSprite) return;
+    for (let p = o; p; p = p.parent) if (skip.includes(p)) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) occPatchMat(m);
+  });
+}
+
 // Small canvas textures for floating effects. Falls back to plain colours without a DOM.
 function makeTextures() {
   const kinds = ['heart', 'star', 'bubble', 'z', 'note', 'crumb', 'sparkle', 'drop'];
@@ -197,6 +236,8 @@ export class Stage {
     this.flyers = [];
     this.fishing = null;
     this.t = 0;
+    this.occSkip = [this.pen, this.marker, this.props.egg];
+    occPatch(this.scene, this.occSkip);
   }
 
   // ---------- farm ----------
@@ -785,6 +826,7 @@ export class Stage {
       });
       out.userData.kind = kind;
       this.scene.add(out);
+      occPatch(out, []);
       this.flora[kind].visible = false;
       this.propModels = this.propModels || {}; this.propModels[kind] = out;
     } catch (e) { console.warn('Không tải được mô hình cảnh vật', kind, e); }
@@ -1039,6 +1081,7 @@ export class Stage {
     this.animateRides(dt, t);
     this.stepWalk(dt);
     this.placeCamera(dt);
+    this.updateOcc();
     this.stepFishing(dt);
     this.stepFlyers(dt);
     for (const pl of this.plots) if (pl.status === 'ready' && Math.random() < dt * 1.6) this.spawn('sparkle', new THREE.Vector3(pl.p.x + (Math.random() - 0.5) * 1.8, 0.7 + Math.random() * 0.4, pl.p.z + (Math.random() - 0.5) * 1.4), new THREE.Vector3(0, 0.5, 0), 1.0, 0.2, true);
@@ -1175,6 +1218,16 @@ export class Stage {
     const P = this.props;
     P.bowl.visible = P.ball.visible = P.tub.visible = P.dumb.visible = false;
     if (['eat', 'play', 'bath', 'train', 'win', 'hatch'].includes(fx.kind)) this.burst('heart', 4, 3);
+  }
+
+  // keep the see-through tube on the line from the camera to the pet's middle
+  updateOcc() {
+    const pet = this.petRoot.getWorldPosition(OCC.uOccPet.value); pet.y += 0.5;
+    const cam = OCC.uOccCam.value.copy(this.camera.position);
+    const len = cam.distanceTo(pet);
+    OCC.uOccTMax.value = len > 1.5 ? 1 - 0.85 / len : 0;
+    OCC.uOccR.value = this.overview ? 0.9 : 1.25;
+    OCC.uOccOn.value = this.occOff ? 0 : 1;
   }
 
   render() { this.r.render(this.scene, this.camera); }
