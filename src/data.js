@@ -16,6 +16,9 @@ export const RIDE_INFO = {
   carousel: { name: 'Ngựa gỗ xoay', energy: 3, tired: 4, happy: 18, xp: 4 },
   wheel: { name: 'Đu quay', energy: 5, tired: 3, happy: 25, xp: 6 },
   trampoline: { name: 'Bạt nhún', energy: 3, tired: 6, happy: 15, xp: 4 },
+  coaster: { name: 'Tàu lượn siêu tốc', energy: 6, tired: 6, happy: 30, xp: 8 },
+  slide: { name: 'Trượt nước', energy: 5, tired: 6, happy: 28, xp: 7, clean: 15 },
+  pool: { name: 'Hồ bơi', energy: 4, tired: 5, happy: 20, xp: 5, clean: 25 },
 };
 export const CATCHES = [
   { id: 'small', name: 'Cá nhỏ', w: [70, 45, 25], reward: { food: { fish: 1 } } },

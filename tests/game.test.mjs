@@ -163,3 +163,16 @@ test('rides in the park spend energy, cheer the pet up and count for the quest',
   s.player.energy = 50; s.sleepUntil = T0 + 60000;
   assert.match(G.canRide(s, 'trampoline', T0).msg, /ngủ/);
 });
+
+test('the roller coaster, water slide and pool are rides; the water ones wash the pet', () => {
+  const s = G.newState(T0), p = G.activePet(s);
+  s.player.energy = 50; p.energy = 100; p.clean = 40; p.happy = 20;
+  assert.ok(G.ride(s, 'coaster', T0).ok);
+  assert.equal(p.clean, 40);
+  assert.equal(p.happy, 50);
+  assert.ok(G.ride(s, 'pool', T0).ok);
+  assert.equal(p.clean, 65);
+  assert.ok(G.ride(s, 'slide', T0).ok);
+  assert.equal(p.clean, 80);
+  assert.equal(s.quests.progress.park, 3);
+});

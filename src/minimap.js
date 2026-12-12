@@ -1,5 +1,5 @@
 // Small map in the corner: a top-down picture of the garden, an arrow for the pet and the camera's view.
-const LABELS = [['Nhà', -5.6, -4.2], ['Nông trại', 18, 7], ['Ao', -17, 7], ['Sân chơi', 0, 19], ['Khu vui chơi', 0, 33.5]];
+const LABELS = [['Nhà', -5.6, -4.2], ['Nông trại', 18, 7], ['Ao', -17, 7], ['Sân chơi', 0, 19], ['Khu vui chơi', 0, 33.5], ['Tàu lượn', -12, 58], ['Hồ bơi', 15, 51.5], ['Trượt nước', 18, 63]];
 
 export class Minimap {
   // ctl: { stage(), onPick(x, z), turn(rad) }
@@ -24,7 +24,7 @@ export class Minimap {
     const st = this.c.stage();
     if (!st || !this.ctx) { this.el.classList.add('hidden'); return; }
     try {
-      const m = st.renderMap(220, 240);
+      const m = st.renderMap(176, 278);
       const off = document.createElement('canvas'); off.width = m.w; off.height = m.h;
       const ox = off.getContext('2d'); if (!ox) throw new Error('no 2d');
       ox.putImageData(new ImageData(m.data, m.w, m.h), 0, 0);
@@ -47,7 +47,7 @@ export class Minimap {
     const W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
     if (!W || !H) return;
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-    const g = this.ctx, info = st.mapInfo(), k = W / 220;
+    const g = this.ctx, info = st.mapInfo(), k = W / 176;
     g.drawImage(this.img, 0, 0, W, H);
     // labels
     g.font = `800 ${Math.round(11 * k)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3 * k; g.strokeStyle = 'rgba(30,40,60,.85)'; g.fillStyle = '#fff';

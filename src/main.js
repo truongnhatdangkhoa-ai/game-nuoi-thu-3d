@@ -1,7 +1,7 @@
 // Starts the game: loads the save, builds the 3D garden and the interface, and runs the loop.
 import * as THREE from 'three';
 import * as G from './game.js';
-import { FOODS, CROPS } from './data.js';
+import { FOODS, CROPS, RIDE_INFO } from './data.js';
 import { Fishing } from './fishing.js';
 import { Minimap } from './minimap.js';
 import { Music } from './music.js';
@@ -277,6 +277,7 @@ function persist() {
 
 const H = {
   'go-park': () => goPark(),
+  'go-ride': a => { if (!stage) { ui.toast('Trò chơi chỉ có ở chế độ 3D', 'bad'); return; } if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi chơi nhé'); return; } ui.close(); sfx('click'); ui.toast(`Bé đi tới ${RIDE_INFO[a].name}`, 'good'); goRide(a); },
   'fish-pull': () => fishing.pull(),
   'fish-stop': () => fishing.stop(),
   zoom: a => { if (stage) { stage.zoom(a === 'in' ? 0.75 : 1.33); sfx('click'); } },
@@ -365,6 +366,7 @@ function hints() {
   const set = state.settings;
   if (!set.farmHint && stage.nearFarm()) { set.farmHint = true; ui.toast('Chạm vào ô đất để bé thu hoạch hoặc gieo hạt', 'good'); persist(); }
   else if (!set.pondHint && stage.nearPond()) { set.pondHint = true; ui.toast('Chạm vào mặt ao để bé ra bến gỗ câu cá', 'good'); persist(); }
+  else if (!set.southHint && stage.nearSouth()) { set.southHint = true; ui.toast('Chạm vào tàu lượn, tháp trượt nước hoặc hồ bơi để bé chơi', 'good'); persist(); }
   else if (!set.parkHint && stage.nearPark()) { set.parkHint = true; ui.toast('Chạm vào ngựa gỗ, đu quay hoặc bạt nhún để bé chơi', 'good'); persist(); }
 }
 

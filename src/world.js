@@ -1,4 +1,7 @@
 // Scene builders for the cozy stylized 3D pet game (three r160). Usable in browser and node.
+import { coasterTrack, slideTrack, POOL, COASTER_START, SLIDE_START } from './layouts.js';
+import { trackAt } from './track.js';
+export { POOL };
 export function kit(THREE) {
   const cache = new Map();
   function mat(color, o = {}) {
@@ -179,13 +182,18 @@ export function buildPet(THREE, v) {
 }
 
 // Where the pet may walk, in world units.
-export const WORLD_BOUNDS = { minX: -26, maxX: 26, minZ: -11, maxZ: 46 };
+export const WORLD_BOUNDS = { minX: -26, maxX: 26, minZ: -11, maxZ: 73 };
 // The pond and its dock (the dock runs from x, z along local -x for len, w wide).
 export const POND = { x: -17, z: 7, rx: 5.6, rz: 4.2 };
 export const DOCK = { x: POND.x + POND.rx - 0.4, z: POND.z + 0.9, ang: 0.2, len: 3.0, w: 1.5, top: 0.33 };
 // The player's six farm plots, in save order.
 // The amusement park to the south: rides the pet can play on. stand = where the pet waits to get on.
 export const PARK = { x: 0, z: 36.5 };
+export const SOUTH_RIDES = {
+  coaster: { x: -21.9, z: 52.2, r: 2.3, stand: { x: -20.7, z: 53.2 } },
+  slide: { x: 24.3, z: 70.2, r: 1.8, stand: { x: 25.0, z: 67.4 } },
+  pool: { x: 15, z: 51.5, r: 0, stand: { x: 15, z: 46.5 } },
+};
 export const RIDES = {
   carousel: { x: -7.5, z: 36, r: 2.6, stand: { x: -4.4, z: 36.6 } },
   wheel: { x: 7.8, z: 39.5, r: 4.2, stand: { x: 7.8, z: 37.3 } },
@@ -208,6 +216,8 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush) {
   curve([0.5, 3.0], [-1, 9], [0.5, 15]);
   curve([0.5, 15], [3, 19], [9, 19.5]);
   curve([0.5, 15], [-0.5, 23], [0, 31]);
+  curve([2.5, 43.5], [2.5, 46.3], [-1, 46.5]); curve([-1, 46.5], [-10, 46.2], [-19.6, 46.5]); curve([-19.6, 46.5], [-20.6, 48], [-20.7, 52.6]);
+  curve([2.5, 45.5], [5, 46.6], [9, 46.7]); curve([9, 46.7], [19, 46.5], [23.6, 47.6]); curve([23.6, 47.6], [24.8, 52], [24.9, 58]); curve([24.9, 58], [25.1, 63], [25, 67]);
   pathPts.forEach(([x, z], i) => mk(scene, Cy(0.95 + (i % 3) * 0.06, 1.0, 0.05, 14), i % 2 ? 0xd9b77a : 0xd2ad6e, [x, 0.035, z], [0, i, 0]).castShadow = false);
   const nearPath = (x, z, d = 1.3) => pathPts.some(p => Math.abs(p[0] - x) < d && Math.abs(p[1] - z) < d);
 
@@ -278,10 +288,10 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush) {
 
   // trees and bushes around the edge, and some inside
   const clear = (x, z, m) => !inPond(x, z, 1.5) && Math.hypot(x, z) > 7 && !nearPath(x, z, m) && !(x > 12 && x < 25 && z > 0 && z < 13) && !(x > -8 && x < 7 && z > 14 && z < 21) && !(x > -15 && x < 15 && z > 21 && z < 46);
-  for (let i = 0; i < 96; i++) {
+  for (let i = 0; i < 136; i++) {
     const side = i % 4, t = R();
     const x = side === 0 ? -29 + R() * 3 : side === 1 ? 26 + R() * 3 : -29 + t * 58;
-    const z = side < 2 ? -10 + t * 58 : side === 2 ? 47 + R() * 3 : -12 - R() * 2;
+    const z = side < 2 ? -10 + t * 85 : side === 2 ? 74 + R() * 3 : -12 - R() * 2;
     if (side === 3 && Math.abs(x - 6) < 5) continue;
     if (R() < 0.35) { const g = G(scene, [x, 0, z], null, 1.3 + R() * 0.5); bk(x, z, 0.7); mk(g, Cy(0.2, 0.25, 1.2, 8), 0x6a4a2c, [0, 0.6, 0]); [0, 1, 2].forEach(j => mk(g, Co(1.5 - j * 0.35, 1.8, 10), j % 2 ? 0x3f8a46 : 0x4a9a4e, [0, 1.6 + j * 1.0, 0])); }
     else tree(x, z, 1.2 + R() * 0.6, R() < 0.5 ? 0x4f9e3e : 0x5fae46, R() < 0.5 ? 0x6fbf4f : 0x80c95a);
@@ -290,11 +300,143 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush) {
 
   // flowers and grass over the whole map
   const fl = [0xff7eb6, 0xffffff, 0xffd23f, 0xb08cff, 0xff9a5a];
+  const inSouthFlat = (x, z) => inPool(x, z, 2.6) || Math.hypot(x - TOWER.x, z - TOWER.z) < 2 || (Math.abs(x - COASTER_START.p.x - 0.8) < 2.6 && z > 48 && z < 56);
   const inPark = (x, z) => Math.hypot(x - PARK.x, z - PARK.z) < 5.2 || Object.values(RIDES).some(r => Math.hypot(x - r.x, z - r.z) < r.r + 0.8);
-  for (let i = 0; i < (low ? 170 : 480); i++) { const x = -26 + R() * 52, z = -9 + R() * 55; if (Math.hypot(x, z) < 11 || inPond(x, z, 0.6) || nearPath(x, z, 1.0) || inPark(x, z)) continue;
+  for (let i = 0; i < (low ? 170 : 480); i++) { const x = -26 + R() * 52, z = -9 + R() * 81; if (Math.hypot(x, z) < 11 || inPond(x, z, 0.6) || nearPath(x, z, 1.0) || inPark(x, z) || inSouthFlat(x, z)) continue;
     mk(scene, Cy(0.015, 0.015, 0.3, 4), 0x3f8a3a, [x, 0.15, z]); mk(scene, S(0.08, 8, 6), fl[i % 5], [x, 0.32, z]); }
-  for (let i = 0; i < (low ? 300 : 900); i++) { const x = -27 + R() * 54, z = -10 + R() * 57; if (Math.hypot(x, z) < 9 || inPond(x, z, 0.2) || nearPath(x, z, 0.9) || inPark(x, z)) continue;
+  for (let i = 0; i < (low ? 300 : 900); i++) { const x = -27 + R() * 54, z = -10 + R() * 83; if (Math.hypot(x, z) < 9 || inPond(x, z, 0.2) || nearPath(x, z, 0.9) || inPark(x, z) || inSouthFlat(x, z)) continue;
     mk(scene, Co(0.05, 0.28, 3), 0x6fb84a, [x, 0.14, z], [0, R() * 3, (R() - 0.5) * 0.4]).castShadow = false; }
+}
+
+// THE SOUTH: a roller coaster with loops and twists, a pool, and a long winding water slide.
+// Returns the train and the tracks so the stage can run the rides.
+export const TOWER = { x: 24.3, z: 70.2, top: 13 };
+export function inPool(x, z, m = 0) { return Math.abs(x - POOL.x) < POOL.w / 2 + 0.8 + m && Math.abs(z - POOL.z) < POOL.d / 2 + 0.8 + m; }
+function buildSouth(THREE, scene, K, bk, tree, bush) {
+  const { mk, S, B, Cy, Co, T, G, rng } = K;
+  const R = rng(23);
+  // x = u × t (the left side), so the matrix is a proper rotation
+  const basis = (t, u, s) => new THREE.Matrix4().makeBasis(s.clone().negate(), u, t);
+  const place = (o, p, m) => { o.position.copy(p); o.quaternion.setFromRotationMatrix(m); return o; };
+  const tube = (pts, r, color, closed) => {
+    const c = new THREE.CatmullRomCurve3(pts, closed, 'centripetal');
+    return mk(scene, new THREE.TubeGeometry(c, pts.length * 2, r, 7, closed), color, [0, 0, 0]);
+  };
+
+  // ---------- roller coaster ----------
+  const ct = coasterTrack();
+  const { P, T: Tg, S: Sd, U } = ct;
+  const every = (k, f) => { for (let i = 0; i < P.length; i += k) f(i); };
+  const railL = [], railR = [], spine = [];
+  every(2, i => { railL.push(P[i].clone().addScaledVector(Sd[i], 0.42)); railR.push(P[i].clone().addScaledVector(Sd[i], -0.42)); spine.push(P[i].clone().addScaledVector(U[i], -0.3)); });
+  tube(railL, 0.07, 0xff4f5e, true); tube(railR, 0.07, 0xff4f5e, true); tube(spine, 0.14, 0xffc83d, true);
+  const tieGeo = B(1.0, 0.08, 0.16);
+  every(4, i => { const m = mk(scene, tieGeo, 0x8a93a6, [0, 0, 0]); place(m, P[i].clone().addScaledVector(U[i], -0.12), basis(Tg[i], U[i], Sd[i])); });
+  // posts under the track where it runs upright and high enough to need them
+  let lastPost = -99;
+  for (let i = 0; i < P.length; i++) {
+    const d = ct.D[i];
+    if (d - lastPost < 3.2 || U[i].y < 0.55 || P[i].y < 1.9) continue;
+    const top = P[i].y - 0.42 * U[i].y, x = P[i].x, z = P[i].z;
+    // keep posts off the tracks that pass underneath
+    let under = false; for (let j = 0; j < P.length; j += 3) if (Math.abs(j - i) > 20 && Math.hypot(P[j].x - x, P[j].z - z) < 0.9 && P[j].y < top) { under = true; break; }
+    if (under) continue;
+    lastPost = d;
+    mk(scene, Cy(0.1, 0.14, top, 8), 0xeef3ff, [x, top / 2, z]);
+    mk(scene, B(0.6, 0.1, 0.25), 0xeef3ff, [x, top - 0.05, z], [0, Math.atan2(Sd[i].x, Sd[i].z) + Math.PI / 2, 0]);
+    bk(x, z, 0.22);
+  }
+  // low parts of the track: keep the pet from walking through them
+  every(4, i => { if (P[i].y < 1.9) bk(P[i].x, P[i].z, 0.55); });
+  // loops get two side legs each, like a real coaster
+  for (const k of ['loop1', 'loop2']) {
+    const i = ct.D.findIndex(d => d >= ct.marks[k]), p = P[i], f = Tg[i], sd = Sd[i], r = k === 'loop1' ? 4.6 : 3.6;
+    const c = p.clone().addScaledVector(f, 0).addScaledVector(new THREE.Vector3(0, 1, 0), r);
+    [-1, 1].forEach(sg => { const foot = c.clone().addScaledVector(sd, sg * 2.6).setY(0); const top = c.clone().addScaledVector(sd, sg * 0.5);
+      const len = foot.distanceTo(top), mid = foot.clone().lerp(top, 0.5), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), top.clone().sub(foot).normalize());
+      const leg = mk(scene, Cy(0.09, 0.13, len, 8), 0xeef3ff, [0, 0, 0]); leg.position.copy(mid); leg.quaternion.copy(q); bk(foot.x, foot.z, 0.25); });
+  }
+  // station: a roof over the start, a little deck and a sign
+  const st = COASTER_START.p;
+  bk(st.x - 0.1, st.z + 1, 0.6); bk(st.x - 0.1, st.z + 5, 0.6);
+  mk(scene, B(1.6, 0.9, 6.4), 0xd9cdb6, [st.x + 1.6, 0.45, st.z + 3.2]);
+  for (let k = 0; k < 4; k++) bk(st.x + 1.6, st.z + 0.8 + k * 1.6, 0.8);
+  [[-1.1, 0], [1.1, 0], [-1.1, 6.2], [1.1, 6.2], [2.4, 0], [2.4, 6.2]].forEach(([dx, dz]) => mk(scene, Cy(0.09, 0.09, 3.6, 8), 0x5a6a8a, [st.x + dx, 1.8, st.z + dz]));
+  for (let k = 0; k < 6; k++) mk(scene, B(0.62, 0.14, 6.8), k % 2 ? 0xffffff : 0xff4f5e, [st.x - 1.3 + k * 0.6, 3.75 + Math.sin(k / 5 * Math.PI) * 0.35, st.z + 3.1]);
+  const sign = G(scene, [st.x + 2.5, 4.3, st.z + 3.1]); mk(sign, B(0.12, 0.9, 3.4), 0x2b3a67, [0, 0, 0]);
+  for (let k = 0; k < 5; k++) mk(sign, S(0.13, 10, 8), [0xffd23f, 0xff7eb6, 0x5ec8ff, 0x8be07a, 0xb08cff][k], [0.08, 0, -1.2 + k * 0.6]);
+  // the train: three cars
+  const cars = [], carCols = [0xff4f5e, 0x5ec8ff, 0xffd23f];
+  for (let k = 0; k < 3; k++) {
+    const car = new THREE.Group(); scene.add(car);
+    const g = G(car, [0, 0.12, 0]), col = carCols[k];
+    mk(g, B(1.0, 0.42, 1.2), col, [0, 0.25, 0]);
+    mk(g, B(0.82, 0.12, 0.9), 0x2b3a67, [0, 0.42, -0.05]);
+    mk(g, B(0.92, 0.5, 0.14), col, [0, 0.62, -0.55]);
+    mk(g, T(0.28, 0.035, Math.PI), 0xdfe6f2, [0, 0.55, 0.3], [0, 0, 0]);
+    if (k === 0) { mk(g, B(1.0, 0.3, 0.3), col, [0, 0.35, 0.72], [-0.4, 0, 0]); mk(g, S(0.12, 10, 8), 0xfff1b8, [0.3, 0.35, 0.85]); mk(g, S(0.12, 10, 8), 0xfff1b8, [-0.3, 0.35, 0.85]); }
+    [[-0.45, -0.4], [0.45, -0.4], [-0.45, 0.4], [0.45, 0.4]].forEach(([x, z]) => mk(g, Cy(0.12, 0.12, 0.1, 10), 0x333a48, [x, 0.0, z], [0, 0, Math.PI / 2]));
+    cars.push(car);
+  }
+  const at = {}, placeTrain = d => { cars.forEach((c, k) => { trackAt(ct, d - k * 1.45, at); place(c, at.p.clone().addScaledVector(at.u, -0.05), basis(at.t, at.u, at.s)); c.updateMatrixWorld(true); }); };
+  const parkD = 3.4; placeTrain(parkD);
+
+  // ---------- pool ----------
+  const Pq = POOL, hw = Pq.w / 2, hd = Pq.d / 2;
+  mk(scene, B(Pq.w, 0.04, Pq.d), 0x7fd0f0, [Pq.x, 0.03, Pq.z]).castShadow = false;
+  for (let k = 0; k < 5; k++) mk(scene, B(Pq.w - 0.4, 0.01, 0.08), 0x3a8fd0, [Pq.x, 0.06, Pq.z - hd + 1.2 + k * 1.15]).castShadow = false;
+  const water = mk(scene, B(Pq.w, 0.06, Pq.d), new THREE.MeshStandardMaterial({ color: 0x4fc3f7, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.78 }), [Pq.x, Pq.water, Pq.z]);
+  water.castShadow = false;
+  [[0, -hd - 0.4, Pq.w + 1.6, 0.8], [0, hd + 0.4, Pq.w + 1.6, 0.8], [-hw - 0.4, 0, 0.8, Pq.d], [hw + 0.4, 0, 0.8, Pq.d]].forEach(([dx, dz, w, d]) => mk(scene, B(w, Pq.rim, d), 0xf3ead8, [Pq.x + dx, Pq.rim / 2, Pq.z + dz]));
+  mk(scene, B(Pq.w + 5, 0.06, Pq.d + 5), 0xe6d7bb, [Pq.x, 0.03, Pq.z]).castShadow = false;
+  // ladder, floats, chairs and umbrellas
+  [-0.3, 0.3].forEach(dx => mk(scene, T(0.35, 0.04, Math.PI), 0xdfe6f2, [Pq.x - 3 + dx, Pq.rim + 0.1, Pq.z - hd - 0.05], [0, Math.PI / 2, 0]));
+  const floats = [];
+  [[-3.5, 0.8, 0xff7eb6], [2.5, -1.2, 0xffd23f], [4.2, 1.6, 0x8be07a]].forEach(([dx, dz, c]) => { const f = mk(scene, T(0.42, 0.16), c, [Pq.x + dx, Pq.water + 0.08, Pq.z + dz], [Math.PI / 2, 0, 0]); floats.push(f); });
+  [[-4.5, -hd - 1.9], [-1.5, -hd - 1.9], [4.5, -hd - 1.9]].forEach(([dx, dz], k) => { const x = Pq.x + dx, z = Pq.z + dz; bk(x, z, 0.7);
+    const g = G(scene, [x, 0, z]); mk(g, B(0.7, 0.12, 1.6), 0xffffff, [0, 0.35, 0]); mk(g, B(0.7, 0.12, 0.7), 0xffffff, [0, 0.6, -0.75], [-0.7, 0, 0]);
+    mk(g, B(0.6, 0.04, 1.4), [0xff7eb6, 0x5ec8ff, 0xffd23f][k], [0, 0.43, 0.05]); [[-0.3, 0.7], [0.3, 0.7], [-0.3, -0.6], [0.3, -0.6]].forEach(([lx, lz]) => mk(g, Cy(0.03, 0.03, 0.3, 4), 0xbfc6d2, [lx, 0.15, lz])); });
+  [[-3, -hd - 2.8, 0xff4f5e], [3, -hd - 2.6, 0x5ec8ff]].forEach(([dx, dz, c]) => { const x = Pq.x + dx, z = Pq.z + dz; bk(x, z, 0.2);
+    mk(scene, Cy(0.05, 0.05, 2.6, 6), 0xffffff, [x, 1.3, z]); const u = G(scene, [x, 2.55, z]);
+    mk(u, Co(1.4, 0.55, 8), c, [0, 0, 0]); mk(u, S(0.1, 8, 6), 0xffffff, [0, 0.3, 0]); });
+
+  // ---------- water slide ----------
+  const sl = slideTrack();
+  const SP = sl.P, ST = sl.T, SS = sl.S, SU = sl.U, Rr = 0.6, segs = 12;
+  const pos = [], idx = [], wpos = [], widx = [];
+  for (let i = 0; i < SP.length; i++) {
+    for (let k = 0; k <= segs; k++) { const a = -0.15 * Math.PI + (k / segs) * 1.3 * Math.PI, p = SP[i].clone().addScaledVector(SS[i], Math.cos(a) * Rr).addScaledVector(SU[i], -Math.sin(a) * Rr + Rr * 0.55); pos.push(p.x, p.y, p.z); }
+    [-0.32, 0.32].forEach(w => { const p = SP[i].clone().addScaledVector(SS[i], w).addScaledVector(SU[i], -Rr * 0.4); wpos.push(p.x, p.y, p.z); });
+    if (i) { const a0 = (i - 1) * (segs + 1), a1 = i * (segs + 1); for (let k = 0; k < segs; k++) idx.push(a0 + k, a1 + k, a0 + k + 1, a1 + k, a1 + k + 1, a0 + k + 1); widx.push((i - 1) * 2, i * 2, (i - 1) * 2 + 1, i * 2, i * 2 + 1, (i - 1) * 2 + 1); }
+  }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setIndex(idx); sg.computeVertexNormals();
+  mk(scene, sg, new THREE.MeshStandardMaterial({ color: 0x35b6ff, roughness: 0.35, side: THREE.DoubleSide }), [0, 0, 0]);
+  const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3)); wg.setIndex(widx); wg.computeVertexNormals();
+  mk(scene, wg, new THREE.MeshStandardMaterial({ color: 0xc8f3ff, roughness: 0.05, transparent: true, opacity: 0.75, side: THREE.DoubleSide }), [0, 0, 0]).castShadow = false;
+  // stripes on the outside every so often
+  for (let i = 0; i < SP.length; i += 12) { const m = mk(scene, T(Rr + 0.02, 0.05, Math.PI * 1.2), 0xffd23f, [0, 0, 0]); place(m, SP[i].clone().addScaledVector(SU[i], Rr * 0.55), basis(ST[i], SU[i], SS[i])); m.rotateZ(Math.PI * 0.9); m.castShadow = false; }
+  // posts under the slide
+  let lastS = -99;
+  for (let i = 0; i < SP.length; i++) {
+    if (sl.D[i] - lastS < 2.4 || SP[i].y < 1.1) continue;
+    const x = SP[i].x, z = SP[i].z, top = SP[i].y - Rr * 0.5;
+    let under = false; for (let j = 0; j < SP.length; j += 3) if (Math.abs(j - i) > 25 && Math.hypot(SP[j].x - x, SP[j].z - z) < 1.1 && SP[j].y < top) { under = true; break; }
+    if (under) continue;
+    lastS = sl.D[i]; mk(scene, Cy(0.08, 0.11, top, 8), 0xffffff, [x, top / 2, z]); bk(x, z, 0.2);
+  }
+  // the tower with its stairs
+  const Tw = TOWER; bk(Tw.x, Tw.z, 1.25);
+  [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]].forEach(([dx, dz]) => mk(scene, B(0.22, Tw.top + 1.2, 0.22), 0xff9a5a, [Tw.x + dx, (Tw.top + 1.2) / 2, Tw.z + dz]));
+  for (let k = 1; k <= 12; k++) { const y = k * Tw.top / 12, a = k * Math.PI / 2; mk(scene, B(1.4, 0.1, 0.55), k % 2 ? 0xffd23f : 0xfff3dc, [Tw.x + Math.cos(a) * 0.15, y - 0.05, Tw.z + Math.sin(a) * 0.15], [0, a, 0]); }
+  mk(scene, B(2.2, 0.2, 2.2), 0xff4f5e, [Tw.x - 0.2, Tw.top - 0.1, Tw.z]);
+  [[0, -1.05, 2.2, 0.08], [0, 1.05, 2.2, 0.08], [1.05, 0, 0.08, 2.2]].forEach(([dx, dz, w, d]) => mk(scene, B(w, 0.8, d), 0xffffff, [Tw.x - 0.2 + dx, Tw.top + 0.4, Tw.z + dz]));
+  mk(scene, Co(1.9, 1.3, 4), 0x35b6ff, [Tw.x - 0.2, Tw.top + 2.6, Tw.z], [0, Math.PI / 4, 0]);
+  // the start of the slide joins the tower deck
+  mk(scene, B(1.4, 0.15, 1.2), 0xff4f5e, [SLIDE_START.p.x + 0.4, SLIDE_START.p.y - 0.2, SLIDE_START.p.z]);
+
+  // a few trees and flags to frame it all
+  [[-25, 46.6], [6, 72], [-6, 72.4], [25.2, 47.3], [-2.5, 71.4], [8, 47.2], [-10, 46.9]].forEach(([x, z]) => tree(x, z, 1.2 + R() * 0.4));
+  return { coaster: ct, cars, placeTrain, parkD, slide: sl, floats, water };
 }
 
 // The amusement park: a gate, a little plaza, a carousel, a big wheel and a trampoline.
@@ -388,7 +530,7 @@ function buildPark(THREE, scene, K, bk, tree, bush) {
     top(g); };
   stall(-4.6, 31.8, 0.5, 0xff7eb6, 0xffffff, g => { [-0.5, 0, 0.5].forEach((x, i) => { mk(g, Co(0.13, 0.35, 10), 0xe8c27a, [x, 1.25, 0.15], [Math.PI, 0, 0]); mk(g, S(0.15, 10, 8), pastel[i * 2], [x, 1.48, 0.15]); }); });
   stall(4.8, 31.6, -0.5, 0x5ec8ff, 0xffffff, g => { [-0.5, 0.1, 0.6].forEach((x, i) => { mk(g, Cy(0.015, 0.015, 0.5, 4), 0xffffff, [x, 1.35, 0.15]); mk(g, S(0.2, 10, 8), pastel[(i * 2 + 1) % 6], [x, 1.7, 0.15], null, [1, 0.8, 1]); }); });
-  [[-3.2, 41.8, 0.9], [3.6, 42.6, -0.9], [-10.8, 40.5, 0.4]].forEach(([x, z, a]) => { const g = G(scene, [x, 0, z], [0, a, 0]); bk(x, z, 0.9);
+  [[-4.7, 42.6, 0.9], [4.8, 42.4, -0.9], [-10.8, 40.5, 0.4]].forEach(([x, z, a]) => { const g = G(scene, [x, 0, z], [0, a, 0]); bk(x, z, 0.9);
     mk(g, B(1.8, 0.1, 0.5), 0xff9a5a, [0, 0.5, 0]); mk(g, B(1.8, 0.4, 0.08), 0xff9a5a, [0, 0.85, -0.22]); [-0.75, 0.75].forEach(lx => mk(g, B(0.1, 0.5, 0.45), 0x555c66, [lx, 0.25, 0])); });
   const lamps = [[-5.3, 33.5], [5.3, 33.5], [-5.3, 39.6], [5.4, 40.2], [-1.6, 29.2], [1.6, 29.2]];
   lamps.forEach(([x, z]) => { bk(x, z, 0.25); mk(scene, Cy(0.07, 0.09, 2.8, 8), 0x3a4a6a, [x, 1.4, z]); mk(scene, S(0.22, 12, 10), new THREE.MeshStandardMaterial({ color: 0xfff1b8, emissive: 0xffd77a, emissiveIntensity: 0.6 }), [x, 2.95, z]); });
@@ -398,7 +540,7 @@ function buildPark(THREE, scene, K, bk, tree, bush) {
   // a low hedge with gaps for the paths, and trees behind
   for (let k = 0; k < 44; k++) { const a = (k / 44) * Math.PI * 2, x = PARK.x + Math.cos(a) * 14.2, z = PARK.z + Math.sin(a) * 8.6;
     if (z < 31 && Math.abs(x) < 3.5) continue; if (z > 44.6) continue; bush(x, z, 0.75); }
-  [[-14, 42], [14, 41.5], [-9.5, 44.5], [9.8, 44.8], [0, 45.5], [-12.5, 36.5], [12.8, 35.5]].forEach(([x, z]) => tree(x, z, 1.3 + R() * 0.4));
+  [[-14, 42], [14, 41.5], [-9.5, 44.5], [9.8, 44.8], [-12.5, 36.5], [12.8, 35.5]].forEach(([x, z]) => tree(x, z, 1.3 + R() * 0.4));
   return { carousel, horses, wheel, cabins, trampMat: mat, hubY };
 }
 
@@ -441,7 +583,7 @@ export function buildWorld(THREE, opt = {}) {
   for (let i = 0; i < gp.count; i++) {
     const x = gp.getX(i), z = gp.getZ(i), d = Math.hypot(x, z);
     const n = Math.sin(x * 0.7) * Math.cos(z * 0.6) + Math.sin(x * 0.23 + z * 0.31) * 1.5;
-    const out = Math.max(Math.abs(x) - 30, z - 50, -16 - z, 0);
+    const out = Math.max(Math.abs(x) - 30, z - 77, -16 - z, 0);
     if (out > 0) gp.setY(i, out * 0.14 * (1 + n * 0.3));
     const c = new THREE.Color(0x7cc451).lerp(new THREE.Color(0xb6e06a), 0.5 + n * 0.25);
     gc.push(c.r, c.g, c.b);
@@ -603,6 +745,7 @@ export function buildWorld(THREE, opt = {}) {
 
   buildRegions(THREE, scene, K, R, opt, bk, tree, bush);
   const park = buildPark(THREE, scene, K, bk, tree, bush);
+  park.south = buildSouth(THREE, scene, K, bk, tree, bush);
 
   const camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 300);
   camera.position.set(0.2, 4.4, 13.2);

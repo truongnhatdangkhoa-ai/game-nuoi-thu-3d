@@ -243,7 +243,9 @@ export class UI {
   m_activities() {
     return `<div class="tiles">${[['care', 'feed', 'Nuôi dưỡng', 'Xem chỉ số và cho bé ăn'], ['evolve', 'evolve', 'Tiến hóa', 'Bé to và mạnh hơn'], ['breed', 'breed', 'Sinh sản', 'Ấp trứng ra thú mới'], ['battle', 'battle', 'Thi đấu', 'Đấu để nhận thưởng']]
       .map(([k, ic, n, d]) => `<button class="tile big" data-act="open" data-arg="${k}">${img(IMG.icons[ic])}<b>${n}</b><span class="muted">${d}</span></button>`).join('')}</div>
-      <div class="center park-go"><p class="muted">Khu vui chơi ở phía nam bản đồ: ngựa gỗ xoay, đu quay và bạt nhún.</p>${btn('go-park', '', 'Đưa bé tới khu vui chơi', 'big')}</div>`;
+      <div class="center park-go"><p class="muted">Khu vui chơi ở phía nam bản đồ: ngựa gỗ xoay, đu quay và bạt nhún.</p>${btn('go-park', '', 'Đưa bé tới khu vui chơi', 'big')}
+      <p class="muted">Xa hơn về phía nam có tàu lượn siêu tốc, cầu trượt nước và hồ bơi.</p>
+      <div class="row-btns">${btn('go-ride', 'coaster', 'Tàu lượn')}${btn('go-ride', 'slide', 'Trượt nước')}${btn('go-ride', 'pool', 'Hồ bơi')}</div></div>`;
   }
 
   m_evolve() {
