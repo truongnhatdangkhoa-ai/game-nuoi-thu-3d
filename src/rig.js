@@ -164,6 +164,11 @@ export function poseRig(rig, s) {
     // both paws on the wheel, sitting, leaning into the turns
     const jig = Math.sin(t * 9) * 0.05;
     armLx = armRx = -1.05 + jig; armLz = 0.15; armRz = -0.15; legL = legR = -0.9; hx = -0.05; earDroop = -0.15;
+  } else if (s.ride === 'row') {
+    // sitting in the boat, both paws pull the oars together
+    const ph = s.rowPh || 0, pull = Math.sin(ph);
+    armLx = armRx = -1.0 + pull * 0.45; armLz = -0.35 - Math.cos(ph) * 0.12; armRz = 0.35 + Math.cos(ph) * 0.12;
+    legL = legR = -0.9; hx = -0.05 - pull * 0.06;
   } else if (s.ride === 'fast') {
     // hands up on the coaster and the slide
     const wv = Math.sin(t * 14) * 0.15;
@@ -171,6 +176,11 @@ export function poseRig(rig, s) {
     legL = -0.25; legR = -0.25;
   } else if (s.ride === 'sit') {
     armLx = -0.35; armRx = -0.35; legL = legR = -0.2;
+  } else if (s.fishing) {
+    // holding the rod out in front with both paws; a twitch on a bite, quick cranks on the reel
+    const f = s.fishing, w = f === 'reel' ? Math.sin(t * 18) * 0.12 : f === 'bite' ? Math.sin(t * 16) * 0.06 : 0;
+    armLx = -1.15 + w; armRx = -1.15 - w; armLz = 0.3; armRz = -0.3; armLy = -0.2; armRy = 0.2;
+    hx = 0.12; hy = 0; earDroop = f === 'bite' || f === 'reel' ? -0.2 : 0;
   } else if (k === 'eat') {
     const chew = Math.abs(Math.sin(s.ft * 9));
     armLx = armRx = -0.5 + chew * 0.08; armLz = 0.12; armRz = -0.12; armLy = -0.15; armRy = 0.15;

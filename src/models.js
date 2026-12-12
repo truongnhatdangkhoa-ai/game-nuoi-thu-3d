@@ -99,7 +99,7 @@ export const PROP_MODELS = {
   bowl2: { data: null, texture: null, height: 0.22, sink: 0, tint: false, credit: 'Mô hình Bát hồng in chân (Pink Paw Pet Bowl) trong thư viện cộng đồng Meshy, giấy phép CC0' },
   playset: { data: null, texture: null, height: 2.8, sink: 0, tint: false, credit: 'Mô hình Khu cầu trượt xích đu (Playground Playset With Swings) trong thư viện cộng đồng Meshy, giấy phép CC0' },
   diving: { data: null, texture: null, height: 1.1, sink: 0, tint: false, credit: 'Mô hình Ván nhảy (Poolside Diving Board) trong thư viện cộng đồng Meshy, giấy phép CC0' },
-  boat: { data: null, texture: null, height: 0.6, sink: 0.35, lift: 0.1, tint: false, credit: 'Mô hình Thuyền chèo (Rosewood Rowboat) trong thư viện cộng đồng Meshy, giấy phép CC0' },
+  boat: { data: null, texture: null, height: 0.72, sink: 0.35, lift: 0.1, yaw: Math.PI / 2, tint: false, credit: 'Mô hình Thuyền chèo (Rosewood Rowboat) trong thư viện cộng đồng Meshy, giấy phép CC0' },
   fence: { data: null, texture: null, height: 1.1, sink: 0.03, tint: false, credit: 'Mô hình Hàng rào gỗ (Rustic Wooden Fence) trong thư viện cộng đồng Meshy, giấy phép CC0' },
   bridge: { data: null, texture: null, height: 1.0, sink: 0, tint: false, credit: 'Mô hình Cầu gỗ (Rustic Wooden Footbridge) trong thư viện cộng đồng Meshy, giấy phép CC0' },
   mailbox: { data: null, texture: null, height: 1.3, sink: 0.02, tint: false, credit: 'Mô hình Hộp thư gỗ (Rustic Wooden Mailbox) trong thư viện cộng đồng Meshy, giấy phép CC0' },

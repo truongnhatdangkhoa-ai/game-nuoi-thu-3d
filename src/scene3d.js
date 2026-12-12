@@ -240,6 +240,49 @@ export class Stage {
     this.t = 0;
     this.occSkip = [this.pen, this.marker, this.props.egg];
     occPatch(this.scene, this.occSkip);
+    this.buildPondFish();
+    this.wakes = [];
+  }
+
+  // ---------- fish in the pond: flat shapes just under the surface, seen through the water ----------
+  buildPondFish() {
+    this.pondFish = [];
+    const cols = [[0xff8a1c, 0xffd23f], [0xff4d2e, 0xffffff], [0xffb000, 0xfff1a0], [0x2b2b33, 0xff7a3d], [0xffffff, 0xff3b2e]];
+    for (let i = 0; i < 11; i++) {
+      const c = cols[i % cols.length], o = fishMesh(THREE, c[0], c[1], 0.22 + (i % 3) * 0.05), g = new THREE.Group();
+      o.scale.y *= 0.3; o.traverse(m => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; } }); g.add(o);
+      this.scene.add(g);
+      const F = { g, o, h: Math.random() * 6.28, v: 0.35 + Math.random() * 0.3, turn: 0, ph: Math.random() * 6, hide: 0 };
+      this.placeFish(F); this.pondFish.push(F);
+    }
+  }
+  placeFish(F) { const a = Math.random() * 6.28, d = 0.2 + Math.sqrt(Math.random()) * 0.55; F.g.position.set(POND.x - 0.6 + Math.cos(a) * POND.rx * d, 0.068, POND.z + Math.sin(a) * POND.rz * d); F.h = Math.random() * 6.28; }
+  stepPondFish(dt) {
+    const fs = this.fishing, boat = this.boatSpot();
+    if (fs && !fs.fish && (fs.phase === 'wait' || fs.phase === 'bite')) {
+      // the nearest fish comes to look at the float
+      let bd = 1e9; for (const F of this.pondFish) { if (F.hide > 0) continue; const d = F.g.position.distanceTo(fs.spot); if (d < bd) { bd = d; fs.fish = F; } }
+    }
+    for (const F of this.pondFish) {
+      if (F.hide > 0) { F.hide -= dt; F.g.visible = false; if (F.hide > 0) continue; this.placeFish(F); F.g.visible = true; }
+      const p = F.g.position; let want = null, v = F.v;
+      F.turn += (Math.random() - 0.5) * dt * 2.5; F.turn = THREE.MathUtils.clamp(F.turn, -0.9, 0.9);
+      const toward = (x, z) => Math.atan2(x - p.x, z - p.z);
+      const e = ((p.x - POND.x) / (POND.rx * 0.8)) ** 2 + ((p.z - POND.z) / (POND.rz * 0.8)) ** 2;
+      const d = this.dockLocal(p.x, p.z), nearDock = d.lx > -DOCK.len - 0.7 && d.lx < 1.5 && Math.abs(d.lz) < DOCK.w / 2 + 0.5;
+      if (fs && fs.fish === F && fs.phase !== 'cast') {
+        const dd = Math.hypot(fs.spot.x - p.x, fs.spot.z - p.z);
+        if (fs.phase === 'bite' || fs.phase === 'reel') { want = toward(fs.spot.x, fs.spot.z); v = dd > 0.25 ? 0.6 : 0.02; }
+        else if (dd > 0.7) want = toward(fs.spot.x, fs.spot.z);
+        else { want = toward(fs.spot.x, fs.spot.z) + 1.35; v = 0.22; }
+      } else if (e > 1 || nearDock) want = toward(POND.x - 0.6, POND.z);
+      else if (boat && Math.hypot(boat.x - p.x, boat.z - p.z) < 1.3) want = toward(boat.x, boat.z) + Math.PI;
+      if (want != null) { const a = Math.atan2(Math.sin(want - F.h), Math.cos(want - F.h)); F.h += THREE.MathUtils.clamp(a, -dt * 2.4, dt * 2.4); }
+      else F.h += F.turn * dt;
+      p.x += Math.sin(F.h) * v * dt; p.z += Math.cos(F.h) * v * dt;
+      F.ph += dt * (4 + v * 10);
+      F.g.rotation.y = F.h - Math.PI / 2 + Math.sin(F.ph) * 0.18;
+    }
   }
 
   // ---------- farm ----------
@@ -280,6 +323,7 @@ export class Stage {
     for (const [id, r] of Object.entries(SOUTH_RIDES)) if (r.r && Math.hypot(x - r.x, z - r.z) < r.r) return id;
     if (inPool(x, z, -0.6)) return 'pool';
     if (inBumper(x, z, 0.1)) return 'bumper';
+    const b = this.boatSpot(); if (b && Math.hypot(b.x - x, b.z - z) < 1.15) return 'boat';
     const li = LOUNGERS.findIndex(l => Math.hypot(l.x - x, l.z - z) < 0.95);
     if (li >= 0) { this.loungerPick = li; return 'lounger'; }
     return null;
@@ -339,6 +383,7 @@ export class Stage {
       this.goTo(pts, Math.PI / 2, arrive, fail); return;
     }
     if (id === 'bumper') { const pts = this.route(BUMPER.stand.x, BUMPER.stand.z); this.goTo(pts, 0, arrive, fail); return; }
+    if (id === 'boat') { const b = this.boatSpot(); if (!b) { fail && fail(); return; } const s = this.shoreOf(b.x, b.z); this.goTo(this.pondWalk(s.x, s.z), Math.atan2(b.x - s.x, b.z - s.z), arrive, fail); return; }
     const r = RIDES[id] || SOUTH_RIDES[id];
     const pts = this.route(r.stand.x, r.stand.z);
     this.goTo(pts, Math.atan2(r.x - r.stand.x, r.z - r.stand.z), arrive, fail);
@@ -350,6 +395,7 @@ export class Stage {
     if (SOUTH_RIDES[id]) return this.startSouth(id, done);
     if (id === 'lounger') return this.startLounger(done);
     if (id === 'bumper') return this.startBumper(done);
+    if (id === 'boat') return this.startBoat(done);
     this.cancelGo(); this.walk.keys.clear(); this.marker.visible = false;
     const st = { id, t: 0, phase: 'on', done, from: this.pen.position.clone(), turned: 0, bounces: 0 };
     if (id === 'carousel') {
@@ -377,6 +423,7 @@ export class Stage {
     if (this.rideState.south) { this.stepSouth(dt); return; }
     if (this.rideState.id === 'lounger') { this.stepLounger(dt); return; }
     if (this.rideState.id === 'bumper') { this.stepBumper(dt); return; }
+    if (this.rideState.id === 'boat') { this.stepBoat(dt); return; }
     const st = this.rideState, P = this.park, pen = this.pen.position, v = new THREE.Vector3();
     st.t += dt;
     const hop = 0.7, base = PET_SCALE;
@@ -442,15 +489,16 @@ export class Stage {
   get swimming() { const s = this.rideState; return !!s && s.id === 'pool' && s.phase === 'free'; }
   get driving() { const s = this.rideState; return !!s && s.id === 'bumper' && s.phase === 'free'; }
   // swimming or driving a bumper car: the player steers, and a tap outside gets the pet out
-  get steering() { return this.swimming || this.driving; }
+  get rowing() { const s = this.rideState; return !!s && s.id === 'boat' && s.phase === 'free'; }
+  get steering() { return this.swimming || this.driving || this.rowing; }
   steerTap(nx, ny) {
     if (this.swimming) return this.swimTap(nx, ny);
-    if (!this.driving) return null;
+    if (!this.driving && !this.rowing) return null;
     this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
     const hit = new THREE.Vector3(); if (!this.raycaster.ray.intersectPlane(this.ground, hit)) return null;
-    return this.driveToPoint(hit.x, hit.z);
+    return this.rowing ? this.rowToPoint(hit.x, hit.z) : this.driveToPoint(hit.x, hit.z);
   }
-  steerToPoint(x, z) { return this.swimming ? this.swimToPoint(x, z) : this.driving ? this.driveToPoint(x, z) : null; }
+  steerToPoint(x, z) { return this.swimming ? this.swimToPoint(x, z) : this.driving ? this.driveToPoint(x, z) : this.rowing ? this.rowToPoint(x, z) : null; }
 
   // ---------- pool lounger: hop on, lie back in the sun for a while, hop off ----------
   startLounger(done) {
@@ -591,6 +639,121 @@ export class Stage {
       this.burst('heart', 4, 3);
       if (st.done) st.done();
       if (st.after) this.walkRoute(st.after.x, st.after.z);
+    }
+  }
+  // ---------- rowing boat on the pond ----------
+  // A walk to a point on the pond's bank: off the dock first, then round the water rather than through it.
+  pondWalk(x, z) {
+    const p = this.pen.position, V = (a, b) => new THREE.Vector3(a, 0, b), pre = [];
+    let from = p;
+    if (this.onDock(p.x, p.z)) { const o = this.dockWorld(1.0); pre.push(o); from = o; }
+    const angOf = q => Math.atan2((q.z - POND.z) / POND.rz, (q.x - POND.x) / POND.rx);
+    const wet = (a, b) => { for (let i = 1; i < 12; i++) { const t = i / 12, qx = a.x + (b.x - a.x) * t, qz = a.z + (b.z - a.z) * t; if (((qx - POND.x) / (POND.rx + 0.4)) ** 2 + ((qz - POND.z) / (POND.rz + 0.4)) ** 2 < 1) return true; } return false; };
+    const end = V(x, z);
+    if (Math.hypot(from.x - POND.x, from.z - POND.z) < 14 && wet(from, end)) {
+      const a0 = angOf(from), a1 = angOf(end), d = Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)), n = Math.ceil(Math.abs(d) / 0.6);
+      for (let i = 1; i < n; i++) { const a = a0 + d * i / n; pre.push(V(POND.x + Math.cos(a) * POND.rx * 1.3, POND.z + Math.sin(a) * POND.rz * 1.3)); }
+      return pre.concat([end]);
+    }
+    return pre.length ? pre.concat(this.route(x, z, from)) : this.route(x, z);
+  }
+  boatSpot() { const l = this.spots.boat; return l && l[0] ? l[0] : null; }
+  // the shore point beside a spot on the water, out along the line from the pond's middle
+  shoreOf(x, z, k = 1.2) { const a = Math.atan2((z - POND.z) / POND.rz, (x - POND.x) / POND.rx); return { x: POND.x + Math.cos(a) * POND.rx * k, z: POND.z + Math.sin(a) * POND.rz * k, a }; }
+  boatOk(x, z) {
+    const e = ((x - POND.x) / (POND.rx - 1.0)) ** 2 + ((z - POND.z) / (POND.rz - 1.0)) ** 2, d = this.dockLocal(x, z);
+    return e < 1 && !(d.lx > -DOCK.len - 1.0 && d.lx < 1.5 && Math.abs(d.lz) < DOCK.w / 2 + 0.9);
+  }
+  startBoat(done) {
+    const b = this.boatSpot(); if (!b) return false;
+    this.cancelGo(); this.walk.keys.clear(); this.marker.visible = false;
+    if (this.fishing) this.fishStop();
+    const st = { id: 'boat', t: 0, phase: 'on', done, from: this.pen.position.clone(), boat: { x: b.x, z: b.z, h: b.ry - 0, v: 0 }, rowPh: 0, target: null, leave: null, k: 0.85, wakeT: 0 };
+    st.dist0 = this.distTarget; st.pitch0 = this.pitchTarget;
+    if (!this.overview) { this.distTarget = Math.max(this.distTarget, 2.0); this.pitchTarget = 0.8; }
+    this.rideState = st;
+    return true;
+  }
+  seatOfBoat(c, out) { return out.set(c.x - Math.sin(c.h) * 0.12, 0.12, c.z - Math.cos(c.h) * 0.12); }
+  rowToPoint(x, z) {
+    const st = this.rideState; if (!this.rowing) return null;
+    if (this.boatOk(x, z)) { st.target = new THREE.Vector3(x, 0, z); st.leave = null; this.marker.position.set(x, 0.14, z); this.marker.visible = true; this.marker.userData.t = 0; return 'row'; }
+    // a tap on land: row to the bank on that side, then step ashore and walk on
+    const B = st.boat; let a = Math.atan2((z - POND.z) / POND.rz, (x - POND.x) / POND.rx);
+    // not into the dock: the bank beside it instead
+    const dockA = Math.atan2((DOCK.z - POND.z) / POND.rz, (DOCK.x - POND.x) / POND.rx), da = Math.atan2(Math.sin(a - dockA), Math.cos(a - dockA));
+    if (Math.abs(da) < 0.55) a += (da < 0 ? -1 : 1) * (0.55 - Math.abs(da));
+    let stop = { x: POND.x + Math.cos(a) * (POND.rx - 1.05), z: POND.z + Math.sin(a) * (POND.rz - 1.05) };
+    const shore = { x: POND.x + Math.cos(a) * POND.rx * 1.2, z: POND.z + Math.sin(a) * POND.rz * 1.2 };
+    st.leave = { x, z, shore, walk: Math.hypot(x - shore.x, z - shore.z) > 0.8 };
+    st.target = new THREE.Vector3(stop.x, 0, stop.z);
+    this.marker.position.set(x, 0.08, z); this.marker.visible = st.leave.walk; this.marker.userData.t = 0;
+    return 'leave';
+  }
+  stepBoat(dt) {
+    const st = this.rideState, pen = this.pen.position, base = PET_SCALE, hop = 0.7, B = st.boat, v = new THREE.Vector3();
+    st.t += dt;
+    const face = a => { this.petRoot.rotation.y = Math.atan2(Math.sin(a - this.pen.rotation.y), Math.cos(a - this.pen.rotation.y)); };
+    const bob = Math.sin(this.t * 1.8) * 0.015;
+    const put = () => this.moveSpot('boat', 0, B.x, B.z, B.h);
+    if (st.phase === 'on') {
+      const k = Math.min(1, st.t / hop); this.seatOfBoat(B, v);
+      pen.lerpVectors(st.from, v, k); pen.y += Math.sin(k * Math.PI) * 0.9;
+      this.pen.scale.setScalar(base * (1 + (st.k - 1) * k)); face(B.h);
+      if (k >= 1) { st.phase = 'free'; st.t = 0; }
+      return;
+    }
+    if (st.phase === 'free') {
+      const w = this.walk; let dx = 0, dz = 0;
+      if (w.keys.size) {
+        const kk = w.keys, f = (kk.has('up') ? 1 : 0) - (kk.has('down') ? 1 : 0), r = (kk.has('right') ? 1 : 0) - (kk.has('left') ? 1 : 0);
+        const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); dx = -f * sy + r * cy; dz = -f * cy - r * sy; st.target = null; st.leave = null; this.marker.visible = false;
+      } else if (st.target) { dx = st.target.x - B.x; dz = st.target.z - B.z; }
+      const len = Math.hypot(dx, dz);
+      if (len > 0.3) {
+        const want = Math.atan2(dx, dz), d = Math.atan2(Math.sin(want - B.h), Math.cos(want - B.h));
+        B.h += THREE.MathUtils.clamp(d, -dt * 1.8, dt * 1.8);
+        B.v += ((Math.abs(d) > 1.4 ? 0.4 : Math.min(1.5, 0.5 + len)) - B.v) * Math.min(1, dt * 1.5);
+      } else {
+        B.v *= Math.max(0, 1 - dt * 2);
+        if (st.target) {
+          st.target = null; this.marker.visible = false;
+          if (st.leave) { st.phase = 'off'; st.t = 0; st.at = pen.clone(); B.v = 0; return; }
+        }
+      }
+      const nx = B.x + Math.sin(B.h) * B.v * dt, nz = B.z + Math.cos(B.h) * B.v * dt;
+      // the boat waits close to the bank, so from there it may always head back out onto open water
+      const eOf = (x, z) => ((x - POND.x) / (POND.rx - 1.0)) ** 2 + ((z - POND.z) / (POND.rz - 1.0)) ** 2;
+      if (this.boatOk(nx, nz) || st.leave || (!this.boatOk(B.x, B.z) && eOf(nx, nz) <= Math.max(1, eOf(B.x, B.z)) + 1e-4)) { B.x = nx; B.z = nz; } else B.v *= 0.5;
+      st.rowPh += dt * (B.v > 0.15 ? 5.5 : 1.2);
+      w.moving = B.v > 0.2;
+      put();
+      this.seatOfBoat(B, pen); pen.y += bob; face(B.h);
+      st.wakeT -= dt;
+      if (B.v > 0.3 && st.wakeT <= 0) { st.wakeT = 0.35; this.addWake(B.x - Math.sin(B.h) * 0.9, B.z - Math.cos(B.h) * 0.9); }
+      return;
+    }
+    // off: step ashore, then walk on
+    const L = st.leave, k = Math.min(1, st.t / hop), to = new THREE.Vector3(L.shore.x, 0.02, L.shore.z);
+    pen.lerpVectors(st.at, to, k); pen.y += Math.sin(k * Math.PI) * 0.9;
+    this.pen.scale.setScalar(base * (st.k + (1 - st.k) * k));
+    if (k >= 1) {
+      pen.copy(to); this.pen.scale.setScalar(base); this.rideState = null;
+      if (!this.overview && st.dist0 != null) { this.distTarget = st.dist0; this.pitchTarget = st.pitch0; }
+      this.walk.face = Math.atan2(to.x - B.x, to.z - B.z); this.walk.idle = -3; this.walk.moving = false;
+      this.burst('heart', 3, 3);
+      if (st.done) st.done();
+      if (L.walk) this.walkRoute(L.x, L.z);
+    }
+  }
+  addWake(x, z) {
+    const m = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.02, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.set(x, 0.12, z); this.scene.add(m); this.wakes.push({ m, age: 0 });
+  }
+  stepWakes(dt) {
+    for (let i = this.wakes.length - 1; i >= 0; i--) {
+      const r = this.wakes[i]; r.age += dt; r.m.scale.setScalar(1 + r.age * 3); r.m.material.opacity = Math.max(0, 0.7 - r.age * 0.5);
+      if (r.age > 1.4) { this.scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); this.wakes.splice(i, 1); }
     }
   }
   poolInner(m) { const hw = POOL.w / 2 - m, hd = POOL.d / 2 - m; return { x0: POOL.x - hw, x1: POOL.x + hw, z0: POOL.z - hd, z1: POOL.z + hd }; }
@@ -849,9 +1012,12 @@ export class Stage {
   fishStart() {
     this.fishStop();
     const { mk, Cy, S, G } = kit(THREE);
-    const rod = G(this.petRoot, [0.85, 1.35, 0.5], [-0.75, 0, 0]);
-    mk(rod, Cy(0.05, 0.08, 4.2, 8), 0x9a6a3e, [0, 2.1, 0]); mk(rod, Cy(0.12, 0.12, 0.3, 10), 0x4f7ad9, [0, 0.5, 0]);
-    const tip = new THREE.Object3D(); tip.position.set(0, 4.2, 0); rod.add(tip);
+    // the rod: cork grip at the bottom (held at y 0.5), a little reel, a thin pole with rings
+    const rod = G(this.petRoot, [0.25, 1.2, 0.9], [0.85, 0, 0]);
+    mk(rod, Cy(0.11, 0.1, 0.9, 10), 0xc99a62, [0, 0.45, 0]); mk(rod, Cy(0.05, 0.08, 3.4, 8), 0x3a3f55, [0, 2.6, 0]);
+    mk(rod, Cy(0.15, 0.15, 0.12, 14), 0xe8403c, [0.16, 1.0, 0], [0, 0, Math.PI / 2]); mk(rod, Cy(0.03, 0.03, 0.2, 6), 0xdddddd, [0.27, 1.0, 0.08], [Math.PI / 2, 0, 0]);
+    [1.6, 2.4, 3.2, 3.9].forEach(y => mk(rod, new THREE.TorusGeometry(0.06, 0.015, 5, 10), 0xdddddd, [0, y, 0.06]));
+    const tip = new THREE.Object3D(); tip.position.set(0, 4.3, 0); rod.add(tip);
     const bob = G(this.scene); mk(bob, S(0.09, 12, 10), 0xffffff, [0, 0, 0]); mk(bob, new THREE.SphereGeometry(0.092, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0xe8403c, [0, 0, 0]);
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xf4f4f4 }));
     line.frustumCulled = false; this.scene.add(line);
@@ -862,6 +1028,7 @@ export class Stage {
   fishPhase(ph) { if (this.fishing) { this.fishing.phase = ph; this.fishing.t = 0; } }
   fishCatch(id) {
     const f = this.fishing; if (!f) return;
+    if (f.fish) { if (id && id !== 'chest') f.fish.hide = 8; else f.fish.h += Math.PI; f.fish = null; }
     const from = f.bob.position.clone();
     for (let k = 0; k < 10; k++) this.spawn('drop', from.clone(), new THREE.Vector3((Math.random() - 0.5) * 2, 2 + Math.random() * 1.5, (Math.random() - 0.5) * 2), 0.8, 0.16, true);
     if (id) {
@@ -880,9 +1047,27 @@ export class Stage {
     f.rings.forEach(r => this.scene.remove(r.m));
     this.fishing = null; this.walk.idle = 0;
   }
+  // The rod sits in the pet's paws: between the two paw tips of the rigged model, pointing forward and up.
+  holdRod(f) {
+    const tilt = 0.85 + (f.phase === 'reel' ? Math.sin(f.t * 18) * 0.1 + 0.3 : f.phase === 'bite' ? Math.sin(f.t * 16) * 0.08 : f.phase === 'cast' ? -0.9 * Math.sin(Math.min(1, f.t / 0.5) * Math.PI) : 0);
+    f.rod.rotation.set(tilt, 0, 0);
+    const dir = new THREE.Vector3(0, Math.cos(tilt), Math.sin(tilt));
+    if (this.rig) {
+      const c = this.rig.c.arms, B = this.rig.bones, a = new THREE.Vector3(), b = new THREE.Vector3();
+      const off = sg => new THREE.Vector3((c.paw[0] - c.shoulder[0]) * sg, c.paw[1] - c.shoulder[1], c.paw[2] - c.shoulder[2]);
+      B.armL.updateWorldMatrix(true, false); B.armR.updateWorldMatrix(true, false);
+      B.armL.localToWorld(a.copy(off(-1))); B.armR.localToWorld(b.copy(off(1)));
+      this.petRoot.updateWorldMatrix(true, false);
+      const grip = this.petRoot.worldToLocal(a.add(b).multiplyScalar(0.5));
+      f.rod.position.copy(grip).addScaledVector(dir, -0.5);
+    } else f.rod.position.set(0.25, 1.2, 0.9).addScaledVector(dir, -0.5);
+  }
   stepFishing(dt) {
     const f = this.fishing; if (!f) return;
     f.t += dt;
+    // face the float
+    if (!this.rideState) { const p = this.pen.position; this.walk.face = Math.atan2(f.spot.x - p.x, f.spot.z - p.z); }
+    this.holdRod(f);
     const tip = f.tip.getWorldPosition(new THREE.Vector3()), b = f.bob.position, t = f.t;
     if (f.phase === 'cast') { const k = Math.min(1, t / 0.7); b.lerpVectors(tip, f.spot, k); b.y = THREE.MathUtils.lerp(tip.y, f.spot.y, k) + Math.sin(k * Math.PI) * 1.4; }
     else if (f.phase === 'wait') { b.copy(f.spot); b.y = 0.1 + Math.sin(this.t * 3) * 0.02; }
@@ -900,7 +1085,6 @@ export class Stage {
     }
     for (let i = f.rings.length - 1; i >= 0; i--) { const r = f.rings[i]; r.age += dt; r.m.scale.setScalar(1 + r.age * 4); r.m.material.opacity = Math.max(0, 0.8 - r.age * 0.8); if (r.age > 1) { this.scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); f.rings.splice(i, 1); } }
     const pos = f.line.geometry.attributes.position; pos.setXYZ(0, tip.x, tip.y, tip.z); pos.setXYZ(1, b.x, b.y + 0.08, b.z); pos.needsUpdate = true;
-    f.rod.rotation.x = -0.75 + (f.phase === 'reel' ? Math.sin(t * 18) * 0.12 - 0.3 : f.phase === 'bite' ? Math.sin(t * 16) * 0.08 : 0);
   }
   stepFlyers(dt) {
     const head = this.headAnchor(new THREE.Vector3());
@@ -1149,7 +1333,7 @@ export class Stage {
     this.walkRoute(hit.x, hit.z);
     return true;
   }
-  walkHome() { if (this.driving) { this.leaveBumper(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } if (this.swimming) { this.leavePool(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } this.cancelGo(); this.walkRoute(PET_POS.x, PET_POS.z, false); }
+  walkHome() { if (this.rowing) { this.rowToPoint(PET_POS.x, PET_POS.z); this.marker.visible = false; return; } if (this.driving) { this.leaveBumper(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } if (this.swimming) { this.leavePool(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } this.cancelGo(); this.walkRoute(PET_POS.x, PET_POS.z, false); }
   setKey(k, down) { if (down) { if (!this.walk.keys.size) this.cancelGo(); this.walk.keys.add(k); this.walk.target = null; this.marker.visible = false; } else this.walk.keys.delete(k); }
   clearKeys() { this.walk.keys.clear(); }
   isHome() { return Math.hypot(this.pen.position.x - PET_POS.x, this.pen.position.z - PET_POS.z) < 3; }
@@ -1271,6 +1455,8 @@ export class Stage {
     this.placeCamera(dt);
     this.updateOcc();
     this.stepFishing(dt);
+    this.stepPondFish(dt);
+    this.stepWakes(dt);
     this.stepFlyers(dt);
     for (const pl of this.plots) if (pl.status === 'ready' && Math.random() < dt * 1.6) this.spawn('sparkle', new THREE.Vector3(pl.p.x + (Math.random() - 0.5) * 1.8, 0.7 + Math.random() * 0.4, pl.p.z + (Math.random() - 0.5) * 1.4), new THREE.Vector3(0, 0.5, 0), 1.0, 0.2, true);
     if (this.ww) this.ww.rotation.z -= dt * 0.5;
@@ -1418,6 +1604,7 @@ export class Stage {
       walk = false;
       if (st.id === 'lounger') { if (st.phase === 'ride') ride = 'lie'; else walk = true; }
       else if (st.id === 'bumper') { if (st.phase === 'free') ride = 'drive'; else walk = true; }
+      else if (st.id === 'boat') { if (st.phase === 'free') ride = 'row'; else walk = true; }
       else if (st.id === 'pool' || st.phase === 'swim' || st.phase === 'splash') swim = st.phase !== 'on' && st.phase !== 'off';
       else if (st.phase === 'climb') climb = true;
       else if (st.south && (st.phase === 'ride' || st.phase === 'top')) ride = 'fast';
@@ -1426,7 +1613,7 @@ export class Stage {
       if (st.id === 'pool' && (st.phase === 'on' || st.phase === 'off')) { swim = false; walk = true; }
     }
     if (swim) swim = this.swimStyle || 'crawl';
-    poseRig(this.rig, { t, dt, walk, walkPh: t * (this.rig.c.gait === 'hop' ? 7 : 11), climb, ride, swim, kind: st ? null : kind, ft: fx ? fx.t : 0, p: fx ? fx.t / fx.dur : 0, sleeping: this.sleeping, sad: this.mood === 'sad', happy: this.mood === 'happy' });
+    poseRig(this.rig, { t, dt, walk, walkPh: t * (this.rig.c.gait === 'hop' ? 7 : 11), climb, ride, swim, rowPh: st && st.id === 'boat' ? st.rowPh : 0, fishing: !st && !kind && this.fishing ? this.fishing.phase : null, kind: st ? null : kind, ft: fx ? fx.t : 0, p: fx ? fx.t / fx.dur : 0, sleeping: this.sleeping, sad: this.mood === 'sad', happy: this.mood === 'happy' });
   }
 
   endFx(fx) {

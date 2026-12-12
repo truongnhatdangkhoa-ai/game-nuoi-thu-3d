@@ -46,7 +46,8 @@ export const DECOR = [
   // POND: lily pads, ducks, a rowboat, a little pier, the fishing spot by the dock
   ['lily', -19.2, 5.6, 0, 1, 0], ['lily', -15.8, 9.6, 2, 0.8, 0], ['lily', -20.8, 8.6, 4, 0.9, 0],
   ['duck', -18.6, 7.9, 1.0, 1, 0], ['duck', -17.7, 8.7, 2.2, 0.85, 0],
-  ['boat', -15.2, 4.6, 0.4, 1, 0],
+  // the rowing boat waits by the south-east shore of the pond (the stage moves it while the pet rows)
+  ['boat', -15.0, 10.5, -2.77, 1, 0, 1],
   ['pier', -21.2, 10.9, 2.4, 1, 0],
   ['rod', -10.9, 5.6, 0.3, 1, 0.15],
   ['fish', -10.6, 9.4, 0.9, 1, 0],

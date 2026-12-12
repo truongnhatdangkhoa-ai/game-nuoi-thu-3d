@@ -272,7 +272,8 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush, shroom) {
     [0.35, 0.7].forEach(h => mk(scene, B(len, 0.1, 0.07), 0xb07c47, [(x1 + x2) / 2, h, (z1 + z2) / 2], [0, ang, 0])); });
 
   // WEST: pond with lily pads, reeds, dock and a bench
-  const water = new THREE.MeshStandardMaterial({ color: 0x5fc2ef, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.92 });
+  // see-through enough to show the fish swimming just under the surface
+  const water = new THREE.MeshStandardMaterial({ color: 0x4fb3e6, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.6 });
   mk(scene, Cy(1, 1, 0.06, 40), 0xe6d39e, [pond.x, 0.03, pond.z], null, [pond.rx + 0.7, 1, pond.rz + 0.7]).castShadow = false;
   mk(scene, Cy(1, 1, 0.06, 40), water, [pond.x, 0.07, pond.z], null, [pond.rx, 1, pond.rz]).castShadow = false;
   // the stage keeps the pet out of the water itself (see POND and DOCK), so the dock stays walkable
