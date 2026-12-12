@@ -286,6 +286,11 @@ h4.lose { color: #a83a2a; font-size: 40u; }
   .sys button { width: 23u; height: 23u; padding: 1u; }
   .dot { width: 10u; height: 10u; }
   .currencies { left: 8u; right: 8u; top: 80u; gap: 6u; }
+  .zone-exit { top: 124u; left: 8u; transform: none; padding: 5u 12u 5u 8u; gap: 6u; border-radius: 16u; }
+  .zone-exit:active { transform: translateY(2u); }
+  .zone-exit svg { width: 28u; height: 28u; }
+  .zone-exit b { font-size: 12u; }
+  .zone-exit em { font-size: 15u; }
   .cur { flex: 1; min-width: 0; height: 40u; padding: 0 4u; gap: 4u; }
   .cur > svg { width: 28u; height: 28u; }
   .cur b { font-size: 16u; }
@@ -382,5 +387,12 @@ h4.lose { color: #a83a2a; font-size: 40u; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .park-go .row-btns { display: flex; gap: 10u; justify-content: center; flex-wrap: wrap; margin-top: 6u; }
 
+.zone-exit { position: absolute; left: 50%; top: 124u; transform: translateX(-50%); display: none; align-items: center; gap: 10u; padding: 8u 22u 8u 14u; border-radius: 24u; z-index: 3; color: #5a3410; box-shadow: 0 5u 0 #c98a3a; }
+.away .zone-exit { display: flex; }
+.zone-exit svg { width: 44u; height: 44u; flex: none; }
+.zone-exit span { display: grid; text-align: left; line-height: 1.15; }
+.zone-exit b { font-size: 18u; color: #8a5a2a; font-weight: 700; }
+.zone-exit em { font-style: normal; font-size: 24u; font-weight: 800; }
+.zone-exit:active { transform: translateX(-50%) translateY(3u); box-shadow: 0 2u 0 #c98a3a; }
 .zone-fade { position: absolute; inset: 0; background: #eef5ff; opacity: 0; pointer-events: none; transition: opacity .35s; z-index: 25; }
 .zone-fade.on { opacity: 1; pointer-events: auto; }

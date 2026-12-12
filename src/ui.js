@@ -41,6 +41,7 @@ export class UI {
   <div class="cur panel">${ICON.bolt}<b id="energy"></b><button class="plus" data-act="potion" aria-label="Uống nước tăng lực">${ICON.plus}</button></div>
 </div>
 <button class="devbtn" data-act="open" data-arg="test" aria-label="Bảng thử nghiệm">TEST</button><!-- TEST: -->
+<button class="zone-exit panel" id="zoneExit" data-act="go-zone" data-arg="home" aria-label="Rời khu này, về khu vườn">${ICON.home}<span><b id="zoneName"></b><em>Về khu vườn</em></span></button>
 <div class="sys panel">
   <button data-act="home" aria-label="Gọi bé về nhà" title="Gọi bé về nhà">${ICON.home}</button>
   <button data-act="open" data-arg="travel" id="travelbtn" aria-label="Đi tới khu khác: khu vườn, núi tuyết, trường bắn cung, sân xe điện đụng" title="Đi tới khu khác">${ICON.snow}</button>
@@ -179,6 +180,12 @@ export class UI {
   pickerOpen() { return !this.$('picker').classList.contains('hidden'); }
 
   // ---------- windows ----------
+  // Away from the garden: show the big way-back button with the place's name.
+  setZone(z) {
+    const names = { snow: 'Núi tuyết', archery: 'Trường bắn cung', arena: 'Sân xe điện đụng' };
+    document.body.classList.toggle('away', z !== 'home');
+    const n = this.$('zoneName'); if (n) n.textContent = names[z] || '';
+  }
   open(name, arg) {
     const [n, a] = String(name).split(':');
     this.modal = n; this.arg = a ?? arg ?? null;

@@ -233,12 +233,12 @@ function travel(zone, then) {
   if (!stage || travelling) return;
   if (stage.zone === zone) { then && then(); return; }
   if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi nhé'); return; }
-  if (stage.riding) { const rid = stage.rideState && stage.rideState.id; if (rid === 'board') stage.endBoard(); else if (rid === 'archery') stage.endArchery(); else { ui.toast('Bé đang chơi, chờ chút nhé'); return; } }
+  if (stage.riding) { const rid = stage.rideState && stage.rideState.id; if (rid === 'board') stage.endBoard(); else if (rid === 'bumper') stage.endBumper(); else if (rid === 'archery') stage.quitArchery(); else { ui.toast('Bé đang chơi, chờ chút nhé'); return; } }
   if (fishing.on) fishing.stop();
   travelling = true; fade.classList.add('on');
   setTimeout(() => {
     const ok = stage && stage.setZone(zone);
-    if (ok) minimap.build();
+    if (ok) { minimap.build(); ui.setZone(zone); }
     fade.classList.remove('on'); travelling = false;
     if (!ok) { ui.toast('Chưa đi được, thử lại nhé'); return; }
     if (!then) ui.toast(ZONE_HELLO[zone], 'good');

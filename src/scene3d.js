@@ -649,6 +649,14 @@ export class Stage {
     this.marker.position.set(x, 0.08, z); this.marker.visible = st.leave.walk; this.marker.userData.t = 0;
     return 'leave';
   }
+  // Get straight out of the bumper car (when leaving the map): the pet stands by the gate.
+  endBumper() {
+    const st = this.rideState; if (!st || st.id !== 'bumper') return;
+    this.pen.position.set(st.A.stand.x, 0.02, st.A.stand.z); this.pen.scale.setScalar(PET_SCALE); this.rideState = null; this.marker.visible = false;
+    if (!this.overview && st.dist0 != null) { this.distTarget = st.dist0; this.pitchTarget = st.pitch0; }
+    this.walk.idle = -3; this.walk.moving = false;
+    if (st.done) st.done(st.stats);
+  }
   leaveBumper(x, z, walk) { if (!this.driving) return false; this.driveToPoint(x, z); this.rideState.leave.walk = walk; if (!walk) this.marker.visible = false; return true; }
   // the seats are at the back of the car, behind the wheel
   seatOf(c, out) { return out.set(c.x - Math.sin(c.h) * 0.32, this.rideState && this.rideState.big ? 0.32 : 0.24, c.z - Math.cos(c.h) * 0.32); }
@@ -936,6 +944,8 @@ export class Stage {
   // Space or Enter while aiming with the keys.
   archFire() { if (this.aiming) this.rideState.want = true; }
   endArchery() { const st = this.rideState; if (!st || st.id !== 'archery') return; st.left = 0; st.phase = 'end'; st.endT = 0.01; }
+  // Put the bow away at once (when leaving the map); arrows still in the air are cleared.
+  quitArchery() { const st = this.rideState; if (!st || st.id !== 'archery') return; this.arch.clearArrows(); this.finishArchery(st); }
   finishArchery(st) {
     this.props.bow.visible = false; this.reticle.visible = false; this.props.bow.userData.arrow.visible = false;
     this.rideState = null;
