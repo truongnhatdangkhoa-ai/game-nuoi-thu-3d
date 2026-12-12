@@ -4,6 +4,7 @@ import { FOODS, ITEMS, CROPS, PET_PRICES, OPPONENTS, LOGIN_REWARDS, EVOLVE, BREE
 import { PETS } from './world.js';
 import { IMG } from './assets.js';
 import { ICON } from './icons.js';
+import { DEV_ACTIONS } from './devtools.js'; // TEST:
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = G.fmt;
@@ -16,7 +17,7 @@ const time = ms => { const s = Math.ceil(ms / 1000); return s >= 60 ? `${Math.fl
 const MENU = [['pets', 'pet', 'Thú cưng'], ['farm', 'farm', 'Trang trại'], ['quests', 'quest', 'Nhiệm vụ'], ['events', 'event', 'Sự kiện'], ['shop', 'shop', 'Cửa hàng'], ['activities', 'act', 'Hoạt động']];
 const ACTIONS = [['feed', 'feed', 'Cho ăn'], ['play', 'play', 'Chơi đùa'], ['bath', 'bath', 'Tắm rửa'], ['train', 'train', 'Huấn luyện'], ['rest', 'sleep', 'Nghỉ ngơi']];
 const NEEDS = [['hunger', 'food', 'No bụng'], ['happy', 'smile', 'Vui vẻ'], ['clean', 'drop', 'Sạch sẽ'], ['energy', 'bolt', 'Năng lượng']];
-const MODAL_TITLES = { pets: 'Bộ sưu tập thú cưng', farm: 'Trang trại & Chuồng nuôi', quests: 'Nhiệm vụ hằng ngày', events: 'Quà đăng nhập 7 ngày', shop: 'Cửa hàng', activities: 'Hoạt động chính', care: 'Nuôi dưỡng', evolve: 'Tiến hóa', breed: 'Sinh sản', battle: 'Thi đấu', fight: 'Thi đấu', mail: 'Hộp thư', alerts: 'Thông báo', settings: 'Cài đặt', profile: 'Hồ sơ người chơi', pet: 'Thông tin thú' };
+const MODAL_TITLES = { pets: 'Bộ sưu tập thú cưng', farm: 'Trang trại & Chuồng nuôi', quests: 'Nhiệm vụ hằng ngày', events: 'Quà đăng nhập 7 ngày', shop: 'Cửa hàng', activities: 'Hoạt động chính', care: 'Nuôi dưỡng', evolve: 'Tiến hóa', breed: 'Sinh sản', battle: 'Thi đấu', fight: 'Thi đấu', mail: 'Hộp thư', alerts: 'Thông báo', settings: 'Cài đặt', profile: 'Hồ sơ người chơi', pet: 'Thông tin thú', test: 'Thử nghiệm (sẽ xóa sau)' };
 
 export class UI {
   constructor(root, ctl) {
@@ -38,6 +39,7 @@ export class UI {
   <div class="cur panel">${ICON.gem}<b id="gems"></b><button class="plus" data-act="open" data-arg="shop:exchange" aria-label="Thêm đá quý">${ICON.plus}</button></div>
   <div class="cur panel">${ICON.bolt}<b id="energy"></b><button class="plus" data-act="potion" aria-label="Uống nước tăng lực">${ICON.plus}</button></div>
 </div>
+<button class="devbtn" data-act="open" data-arg="test" aria-label="Bảng thử nghiệm">TEST</button><!-- TEST: -->
 <div class="sys panel">
   <button data-act="home" aria-label="Gọi bé về nhà" title="Gọi bé về nhà">${ICON.home}</button>
   <button data-act="open" data-arg="mail" aria-label="Hộp thư">${ICON.mail}<i class="dot" id="dot-mail"></i></button>
@@ -367,6 +369,11 @@ export class UI {
     const go = { pet: 'care', farm: 'farm', egg: 'breed', quest: 'quests', event: 'events', mail: 'mail' };
     if (!al.length) return '<p class="center">Mọi thứ đều ổn, bé đang vui.</p>';
     return `<div class="list">${al.map(a => `<button class="li" data-act="open" data-arg="${go[a.kind]}">${ICON.bell}<b class="grow1">${esc(a.text)}</b><span class="chip">Xem</span></button>`).join('')}</div>`;
+  }
+
+  // TEST: shortcuts panel, remove with devtools.js
+  m_test() {
+    return `<p class="muted">Các nút này chỉ để thử game, sau này sẽ xóa.</p><div class="list">${DEV_ACTIONS.map(([k, n]) => `<button class="li" data-act="dev" data-arg="${k}"><b class="grow1">${n}</b><span class="chip">Làm</span></button>`).join('')}</div>`;
   }
 
   m_settings() {

@@ -44,6 +44,12 @@ for (const w of windows) {
 }
 click('open', 'shop'); await wait(20); d.querySelector('[data-act="tab"][data-arg="shop:items"]').click(); await wait(20);
 log.push('shop items tab: ' + d.querySelectorAll('#mBody [data-act="buy"]').length + ' buy buttons'); click('close');
+// test panel: every shortcut runs
+click('open', 'test'); await wait(20);
+const devs = [...d.querySelectorAll('#mBody [data-act="dev"]')].map(b => b.dataset.arg);
+for (const k of devs) { click('dev', k); await wait(5); }
+log.push('test panel: ' + devs.length + ' buttons, gold=' + d.getElementById('gold')?.textContent + ' last toast: ' + [...d.querySelectorAll('.toast')].map(t => t.textContent).pop());
+click('close');
 // music on/off and volume
 click('music'); await wait(10); log.push('music toggle: ' + [...d.querySelectorAll('.toast')].map(t => t.textContent).pop() + ' muted=' + d.getElementById('musicbtn').classList.contains('muted-btn'));
 click('open', 'settings'); await wait(10); click('music-vol', '1'); await wait(10); log.push('music vol: ' + d.querySelector('#mBody [data-act="music-vol"].on')?.textContent); click('close');

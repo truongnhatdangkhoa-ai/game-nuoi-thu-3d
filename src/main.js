@@ -6,6 +6,7 @@ import { Fishing } from './fishing.js';
 import { Minimap } from './minimap.js';
 import { Music } from './music.js';
 import { FarmLabels } from './farmlabels.js';
+import { devRun } from './devtools.js'; // TEST:
 import { FARM_PLOTS } from './world.js';
 import { UI } from './ui.js';
 import { Stage, makeRenderer } from './scene3d.js';
@@ -252,6 +253,7 @@ const H = {
   turn: a => { if (stage) { stage.turn(a === 'l' ? Math.PI / 4 : -Math.PI / 4); sfx('click'); } },
   open: a => { if (a === 'farm' && stage) { sfx('click'); ui.close(); goFarm(); return; } ui.open(a); sfx('click'); },
   'close-picker': () => ui.hidePicker(),
+  dev: a => { const msg = devRun(state, a, now()); G.tick(state, now()); afterChange(); labels.refresh(state, now()); ui.toast(msg, 'good'); sfx('coin'); ui.renderModal(true); }, // TEST:
   close: () => ui.close(),
   home: () => { if (!stage) return; if (stage.isHome()) { ui.toast('Bé đang ở nhà rồi'); return; } stage.walkHome(); ui.toast('Bé đang đi về nhà', 'good'); sfx('click'); },
   tab: a => { const [m, t] = a.split(':'); ui.tab[m] = t; ui.renderModal(true); sfx('click'); },

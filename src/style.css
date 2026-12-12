@@ -50,6 +50,7 @@ body.no3d .bubble { display: none !important; }
 .cur > svg { width: 44u; height: 44u; flex: none; }
 .cur b { flex: 1; font-size: 28u; font-weight: 800; white-space: nowrap; }
 .cur .plus { width: 38u; height: 38u; flex: none; }
+.devbtn { position: absolute; left: 50%; transform: translateX(-50%); top: 2u; z-index: 7; background: #ff6a3d; color: #fff; font-weight: 900; font-size: 16u; padding: 4u 14u; border-radius: 12u; border: 2u solid #fff; letter-spacing: 1u; opacity: .85; } /* TEST: */
 .sys { position: absolute; right: 512u; top: 36u; height: 68u; border-radius: 22u; display: flex; align-items: center; gap: 4u; padding: 0 10u; }
 .sys button { position: relative; width: 44u; height: 44u; padding: 4u; }
 .sys .muted-btn { opacity: .55; }
@@ -311,6 +312,7 @@ h4.lose { color: #a83a2a; font-size: 40u; }
   .picker { left: 8u; right: 8u; bottom: 262u; max-width: none; border-width: 3u; padding: 8u 10u; border-radius: 18u; }
   .picker > b { font-size: 15u; }
   .linkbtn { font-size: 13u; }
+  .devbtn { left: 8u; transform: none; top: 128u; font-size: 11u; padding: 3u 8u; border-radius: 8u; } /* TEST: */
   .plabel { font-size: 11u; padding: 2u 6u; border-radius: 9u; } .plabel svg { width: 12u; height: 12u; } .plabel i { width: 28u; height: 4u; }
   .minimap { left: auto; right: 8u; bottom: auto; top: 128u; width: 124u; height: 92u; border-width: 2u; border-radius: 12u; }
   .mm-n { font-size: 10u; top: 1u; }
