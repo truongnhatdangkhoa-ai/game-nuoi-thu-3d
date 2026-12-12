@@ -16,4 +16,6 @@ st.scene.fog = null;
 view(-2, 18, 40, -12, 4, 60); shot('coaster');
 view(4, 14, 42, 16, 3, 60); shot('slide');
 view(0, 70, 58, 0, 0, 58.1); shot('top');
+view(31, 9, 54, 24.5, 6.5, 70); shot('tower');
+view(23.5, 5.5, 60.5, 24.8, 4, 70); shot('tower2');
 R.dispose();

@@ -191,7 +191,7 @@ export const DOCK = { x: POND.x + POND.rx - 0.4, z: POND.z + 0.9, ang: 0.2, len:
 export const PARK = { x: 0, z: 36.5 };
 export const SOUTH_RIDES = {
   coaster: { x: -21.9, z: 52.2, r: 2.3, stand: { x: -20.7, z: 53.2 } },
-  slide: { x: 24.3, z: 70.2, r: 1.8, stand: { x: 25.0, z: 67.4 } },
+  slide: { x: 24.8, z: 70.4, r: 1.8, stand: { x: 24.8, z: 67.9 } },
   pool: { x: 15, z: 51.5, r: 0, stand: { x: 15, z: 46.5 } },
 };
 export const RIDES = {
@@ -217,7 +217,7 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush) {
   curve([0.5, 15], [3, 19], [9, 19.5]);
   curve([0.5, 15], [-0.5, 23], [0, 31]);
   curve([2.5, 43.5], [2.5, 46.3], [-1, 46.5]); curve([-1, 46.5], [-10, 46.2], [-19.6, 46.5]); curve([-19.6, 46.5], [-20.6, 48], [-20.7, 52.6]);
-  curve([2.5, 45.5], [5, 46.6], [9, 46.7]); curve([9, 46.7], [19, 46.5], [23.6, 47.6]); curve([23.6, 47.6], [24.8, 52], [24.9, 58]); curve([24.9, 58], [25.1, 63], [25, 67]);
+  curve([2.5, 45.5], [5, 46.6], [9, 46.7]); curve([9, 46.7], [19, 46.5], [23.6, 47.6]); curve([23.6, 47.6], [24.8, 52], [24.9, 58]); curve([24.9, 58], [25.1, 63], [24.8, 67.9]);
   pathPts.forEach(([x, z], i) => mk(scene, Cy(0.95 + (i % 3) * 0.06, 1.0, 0.05, 14), i % 2 ? 0xd9b77a : 0xd2ad6e, [x, 0.035, z], [0, i, 0]).castShadow = false);
   const nearPath = (x, z, d = 1.3) => pathPts.some(p => Math.abs(p[0] - x) < d && Math.abs(p[1] - z) < d);
 
@@ -293,8 +293,10 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush) {
     const x = side === 0 ? -29 + R() * 3 : side === 1 ? 26 + R() * 3 : -29 + t * 58;
     const z = side < 2 ? -10 + t * 85 : side === 2 ? 74 + R() * 3 : -12 - R() * 2;
     if (side === 3 && Math.abs(x - 6) < 5) continue;
-    if (R() < 0.35) { const g = G(scene, [x, 0, z], null, 1.3 + R() * 0.5); bk(x, z, 0.7); mk(g, Cy(0.2, 0.25, 1.2, 8), 0x6a4a2c, [0, 0.6, 0]); [0, 1, 2].forEach(j => mk(g, Co(1.5 - j * 0.35, 1.8, 10), j % 2 ? 0x3f8a46 : 0x4a9a4e, [0, 1.6 + j * 1.0, 0])); }
-    else tree(x, z, 1.2 + R() * 0.6, R() < 0.5 ? 0x4f9e3e : 0x5fae46, R() < 0.5 ? 0x6fbf4f : 0x80c95a);
+    // leave the corner by the water slide tower open so its stairs show (the random numbers are still drawn)
+    const open = side === 1 && z > 61 && z < 76;
+    if (R() < 0.35) { const sc = 1.3 + R() * 0.5; if (open) continue; const g = G(scene, [x, 0, z], null, sc); bk(x, z, 0.7); mk(g, Cy(0.2, 0.25, 1.2, 8), 0x6a4a2c, [0, 0.6, 0]); [0, 1, 2].forEach(j => mk(g, Co(1.5 - j * 0.35, 1.8, 10), j % 2 ? 0x3f8a46 : 0x4a9a4e, [0, 1.6 + j * 1.0, 0])); }
+    else { const k = 1.2 + R() * 0.6, c1 = R() < 0.5 ? 0x4f9e3e : 0x5fae46, c2 = R() < 0.5 ? 0x6fbf4f : 0x80c95a; if (!open) tree(x, z, k, c1, c2); }
   }
   for (let i = 0; i < 40; i++) { const x = -24 + R() * 48, z = -8 + R() * 52; if (!clear(x, z, 2.2)) continue; R() < 0.5 ? tree(x, z, 1.1 + R() * 0.5) : bush(x, z, 0.8 + R() * 0.6); }
 
@@ -310,7 +312,11 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush) {
 
 // THE SOUTH: a roller coaster with loops and twists, a pool, and a long winding water slide.
 // Returns the train and the tracks so the stage can run the rides.
-export const TOWER = { x: 24.3, z: 70.2, top: 13 };
+// The water slide tower: a spiral staircase round a centre post. The stairs start on the side
+// facing the path (angle a = pi, toward -z) and turn STAIR.turn radians up to the top deck,
+// ending on the side of the slide (-x). Position at angle a: (x + sin a * r, z + cos a * r).
+export const TOWER = { x: 24.8, z: 70.4, top: 13 };
+export const STAIR = { r: 0.8, steps: 38, a0: Math.PI, turn: Math.PI / 2 + Math.PI * 4 };
 export function inPool(x, z, m = 0) { return Math.abs(x - POOL.x) < POOL.w / 2 + 0.8 + m && Math.abs(z - POOL.z) < POOL.d / 2 + 0.8 + m; }
 function buildSouth(THREE, scene, K, bk, tree, bush) {
   const { mk, S, B, Cy, Co, T, G, rng } = K;
@@ -424,15 +430,38 @@ function buildSouth(THREE, scene, K, bk, tree, bush) {
     if (under) continue;
     lastS = sl.D[i]; mk(scene, Cy(0.08, 0.11, top, 8), 0xffffff, [x, top / 2, z]); bk(x, z, 0.2);
   }
-  // the tower with its stairs
-  const Tw = TOWER; bk(Tw.x, Tw.z, 1.25);
-  [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]].forEach(([dx, dz]) => mk(scene, B(0.22, Tw.top + 1.2, 0.22), 0xff9a5a, [Tw.x + dx, (Tw.top + 1.2) / 2, Tw.z + dz]));
-  for (let k = 1; k <= 12; k++) { const y = k * Tw.top / 12, a = k * Math.PI / 2; mk(scene, B(1.4, 0.1, 0.55), k % 2 ? 0xffd23f : 0xfff3dc, [Tw.x + Math.cos(a) * 0.15, y - 0.05, Tw.z + Math.sin(a) * 0.15], [0, a, 0]); }
-  mk(scene, B(2.2, 0.2, 2.2), 0xff4f5e, [Tw.x - 0.2, Tw.top - 0.1, Tw.z]);
-  [[0, -1.05, 2.2, 0.08], [0, 1.05, 2.2, 0.08], [1.05, 0, 0.08, 2.2]].forEach(([dx, dz, w, d]) => mk(scene, B(w, 0.8, d), 0xffffff, [Tw.x - 0.2 + dx, Tw.top + 0.4, Tw.z + dz]));
-  mk(scene, Co(1.9, 1.3, 4), 0x35b6ff, [Tw.x - 0.2, Tw.top + 2.6, Tw.z], [0, Math.PI / 4, 0]);
-  // the start of the slide joins the tower deck
-  mk(scene, B(1.4, 0.15, 1.2), 0xff4f5e, [SLIDE_START.p.x + 0.4, SLIDE_START.p.y - 0.2, SLIDE_START.p.z]);
+  // the tower: a centre post with a spiral staircase round it, a railing all the way up,
+  // an arch over the way in and a round deck with a roof at the top
+  const Tw = TOWER, Sr = STAIR; bk(Tw.x, Tw.z, 1.3);
+  mk(scene, Cy(0.32, 0.36, Tw.top - 0.2, 14), 0xff9a5a, [Tw.x, (Tw.top - 0.2) / 2, Tw.z]);
+  const onT = (a, r, y) => new THREE.Vector3(Tw.x + Math.sin(a) * r, y, Tw.z + Math.cos(a) * r);
+  const rail = [];
+  for (let k = 0; k <= Sr.steps; k++) {
+    const f = k / Sr.steps, a = Sr.a0 + f * Sr.turn, y = f * Tw.top;
+    if (k < Sr.steps) {
+      const st = mk(scene, B(0.95, 0.14, 0.42), k % 2 ? 0x9fe0ff : 0xffd23f, [0, 0, 0]);
+      st.position.copy(onT(a, 0.82, y + 0.05)); st.rotation.y = a + Math.PI / 2;
+    }
+    rail.push(onT(a, 1.25, y + 0.95));
+    if (k % 2 === 0) mk(scene, Cy(0.035, 0.035, 0.95, 6), 0xffffff, onT(a, 1.25, y + 0.5).toArray());
+  }
+  tube(rail, 0.05, 0x35b6ff, false);
+  // the way in: an arch with coloured balls, facing the path
+  const ga = Sr.a0, gp = onT(ga, 1.9, 0), arch = G(scene, gp.toArray(), [0, ga, 0]);
+  [-0.75, 0.75].forEach(x => { mk(arch, Cy(0.08, 0.08, 2.2, 8), 0xff4f5e, [x, 1.1, 0]); bk(gp.x + Math.cos(ga) * x, gp.z - Math.sin(ga) * x, 0.15); });
+  mk(arch, B(1.8, 0.4, 0.12), 0x35b6ff, [0, 2.3, 0]);
+  for (let k = 0; k < 5; k++) mk(arch, S(0.1, 8, 6), [0xffd23f, 0xff7eb6, 0x5ec8ff, 0x8be07a, 0xffffff][k], [-0.6 + k * 0.3, 2.3, 0.09]);
+  // the top deck, its railing (open on the slide side) and the roof
+  mk(scene, Cy(1.45, 1.45, 0.2, 20), 0xff4f5e, [Tw.x, Tw.top - 0.1, Tw.z]);
+  const ring = [];
+  for (let k = 0; k <= 26; k++) { const a = -Math.PI / 2 + 0.45 + k / 26 * (Math.PI * 2 - 0.9); ring.push(onT(a, 1.4, Tw.top + 0.85)); if (k % 3 === 0) mk(scene, Cy(0.035, 0.035, 0.85, 6), 0xffffff, onT(a, 1.4, Tw.top + 0.42).toArray()); }
+  tube(ring, 0.05, 0x35b6ff, false);
+  [0, 1, 2, 3].forEach(k => { const a = Math.PI / 4 + k * Math.PI / 2; mk(scene, Cy(0.06, 0.06, 2.2, 6), 0xffffff, onT(a, 1.3, Tw.top + 1.1).toArray()); });
+  mk(scene, Co(1.9, 1.2, 12), 0x35b6ff, [Tw.x, Tw.top + 2.8, Tw.z]);
+  // a short bridge from the deck to the start of the slide
+  const bx0 = Tw.x - 1.3, bx1 = SLIDE_START.p.x - 0.1;
+  mk(scene, B(bx0 - bx1, 0.15, 1.1), 0xff4f5e, [(bx0 + bx1) / 2, Tw.top - 0.08, SLIDE_START.p.z]);
+  [-0.55, 0.55].forEach(dz => mk(scene, B(bx0 - bx1, 0.08, 0.06), 0xffffff, [(bx0 + bx1) / 2, Tw.top + 0.8, SLIDE_START.p.z + dz]));
 
   // a few trees and flags to frame it all
   [[-25, 46.6], [6, 72], [-6, 72.4], [25.2, 47.3], [-2.5, 71.4], [8, 47.2], [-10, 46.9]].forEach(([x, z]) => tree(x, z, 1.2 + R() * 0.4));

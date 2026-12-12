@@ -24,6 +24,20 @@ for (const id of ['coaster', 'slide', 'pool']) {
   console.log(`walk to ${id}: arrived ${ok} failed ${bad} after ${f(n / 30)} s at ${f(p.x)},${f(p.z)}`);
   if (!ok) { fails++; continue; }
   let done = false, t = 0, maxY = 0; st.startRide(id, () => { done = true; });
+  if (id === 'pool') {
+    // free swimming: swim to a far corner, steer with a key, then tap outside to get out and walk on
+    run(60, () => st.swimming); console.log(`  pool swimming ${st.swimming}`);
+    st.swimToPoint(10.2, 53.6); run(200, () => !st.rideState.target);
+    let q = st.pen.position; console.log(`  pool swam to ${f(q.x)},${q.y.toFixed(2)},${f(q.z)}`); shot('pool-free');
+    st.setKey('right', true); run(40); st.setKey('right', false);
+    q = st.pen.position; console.log(`  pool after key ${f(q.x)},${f(q.z)} still swimming ${st.swimming}`);
+    const r = st.swimToPoint(9, 44); console.log(`  tap outside -> ${r}`);
+    t = run(600, () => done); q = st.pen.position;
+    run(600, () => !st.walk.target); q = st.pen.position;
+    console.log(`  pool done ${done}, then walked to ${f(q.x)},${q.y.toFixed(2)},${f(q.z)}`);
+    if (!done || Math.hypot(q.x - 9, q.z - 44) > 0.6) fails++;
+    continue;
+  }
   for (const at of shots[id]) {
     t += run(at - t, () => done);
     const q = st.pen.position; console.log(`  ${id} at ${f(t / 30)} s: ${st.rideState ? st.rideState.phase : 'off'} pet ${f(q.x)},${q.y.toFixed(2)},${f(q.z)}`);
