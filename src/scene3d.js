@@ -10,6 +10,7 @@ import { Crowd } from './npcs.js';
 import { SNOW, snowH, snowGrad, snowU, buildSnow } from './snow.js';
 import { ARCH, buildArchery, laneMark, nearestLane } from './archery.js';
 import { ARENA, buildArena, inArena } from './arena.js';
+import { GATES, GATE_WAYS, gateFront } from './gates.js';
 import { FARM, FARM_BEDS, BED, BED_LANES, LANE, buildFarm, makeNav, inGarden } from './farm.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -296,7 +297,8 @@ export class Stage {
     this.block = w.block; this.bounds = w.bounds;
     this.park = w.park;
     this.south = w.park.south;
-    this.drawGroups = mergeStatic(this.scene, [w.scene.getObjectByName('sky'), this.ww, w.fall, w.park.carousel, w.park.wheel, w.park.trampMat, ...w.park.south.cars, ...Object.values(w.flora)]);
+    this.gates = w.gates;
+    this.drawGroups = mergeStatic(this.scene, [w.gates.dyn, w.scene.getObjectByName('sky'), this.ww, w.fall, w.park.carousel, w.park.wheel, w.park.trampMat, ...w.park.south.cars, ...Object.values(w.flora)]);
     // built-in trees and mushrooms stay (merged) until their Meshy model is ready, and if it fails
     this.flora = w.flora; this.spots = w.spots;
     for (const k in w.flora) this.drawGroups += mergeStatic(w.flora[k], []);
@@ -441,6 +443,7 @@ export class Stage {
     if (this.zone === 'archery') { const h = this.archHit(); if (h && this.rideAt(h.point.x, h.point.z)) { this.archLane = nearestLane(h.point.x); return { type: 'ride', id: 'archery' }; } return null; }
     if (this.zone === 'arena') { const h = new THREE.Vector3(); return this.raycaster.ray.intersectPlane(this.ground, h) && this.rideAt(h.x, h.z) ? { type: 'ride', id: 'bumper' } : null; }
     if (this.zone === 'farm') { const hits = this.raycaster.intersectObjects(this.plots.map(p => p.hit), false); return hits.length ? { type: 'plot', i: hits[0].object.userData.plot } : null; }
+    { const gh = this.raycaster.intersectObjects(this.gates.hits, false); if (gh.length && gh[0].distance < 70) return { type: 'gate', zone: gh[0].object.userData.gate.zone }; }
     { // the little field by the house leads to the big farm
       const h = new THREE.Vector3();
       if (this.raycaster.ray.intersectPlane(this.ground, h) && h.x > 13 && h.x < 23.5 && h.z > 1.6 && h.z < 12.3) return { type: 'farm' };
@@ -452,6 +455,35 @@ export class Stage {
     if (this.raycaster.ray.intersectPlane(this.ground, hit)) { const rid = this.rideAt(hit.x, hit.z); if (rid) return { type: 'ride', id: rid }; }
     if (this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.1), hit) && this.inPond(hit.x, hit.z, 0) && !this.onDock(hit.x, hit.z)) return { type: 'pond' };
     return null;
+  }
+  // Walk to a gate in the garden and through it.
+  goGate(zone, arrive, fail) {
+    const g = GATES.find(q => q.zone === zone); if (!g || this.zone !== 'home') { fail && fail(); return; }
+    // join the way to the gate at its waypoint nearest the pet (or the next one along, if that is closer to the gate)
+    const way = GATE_WAYS[zone].map(([x, z]) => new THREE.Vector3(x, 0, z)), p = this.pen.position, f = gateFront(g, 1.6);
+    way.push(new THREE.Vector3(f.x, 0, f.z));
+    let k = 0, bd = 1e9; way.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; k = i; } });
+    if (k + 1 < way.length && Math.hypot(way[k + 1].x - p.x, way[k + 1].z - p.z) < way[k].distanceTo(way[k + 1])) k++;
+    const pts = this.route(way[k].x, way[k].z).concat(way.slice(k + 1)); pts.push(new THREE.Vector3(g.x, 0, g.z));
+    this.goTo(pts, g.ry + Math.PI, arrive, fail);
+  }
+  // The map behind the gate the pet is standing in, or null.
+  gateAt() {
+    if (this.zone !== 'home' || this.rideState) return null;
+    const p = this.pen.position, g = GATES.find(q => Math.hypot(q.x - p.x, q.z - p.z) < 0.9);
+    return g ? g.zone : null;
+  }
+  // Where a gate's name tag goes on screen, or null.
+  gateScreen(i, w, h) {
+    const g = GATES[i]; if (!g || this.zone !== 'home' || this.overview) return null;
+    const v = new THREE.Vector3(g.x, 4.6, g.z), d = v.distanceTo(this.camera.position);
+    if (d > 45) return null;
+    v.project(this.camera);
+    if (v.z > 1 || v.x < -1.05 || v.x > 1.05 || v.y < -1.1) return null;
+    if (v.y > 0.9) { // above the top edge: keep the tag just inside the screen while the gate shows
+      const lo = new THREE.Vector3(g.x, 1.5, g.z).project(this.camera); if (lo.y > 1) return null; v.y = 0.9;
+    }
+    return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, d };
   }
   // Which ride a ground point is on, or null.
   rideAt(x, z) {
@@ -958,13 +990,14 @@ export class Stage {
     }
     if (this.hemi) this.hemi.groundColor.set(snow ? 0xc4d4ec : 0x6a9a4a);
     this.cancelGo(); w.target = null; w.path = []; w.keys.clear(); w.moving = false; w.idle = -3; this.marker.visible = false;
-    if (snow) pen.set(SNOW.arrive.x, snowH(SNOW.arrive.x, SNOW.arrive.z) + 0.02, SNOW.arrive.z); else if (arch) pen.set(ARCH.arrive.x, 0.02, ARCH.arrive.z); else if (arena) pen.set(ARENA.arrive.x, 0.02, ARENA.arrive.z); else if (farm) pen.set(FARM.arrive.x, 0.02, FARM.arrive.z); else pen.copy(PET_POS);
+    if (snow) pen.set(SNOW.arrive.x, snowH(SNOW.arrive.x, SNOW.arrive.z) + 0.02, SNOW.arrive.z); else if (arch) pen.set(ARCH.arrive.x, 0.02, ARCH.arrive.z); else if (arena) pen.set(ARENA.arrive.x, 0.02, ARENA.arrive.z); else if (farm) pen.set(FARM.arrive.x, 0.02, FARM.arrive.z); else { const gt = GATES.find(q => q.zone === from); if (gt) { const f = gateFront(gt, 3.6); pen.set(f.x, PET_POS.y, f.z); } else pen.copy(PET_POS); }
     this.camPiv.copy(pen);
     // at the mountain the camera looks up the slope, at the archery field down the range
-    const want = arch || arena || farm ? Math.PI : 0, d = Math.atan2(Math.sin(want - this.yawTarget), Math.cos(want - this.yawTarget));
+    const backAt = home ? GATES.find(q => q.zone === from) : null;
+    const want = backAt ? backAt.ry + Math.PI : arch || arena || farm ? Math.PI : 0, d = Math.atan2(Math.sin(want - this.yawTarget), Math.cos(want - this.yawTarget));
     this.yawTarget += d; this.yaw = this.yawTarget;
     this.overview = false; this.distTarget = snow ? 1.25 : arch ? 1.15 : arena ? 1.3 : farm ? 1.2 : 1; this.pitch = null; this.pitchTarget = null;
-    w.face = snow ? Math.PI : 0; this.petRoot.rotation.set(0, w.face - this.pen.rotation.y, 0);
+    w.face = snow ? Math.PI : backAt ? backAt.ry : 0; this.petRoot.rotation.set(0, w.face - this.pen.rotation.y, 0);
     this.pen.updateMatrixWorld();
     this.placeCamera();
     return true;
@@ -2023,6 +2056,7 @@ export class Stage {
     if (this.zone === 'archery') this.arch.step(dt, this.t);
     if (this.zone === 'arena') this.arena.fadeRoof(this.camera.position, dt);
     if (this.zone === 'farm') this.farm.step(dt, this.t);
+    if (this.zone === 'home') this.gates.step(this.t);
     this.updateOcc();
     this.stepFishing(dt);
     this.stepPondFish(dt);

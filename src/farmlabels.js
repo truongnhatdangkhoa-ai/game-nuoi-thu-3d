@@ -36,3 +36,22 @@ export class FarmLabels {
     });
   }
 }
+
+// Name tags over the gates in the garden; a tap on one walks the pet there.
+export class GateLabels {
+  constructor(root, gates, onPick) {
+    this.el = document.createElement('div'); this.el.className = 'plabels';
+    root.appendChild(this.el);
+    this.tags = gates.map(g => { const t = document.createElement('button'); t.className = 'plabel gate g-' + g.zone; t.textContent = g.name; t.style.display = 'none'; t.addEventListener('click', e => { e.stopPropagation(); onPick(g.zone); }); this.el.appendChild(t); return t; });
+  }
+  place(stage, hidden) {
+    const w = this.el.clientWidth, h = this.el.clientHeight;
+    this.tags.forEach((t, i) => {
+      const p = !hidden && stage ? stage.gateScreen(i, w, h) : null;
+      if (!p) { if (t.style.display !== 'none') t.style.display = 'none'; return; }
+      t.style.display = '';
+      t.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`;
+      t.style.opacity = p.d > 35 ? Math.max(0, (45 - p.d) / 10).toFixed(2) : '1';
+    });
+  }
+}

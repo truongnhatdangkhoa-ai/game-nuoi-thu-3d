@@ -3,6 +3,8 @@ import { DECOR } from './decor.js';
 import { coasterTrack, slideTrack, POOL, COASTER_START, SLIDE_START } from './layouts.js';
 import { trackAt } from './track.js';
 export { POOL };
+import { nearGate, GATE_PATHS, buildGates } from './gates.js';
+
 export function kit(THREE) {
   const cache = new Map();
   function mat(color, o = {}) {
@@ -228,6 +230,7 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush, shroom) {
   curve([0.5, 15], [-0.5, 23], [0, 31]);
   curve([2.5, 43.5], [2.5, 46.3], [-1, 46.5]); curve([-1, 46.5], [-10, 46.2], [-19.6, 46.5]); curve([-19.6, 46.5], [-20.6, 48], [-20.7, 52.6]);
   curve([2.5, 45.5], [5, 46.6], [9, 46.7]); curve([9, 46.7], [19, 46.5], [23.6, 47.6]); curve([23.6, 47.6], [24.8, 52], [24.9, 58]); curve([24.9, 58], [25.1, 63], [24.8, 67.9]);
+  for (const [a, b, c] of GATE_PATHS) curve(a, b, c);
   PATH_PTS.length = 0; PATH_PTS.push(...pathPts);
   pathPts.forEach(([x, z], i) => mk(scene, Cy(0.95 + (i % 3) * 0.06, 1.0, 0.05, 14), i % 2 ? 0xd9b77a : 0xd2ad6e, [x, 0.035, z], [0, i, 0]).castShadow = false);
   const nearPath = (x, z, d = 1.3) => pathPts.some(p => Math.abs(p[0] - x) < d && Math.abs(p[1] - z) < d);
@@ -628,6 +631,7 @@ function tidyPaths(K, scene, spots, block, bk, tree, south) {
   }
   // places kept open: the home plaza, the pond, the farm field, the park inside its hedge, the pool deck
   const keepOut = (x, z, m) => Math.hypot(x, z) < 4.3 + m
+    || nearGate(x, z, 2.8 + m)
     || ((x - POND.x) / (POND.rx + m + 0.5)) ** 2 + ((z - POND.z) / (POND.rz + m + 0.5)) ** 2 < 1
     || (x > 12.6 - m && x < 24.4 + m && z > 1.8 - m && z < 9.9 + m)
     || ((x - PARK.x) / 13.6) ** 2 + ((z - PARK.z) / 8.0) ** 2 < 1
@@ -850,6 +854,7 @@ export function buildWorld(THREE, opt = {}) {
   const place = (kind, g, k = 1, ry = g.rotation.y) => { slot(kind); spots[kind].push({ x: g.position.x, z: g.position.z, k, ry, dark: false, g }); return g; };
   K.slot = slot; K.place = place;
   function tree(x, z, k, c1 = 0x5fae46, c2 = 0x80c95a) {
+    if (nearGate(x, z, 3.2 + 1.2 * k)) return;
     const t = G(flora.tree, [x, 0, z], [0, R() * 6, 0], k);
     spots.tree.push({ x, z, k, ry: t.rotation.y, dark: c1 === 0x4f9e3e, g: t });
     bk(x, z, 0.5 * k);
@@ -865,7 +870,7 @@ export function buildWorld(THREE, opt = {}) {
 
   // bushes & flowers
   let nBush = 0;
-  function bush(x, z, k) { bk(x, z, 0.85 * k); const kind = nBush++ % 3 === 2 ? 'bush2' : 'bush', g = place(kind, G(slot(kind), [x, 0, z], null, k), k, (x * 5.1 + z * 2.3) % (Math.PI * 2)); [[0, 0.5, 0, 0.7], [0.6, 0.4, 0.1, 0.55], [-0.6, 0.4, 0, 0.55], [0.2, 0.8, -0.2, 0.5]].forEach(b => mk(g, S(b[3], 16, 12), 0x5aa843, [b[0], b[1], b[2]])); for (let i = 0; i < 6; i++) mk(g, S(0.09, 8, 6), [0xff7eb6, 0xffffff, 0xffd23f, 0xb08cff][i % 4], [(R() - 0.5) * 1.4, 0.6 + R() * 0.5, 0.45 + R() * 0.2]); }
+  function bush(x, z, k) { if (nearGate(x, z, 2.8)) return; bk(x, z, 0.85 * k); const kind = nBush++ % 3 === 2 ? 'bush2' : 'bush', g = place(kind, G(slot(kind), [x, 0, z], null, k), k, (x * 5.1 + z * 2.3) % (Math.PI * 2)); [[0, 0.5, 0, 0.7], [0.6, 0.4, 0.1, 0.55], [-0.6, 0.4, 0, 0.55], [0.2, 0.8, -0.2, 0.5]].forEach(b => mk(g, S(b[3], 16, 12), 0x5aa843, [b[0], b[1], b[2]])); for (let i = 0; i < 6; i++) mk(g, S(0.09, 8, 6), [0xff7eb6, 0xffffff, 0xffd23f, 0xb08cff][i % 4], [(R() - 0.5) * 1.4, 0.6 + R() * 0.5, 0.45 + R() * 0.2]); }
   bush(-3.8, 2.4, 1.0); bush(3.3, 2.8, 0.9); bush(-6.5, 3.6, 1.3); bush(6.2, 3.2, 1.2); bush(-2.6, -2.6, 0.7); bush(2.9, -3.6, 0.8);
   for (let i = 0; i < (opt.low ? 60 : 140); i++) {
     const a = R() * Math.PI * 2, d = 3.3 + R() * 7.5, x = Math.cos(a) * d, z = Math.sin(a) * d * 0.8 + 1;
@@ -894,12 +899,13 @@ export function buildWorld(THREE, opt = {}) {
   park.south = buildSouth(THREE, scene, K, bk, tree, bush);
   // extra scenery (Meshy models only)
   for (const [kind, x, z, ry, k, r] of DECOR) { K.place(kind, G(K.slot(kind), [x, 0, z], [0, ry, 0], k), k, ry); if (r) bk(x, z, r * k); }
+  const gates = buildGates(THREE, scene, bk);
   tidyPaths(K, scene, spots, block, bk, tree, park.south);
   // low clumps of grass over the open meadows (off the paths, the farm, the water and the rides)
   const RG = rng(41);
   for (let i = 0, n = 0; i < 600 && n < 80; i++) {
     const x = -25 + RG() * 50, z = -9 + RG() * 81, k = 0.8 + RG() * 0.7, ry = RG() * 6.28;
-    if (Math.hypot(x, z) < 6 || Math.hypot(x - PARK.x, z - PARK.z) < 5.5 || (x > 12.5 && x < 24 && z > 1 && z < 12.8) || inPool(x, z, 2.5) || inBumper(x, z, 0.6)) continue;
+    if (nearGate(x, z, 3.2) || Math.hypot(x, z) < 6 || Math.hypot(x - PARK.x, z - PARK.z) < 5.5 || (x > 12.5 && x < 24 && z > 1 && z < 12.8) || inPool(x, z, 2.5) || inBumper(x, z, 0.6)) continue;
     if (((x - POND.x) / (POND.rx + 1)) ** 2 + ((z - POND.z) / (POND.rz + 1)) ** 2 < 1) continue;
     if (PATH_PTS.some(p => Math.abs(p[0] - x) < 1.3 && Math.abs(p[1] - z) < 1.3) || block.some(b => Math.hypot(b.x - x, b.z - z) < b.r + 0.4)) continue;
     n++; K.place('grass', G(K.slot('grass'), [x, 0, z], [0, ry, 0], k), k, ry);
@@ -908,7 +914,7 @@ export function buildWorld(THREE, opt = {}) {
   const camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 300);
   camera.position.set(0.2, 4.4, 13.2);
   camera.lookAt(1.9, 1.9, -1);
-  return { scene, camera, sun, ww, fall, lamp, block, bounds: WORLD_BOUNDS, park, flora, spots };
+  return { scene, camera, sun, ww, fall, lamp, block, bounds: WORLD_BOUNDS, park, flora, spots, gates };
 }
 
 export function portrait(THREE, v) {

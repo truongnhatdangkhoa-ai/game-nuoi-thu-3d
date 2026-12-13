@@ -5,7 +5,8 @@ import { FOODS, CROPS, RIDE_INFO } from './data.js';
 import { Fishing } from './fishing.js';
 import { Minimap } from './minimap.js';
 import { Music } from './music.js';
-import { FarmLabels } from './farmlabels.js';
+import { FarmLabels, GateLabels } from './farmlabels.js';
+import { GATES } from './gates.js';
 import { devRun } from './devtools.js'; // TEST:
 import { FARM_BEDS } from './farm.js';
 import { UI } from './ui.js';
@@ -50,6 +51,8 @@ const fishing = new Fishing({
 });
 let camWasOverview = false;
 const labels = new FarmLabels(app); app.prepend(labels.el);
+const gateTags = new GateLabels(app, GATES, zone => { sfx('click'); goGate(zone); }); app.prepend(gateTags.el);
+let gateLock = false;
 const minimap = new Minimap(app, {
   stage: () => stage,
   onPick(x, z) {
@@ -175,6 +178,7 @@ function bindCanvas() {
     const spot = stage.pickSpot(nx, ny);
     if (spot && spot.type === 'plot') { sfx('click'); goPlot(spot.i); return; }
     if (spot && spot.type === 'farm') { sfx('click'); goFarm(); return; }
+    if (spot && spot.type === 'gate') { sfx('click'); goGate(spot.zone); return; }
     if (spot && spot.type === 'pond') { sfx('click'); goFish(); return; }
     if (spot && spot.type === 'ride') { sfx('click'); goRide(spot.id); return; }
     if (stage.walkTo(nx, ny)) sfx('click');
@@ -213,6 +217,15 @@ function goFarm() {
   stage.faceFarm();
   ui.toast('Bé ra trang trại', 'good');
   goPlot(i);
+}
+// Walk through a gate in the garden to the map behind it.
+function goGate(zone) {
+  if (!stage) return;
+  if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi nhé'); return; }
+  if (stage.zone !== 'home') { travel(zone); return; }
+  if (stage.riding) { ui.toast('Bé đang chơi, chờ chút nhé'); return; }
+  if (fishing.on) fishing.stop();
+  stage.goGate(zone, () => travel(zone));
 }
 function goFish() {
   if (stage.isFishSpot()) { fishing.start(); return; }
@@ -452,6 +465,8 @@ function frame(t) {
   fishing.update(dt);
   minimap.draw(dt);
   labels.place(stage, !!ui.modal);
+  gateTags.place(stage, !!ui.modal);
+  { const gz = stage.gateAt(); if (gz && !gateLock && !travelling) { gateLock = true; travel(gz); } else if (!gz) gateLock = false; }
   if (stage.overview !== camWasOverview) { camWasOverview = stage.overview; syncCamBtn(); }
   stage.update(dt);
   stage.render();

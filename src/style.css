@@ -139,6 +139,8 @@ body.no3d .bubble { display: none !important; }
 .plabel.empty { background: rgba(140,90,40,.85); }
 .plabel i { display: block; width: 46u; height: 6u; border-radius: 3u; background: rgba(255,255,255,.3); overflow: hidden; }
 .plabel i b { display: block; height: 100%; background: #7be08f; }
+.plabel.gate { pointer-events: auto; border: 0; font: inherit; font-weight: 800; font-size: 17u; cursor: pointer; box-shadow: 0 2u 6u rgba(0,0,0,.25); }
+.plabel.g-snow { background: #3f7fd0; } .plabel.g-farm { background: #b8862e; } .plabel.g-archery { background: #d8343c; } .plabel.g-arena { background: #6b4fd8; }
 .fchip:disabled { opacity: .45; }
 
 /* ---- right column ---- */
