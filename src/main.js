@@ -125,6 +125,25 @@ function onResize() {
 }
 addEventListener('resize', onResize);
 
+// Phones held upright see a prompt to turn sideways; the choice to stay upright is remembered.
+(function rotatePrompt() {
+  const KEY = 'petgame.portraitOk';
+  try { if (localStorage.getItem(KEY) === '1') document.body.classList.add('portrait-ok'); } catch (e) {}
+  const go = document.getElementById('rotateGo'), stay = document.getElementById('rotateStay');
+  if (stay) stay.onclick = () => { document.body.classList.add('portrait-ok'); try { localStorage.setItem(KEY, '1'); } catch (e) {} };
+  if (go) go.onclick = async () => {
+    try {
+      const el = document.documentElement;
+      if (!document.fullscreenElement && el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
+      if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+    } catch (e) {
+      ui.toast('Bạn xoay ngang điện thoại giúp mình nhé (nhớ tắt khoá xoay màn hình)');
+    }
+  };
+  // Some phones report the new size a little after turning.
+  addEventListener('orientationchange', () => setTimeout(onResize, 300));
+})();
+
 // Arrow keys or W A S D walk the pet on a computer.
 const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
 addEventListener('keydown', e => {
