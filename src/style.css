@@ -532,3 +532,4 @@ h4.lose { color: #a83a2a; font-size: 40u; }
 .rotate .stay { font: inherit; font-size: 14px; background: none; border: 0; color: #c9d6f5; text-decoration: underline; }
 @keyframes turnph { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
 @media (orientation: portrait) and (pointer: coarse) and (max-width: 820px) { body:not(.portrait-ok) .rotate { display: flex; } }
+.plabel.garden { background: linear-gradient(#7fd36a, #3f9e4a); color: #fff; border-color: #2f7a38; font-weight: 800; }

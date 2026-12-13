@@ -73,3 +73,25 @@ export class SpotLabel {
     t.style.opacity = p.d > 65 ? Math.max(0, (80 - p.d) / 15).toFixed(2) : '1';
   }
 }
+
+// Name tags over the orchard rows and the flower beds, with what is left to pick; a tap goes picking there.
+export class GardenLabels {
+  // rows: [{ kind }], beds: [{ kind }]; text(k) gives a tag's words; onPick(k) when tapped (k < rows.length: a row)
+  constructor(root, n, text, onPick) {
+    this.text = text;
+    this.el = document.createElement('div'); this.el.className = 'plabels';
+    root.appendChild(this.el);
+    this.tags = Array.from({ length: n }, (_, k) => { const t = document.createElement('button'); t.className = 'plabel garden'; t.style.display = 'none'; t.addEventListener('click', e => { e.stopPropagation(); onPick(k); }); this.el.appendChild(t); return { el: t, key: '' }; });
+  }
+  refresh() { this.tags.forEach((tag, k) => { const s = this.text(k); if (s !== tag.key) { tag.el.textContent = s; tag.key = s; } }); }
+  place(stage, hidden) {
+    const w = this.el.clientWidth, h = this.el.clientHeight;
+    this.tags.forEach((tag, k) => {
+      const p = !hidden && stage ? stage.gardenScreen(k, w, h) : null;
+      if (!p) { if (tag.el.style.display !== 'none') tag.el.style.display = 'none'; return; }
+      tag.el.style.display = '';
+      tag.el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`;
+      tag.el.style.opacity = p.d > 20 ? Math.max(0, (26 - p.d) / 6).toFixed(2) : '1';
+    });
+  }
+}

@@ -192,6 +192,13 @@ export function poseRig(rig, s) {
     // sitting on the chair lift: legs forward and dangling, paws on the bar, looking around
     armLx = armRx = -0.8; armLz = 0.12; armRz = -0.12; legL = -1.25 + Math.sin(t * 2.2) * 0.12; legR = -1.25 - Math.sin(t * 2.2) * 0.12;
     hy = Math.sin(t * 0.7) * 0.5;
+  } else if (s.ride === 'reach') {
+    // reaching up into a tree with both paws
+    const wv = Math.sin(t * 10) * 0.12;
+    armLx = -2.75 + wv; armRx = -2.75 - wv; armLz = -0.25; armRz = 0.25; hx = -0.35; earDroop = -0.2; legL = 0.1; legR = -0.1;
+  } else if (s.ride === 'sniff') {
+    // bending down to a flower: head low, paws forward
+    armLx = armRx = -0.9; armLz = 0.1; armRz = -0.1; hx = 0.55; hy = Math.sin(t * 3) * 0.15; earDroop = 0.15; tailY = Math.sin(t * 9) * 0.45;
   } else if (s.ride === 'sit') {
     armLx = -0.35; armRx = -0.35; legL = legR = -0.2;
   } else if (s.fishing) {

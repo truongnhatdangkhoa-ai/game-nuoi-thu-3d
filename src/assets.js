@@ -51,6 +51,12 @@ import mdl_stall2 from '../assets/models/stall2.glb';
 import tex_stall2 from '../assets/models/stall2.jpg';
 import { PET_MODELS, PROP_MODELS } from './models.js';
 import ic_bath from '../assets/icons/bath.png';
+import ic_apple from '../assets/icons/apple.png';
+import ic_orange from '../assets/icons/orange.png';
+import ic_peach from '../assets/icons/peach.png';
+import ic_mango from '../assets/icons/mango.png';
+import ic_pear from '../assets/icons/pear.png';
+import ic_banana from '../assets/icons/banana.png';
 import ic_battle from '../assets/icons/battle.png';
 import ic_berry from '../assets/icons/berry.png';
 import ic_breed from '../assets/icons/breed.png';
@@ -75,7 +81,7 @@ import ic_goldfish from '../assets/icons/goldfish.png';
 import farm from '../assets/farm.jpg';
 export const IMG = {
   pets: { spirit: pet_spirit, fire: pet_fire, leaf: pet_leaf, dragon: pet_dragon, panda: pet_panda, sky: pet_sky, bunny: pet_bunny, gold: pet_gold, hamster: pet_hamster },
-  icons: { bath: ic_bath, battle: ic_battle, berry: ic_berry, breed: ic_breed, cake: ic_cake, carrot: ic_carrot, coins: ic_coins, egg: ic_egg, evolve: ic_evolve, feed: ic_feed, gems: ic_gems, gift: ic_gift, kibble: ic_kibble, play: ic_play, plot: ic_plot, potion: ic_potion, pumpkin: ic_pumpkin, sleep: ic_sleep, soap: ic_soap, train: ic_train, fish: ic_fish, goldfish: ic_goldfish },
+  icons: { bath: ic_bath, battle: ic_battle, berry: ic_berry, breed: ic_breed, cake: ic_cake, carrot: ic_carrot, coins: ic_coins, egg: ic_egg, evolve: ic_evolve, feed: ic_feed, gems: ic_gems, gift: ic_gift, kibble: ic_kibble, play: ic_play, plot: ic_plot, potion: ic_potion, pumpkin: ic_pumpkin, sleep: ic_sleep, soap: ic_soap, train: ic_train, fish: ic_fish, goldfish: ic_goldfish, apple: ic_apple, orange: ic_orange, peach: ic_peach, mango: ic_mango, pear: ic_pear, banana: ic_banana },
   farm,
 };
 

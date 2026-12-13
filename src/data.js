@@ -7,7 +7,31 @@ export const FOODS = {
   cake: { name: 'Bánh kem', hunger: 35, happy: 22, price: { gold: 80 } },
   fish: { name: 'Cá tươi', hunger: 22, happy: 10 },
   goldfish: { name: 'Cá chép vàng', hunger: 30, happy: 25 },
+  // fruit picked in the orchard at the big farm
+  apple: { name: 'Táo', hunger: 14, happy: 8 },
+  orange: { name: 'Cam', hunger: 14, happy: 9 },
+  peach: { name: 'Đào', hunger: 12, happy: 12 },
+  mango: { name: 'Xoài', hunger: 18, happy: 10 },
+  pear: { name: 'Lê', hunger: 14, happy: 8 },
+  banana: { name: 'Chuối', hunger: 20, happy: 7 },
 };
+
+// The orchard and the flower garden at the far end of the big farm. Each orchard row grows one kind of
+// fruit (ORCHARD.rows, west to east of the road from the gate side); each flower bed one kind of flower.
+// A tree holds up to max fruit and a bed up to max flowers; one grows back every regrow seconds.
+export const FRUITS = ['apple', 'orange', 'peach', 'mango', 'pear', 'banana'];
+export const ORCHARD = { rows: FRUITS, perRow: 6, max: 6, regrow: 45, energy: 1, xp: 2 };
+export const FLOWERS = {
+  rose: { name: 'Hoa hồng đỏ' },
+  pinkrose: { name: 'Hoa hồng phấn' },
+  tulip: { name: 'Hoa tulip' },
+  lavender: { name: 'Hoa oải hương' },
+  daisy: { name: 'Hoa cúc trắng' },
+  hydrangea: { name: 'Hoa cẩm tú cầu' },
+  marigold: { name: 'Hoa vạn thọ' },
+  cosmos: { name: 'Hoa sao nhái' },
+};
+export const GARDEN = { beds: ['rose', 'tulip', 'lavender', 'pinkrose', 'daisy', 'hydrangea', 'marigold', 'cosmos', 'tulip', 'rose', 'lavender', 'daisy'], max: 8, regrow: 30, energy: 1, happy: 6, xp: 1 };
 
 // Fishing at the pond. Each cast costs player energy; w = chance weights for an ok, good or perfect pull.
 export const FISHING = { energy: 4, xp: 5 };
@@ -25,6 +49,9 @@ export const RIDE_INFO = {
   board: { name: 'Trượt ván tuyết', energy: 4, tired: 5, happy: 24, xp: 6 },
   // resting on a pool lounger gives the pet energy back
   lounger: { name: 'Ghế nằm hồ bơi', energy: 1, tired: -10, happy: 10, xp: 2, msg: 'Bé nằm thư giãn trên ghế hồ bơi, khỏe hẳn ra (+10 sức lực, +10 vui vẻ)' },
+  // the little playground slide in the garden, and sitting on a bench (which also rests the pet)
+  minislide: { name: 'Cầu trượt nhỏ', energy: 2, tired: 2, happy: 12, xp: 3 },
+  bench: { name: 'Ghế đá', energy: 0, tired: -6, happy: 5, xp: 1, msg: 'Bé ngồi nghỉ trên ghế, ngắm cảnh xung quanh (+6 sức lực, +5 vui vẻ)' },
 };
 export const CATCHES = [
   { id: 'small', name: 'Cá nhỏ', w: [70, 45, 25], reward: { food: { fish: 1 } } },

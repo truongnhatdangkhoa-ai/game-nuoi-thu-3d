@@ -1,11 +1,12 @@
 // Starts the game: loads the save, builds the 3D garden and the interface, and runs the loop.
 import * as THREE from 'three';
 import * as G from './game.js';
-import { FOODS, CROPS, RIDE_INFO } from './data.js';
+import { FOODS, CROPS, RIDE_INFO, FLOWERS } from './data.js';
 import { Fishing } from './fishing.js';
 import { Minimap } from './minimap.js';
 import { Music } from './music.js';
-import { FarmLabels, GateLabels, SpotLabel } from './farmlabels.js';
+import { FarmLabels, GateLabels, SpotLabel, GardenLabels } from './farmlabels.js';
+import { ORCH_ROWS, ORCH_TREES, FLOWER_BEDS, treeAt, bedAt } from './orchard.js';
 import { LIFT_COLORS } from './snow.js';
 import { GATES } from './gates.js';
 import { devRun } from './devtools.js'; // TEST:
@@ -56,6 +57,16 @@ const labels = new FarmLabels(app); app.prepend(labels.el);
 const gateTags = new GateLabels(app, GATES, zone => { sfx('click'); goGate(zone); }); app.prepend(gateTags.el);
 let gateLock = false;
 // the chair lift's tag at the snow mountain: a tap opens the chair colour picker
+// tags over the orchard rows and the flower beds at the far end of the big farm
+const gardenTags = new GardenLabels(app, ORCH_ROWS.length + FLOWER_BEDS.length, k => {
+  const t = now();
+  if (k < ORCH_ROWS.length) { const kind = ORCH_ROWS[k].kind, n = ORCH_TREES.filter(x => x.kind === kind).reduce((a, x) => a + G.fruitLeft(state, x.i, t), 0); return `${FOODS[kind].name} · ${n ? `${n} quả` : 'chờ chín'}`; }
+  const b = k - ORCH_ROWS.length, n = G.flowerLeft(state, b, t); return `${FLOWERS[FLOWER_BEDS[b].kind].name}${n ? '' : ' · chờ nở'}`;
+}, k => {
+  sfx('click');
+  if (k < ORCH_ROWS.length) { const i = stage && stage.nearestTree(k, x => G.fruitLeft(state, x, now())); if (i == null || i < 0) { ui.toast(`Các cây ${FOODS[ORCH_ROWS[k].kind].name.toLowerCase()} đang chờ trái mới chín`); return; } goFruit(i); }
+  else goFlower(k - ORCH_ROWS.length);
+}); app.prepend(gardenTags.el);
 const liftTag = new SpotLabel(app, 'Cáp treo · Trượt tuyết', 'g-lift', (st, w, h) => st.liftScreen(w, h), () => { sfx('click'); openLift(); }); app.prepend(liftTag.el);
 function openLift() {
   if (!stage) { ui.toast('Trò chơi chỉ có ở chế độ 3D', 'bad'); return; }
@@ -74,7 +85,8 @@ const minimap = new Minimap(app, {
     if (stage.steering) { const msg = leaveMsg(); if (stage.steerToPoint(x, z) === 'leave') ui.toast(msg, 'good'); return; }
     if (stage.riding) { ui.toast('Bé đang chơi, chờ chút nhé'); return; }
     if (plot >= 0) { goPlot(plot); return; }
-    if (stage.inPond(x, z, 0) && !stage.onDock(x, z)) { goFish(); return; }
+    if (stage.zone === 'farm') { const ti = treeAt(x, z); if (ti >= 0) { goFruit(ti); return; } const bi = bedAt(x, z); if (bi >= 0) { goFlower(bi); return; } }
+    if (stage.inPond(x, z, 0) && !stage.onDock(x, z)) { goFish(x, z); return; }
     const rid = stage.rideAt(x, z); if (rid) { goRide(rid); return; }
     stage.walkToPoint(x, z);
   },
@@ -207,14 +219,35 @@ function bindCanvas() {
     const spot = stage.pickSpot(nx, ny);
     if (spot && spot.type === 'plot') { sfx('click'); goPlot(spot.i); return; }
     if (spot && spot.type === 'farm') { sfx('click'); goFarm(); return; }
+    if (spot && spot.type === 'fruit') { sfx('click'); goFruit(spot.i); return; }
+    if (spot && spot.type === 'flower') { sfx('click'); goFlower(spot.b); return; }
     if (spot && spot.type === 'gate') { sfx('click'); goGate(spot.zone); return; }
-    if (spot && spot.type === 'pond') { sfx('click'); goFish(); return; }
+    if (spot && spot.type === 'pond') { sfx('click'); goFish(spot.x, spot.z); return; }
     if (spot && spot.type === 'ride') { sfx('click'); if (spot.id === 'board') openLift(); else goRide(spot.id); return; }
     if (stage.walkTo(nx, ny)) sfx('click');
   };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', e => { touches.delete(e.pointerId); down = null; stage && stage.release(); });
 }
+
+// ---------- orchard and flower garden ----------
+function goPick(type, i) {
+  if (!stage || stage.riding) return;
+  if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi hái nhé'); return; }
+  if (stage.zone !== 'farm') { travel('farm', () => goPick(type, i)); return; }
+  if (fishing.on) fishing.stop();
+  const left = () => type === 'fruit' ? G.fruitLeft(state, i, now()) : G.flowerLeft(state, i, now());
+  if (left() <= 0) { const r = type === 'fruit' ? G.pickFruit(state, i, now()) : G.pickFlower(state, i, now()); ui.toast(r.msg); return; }
+  const go = type === 'fruit' ? stage.goFruit.bind(stage) : stage.goFlower.bind(stage);
+  go(i, () => {
+    const n = left(), res = type === 'fruit' ? G.pickFruit(state, i, now()) : G.pickFlower(state, i, now());
+    if (!res.ok) { run(res); return; }
+    sfx(type === 'fruit' ? 'coin' : 'pat');
+    stage.startPick(type, i, n, () => { ui.toast(res.msg, 'good'); handleEvents(res.events); afterChange(); });
+    afterChange();
+  }, () => ui.toast('Bé chưa tới được chỗ đó, thử chạm lại nhé'));
+}
+const goFruit = i => goPick('fruit', i), goFlower = b => goPick('flower', b);
 
 // ---------- farm and pond ----------
 function goPlot(i) {
@@ -256,10 +289,10 @@ function goGate(zone) {
   if (fishing.on) fishing.stop();
   stage.goGate(zone, () => travel(zone));
 }
-function goFish() {
+function goFish(x, z) {
   if (stage.isFishSpot()) { fishing.start(); return; }
-  ui.toast('Bé ra bến gỗ câu cá', 'good');
-  stage.goFish(() => fishing.start(), () => ui.toast('Bé chưa ra được bến câu, thử chạm lại nhé'));
+  ui.toast('Bé ra chỗ câu cá gần nhất', 'good');
+  stage.goFish(() => fishing.start(), () => ui.toast('Bé chưa ra được chỗ câu, thử chạm lại nhé'), x, z);
 }
 
 // ---------- snow mountain ----------
@@ -326,7 +359,7 @@ const RIDE_ZONE = { board: 'snow', archery: 'archery', bumper: 'arena' };
 function goRide(id) {
   if (!stage || stage.riding) return;
   // the snowboard is on the snow mountain, the bow at the archery range, the bumper cars in the arena
-  const where = RIDE_ZONE[id] || 'home';
+  const where = id === 'bench' ? stage.zone : RIDE_ZONE[id] || 'home';
   if (where !== stage.zone) { const c = G.canRide(state, id, now()); if (c.ok) travel(where, () => goRide(id)); else { ui.toast(c.msg, 'bad'); sfx('error'); } return; }
   const can = G.canRide(state, id, now());
   if (!can.ok) { ui.toast(can.msg, 'bad'); sfx('error'); return; }
@@ -374,6 +407,7 @@ function syncStage() {
   stage.setMood(G.mood(state, now()));
   stage.setEgg(state.egg, state.egg && state.egg.readyAt <= now());
   stage.setFarm(state.farm.plots.map((_, i) => G.plotState(state, i, now())));
+  if (stage.zone === 'farm') { const t = now(); stage.syncGarden(i => G.fruitLeft(state, i, t), b => G.flowerLeft(state, b, t)); }
 }
 function afterChange(save = true) {
   syncStage();
@@ -494,13 +528,14 @@ function frame(t) {
   if (document.hidden) { last = t; return; }
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
   slow += dt;
-  if (slow > 0.5) { slow = 0; G.tick(state, now()); syncStage(); ui.refresh(); hints(); labels.refresh(state, now()); music.setSleepy(G.isSleeping(state, now())); }
+  if (slow > 0.5) { slow = 0; G.tick(state, now()); syncStage(); ui.refresh(); hints(); labels.refresh(state, now()); gardenTags.refresh(); music.setSleepy(G.isSleeping(state, now())); }
   if (!stage) return;
   fishing.update(dt);
   minimap.draw(dt);
   labels.place(stage, !!ui.modal);
   gateTags.place(stage, !!ui.modal);
   liftTag.place(stage, !!ui.modal);
+  gardenTags.place(stage, !!ui.modal);
   { const gz = stage.gateAt(); if (gz && !gateLock && !travelling) { gateLock = true; travel(gz); } else if (!gz) gateLock = false; }
   if (stage.overview !== camWasOverview) { camWasOverview = stage.overview; syncCamBtn(); }
   stage.update(dt);

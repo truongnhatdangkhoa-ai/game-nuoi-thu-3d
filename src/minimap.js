@@ -2,8 +2,8 @@
 const SNOW_LABELS = [['Nhà gỗ', 17, -153], ['Cáp treo', -28, -166], ['Đỉnh dốc', -12, -324], ['Dốc nhảy', 1, -213], ['Rừng thông', 30, -260]];
 const ARENA_LABELS = [['Cổng', 0, 309], ['Sàn xe', 0, 336], ['Khán đài', -21, 330], ['Khán đài', 21, 330]];
 const ARCH_LABELS = [['Cổng', 0, 155], ['Lều bắn', 0, 164.5], ['Bia 12m', -20, 185], ['Bia 52m', 20, 225], ['Bia chạy', 0, 233], ['Bóng bay', -14, 205]];
-const FARM_LABELS = [['Cổng', 0, 421], ['Luống của bé', -11.5, 434.5], ['Nhà kính', -34, 449], ['Lúa mì', 26, 437], ['Ruộng lúa', -24, 483], ['Chuồng trại', 15, 474], ['Cừu', 35.5, 474], ['Gà', 35.5, 494], ['Ngô', 15.5, 498]];
-const LABELS = [['Nhà', -5.6, -4.2], ['Nông trại', 18, 7], ['Ao', -17, 7], ['Sân chơi', 0, 19], ['Khu vui chơi', 0, 33.5], ['Tàu lượn', -12, 58], ['Hồ bơi', 15, 51.5], ['Trượt nước', 18, 63], ['Cổng núi tuyết', 0, -8], ['Cổng nông trại', 20.5, 26], ['Cổng bắn cung', -19.5, 28.5], ['Cổng xe đụng', -19.5, 36.5]];
+const FARM_LABELS = [['Cổng', 0, 421], ['Luống của bé', -11.5, 434.5], ['Nhà kính', -34, 449], ['Lúa mì', 26, 437], ['Ruộng lúa', -24, 483], ['Chuồng trại', 15, 474], ['Cừu', 35.5, 474], ['Gà', 35.5, 494], ['Ngô', 15.5, 498], ['Vườn trái cây', -27, 530], ['Vườn hoa', 24, 528]];
+const LABELS = [['Nhà', -5.6, -4.2], ['Nông trại', 18, 7], ['Ao câu cá', -17, 4.5], ['Sân chơi', 0, 19], ['Khu vui chơi', 0, 33.5], ['Tàu lượn', -12, 58], ['Hồ bơi', 15, 51.5], ['Trượt nước', 18, 63], ['Cổng núi tuyết', 0, -8], ['Cổng nông trại', 20.5, 26], ['Cổng bắn cung', -19.5, 28.5], ['Cổng xe đụng', -19.5, 36.5]];
 
 export class Minimap {
   // ctl: { stage(), onPick(x, z), turn(rad) }

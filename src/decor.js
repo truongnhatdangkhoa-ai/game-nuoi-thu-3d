@@ -1,6 +1,8 @@
 // Extra scenery placed around the map: Meshy community models (CC0), see PROP_MODELS in models.js.
 // Each row: [kind, x, z, turn (radians, 0 = front faces +z), size, blocking radius (0 = the pet walks past it), over blocked ground (1 = allowed, for tools/decor-check.mjs)].
 // These have no built-in shape: if a model can't load, the spot just stays empty.
+import { nearPond as P, bank } from './pond.js';
+const PIER = bank(-2.4, 1.1);
 const T = (x, z, px, pz) => Math.atan2(px - x, pz - z); // turn to face a point
 export const DECOR = [
   // HOME GARDEN: the cottage, the pet's bed and bowls, a dog house and a puppy
@@ -44,13 +46,13 @@ export const DECOR = [
   ['calf', 21.2, 15.2, 2.6, 1, 0.5], ['sheep', 17.6, 15.4, 0.6, 1, 0.45], ['lamb', 18.8, 15.4, -0.4, 1, 0.35],
   ['hen', 15.2, 15.2, 1.0, 1, 0.25], ['chick', 15.8, 15.6, 2.0, 1, 0], ['chick', 14.8, 15.8, -0.5, 1, 0],
   // POND: lily pads, ducks, a rowboat, a little pier, the fishing spot by the dock
-  ['lily', -19.2, 5.6, 0, 1, 0], ['lily', -15.8, 9.6, 2, 0.8, 0], ['lily', -20.8, 8.6, 4, 0.9, 0],
-  ['duck', -18.6, 7.9, 1.0, 1, 0], ['duck', -17.7, 8.7, 2.2, 0.85, 0],
+  ['lily', ...P(-19.2, 5.6), 0, 1, 0], ['lily', ...P(-15.8, 9.6), 2, 0.8, 0], ['lily', ...P(-20.8, 8.6), 4, 0.9, 0],
+  ['duck', ...P(-18.6, 7.9), 1.0, 1, 0], ['duck', ...P(-17.7, 8.7), 2.2, 0.85, 0],
   // the rowing boat waits by the south-east shore of the pond (the stage moves it while the pet rows)
-  ['boat', -15.0, 10.5, -2.77, 1, 0, 1],
-  ['pier', -21.2, 10.9, 2.4, 1, 0],
-  ['rod', -10.9, 5.6, 0.3, 1, 0.15],
-  ['fish', -10.6, 9.4, 0.9, 1, 0],
+  ['boat', ...P(-15.0, 10.5), -2.77, 1, 0, 1],
+  ['pier', PIER.x, PIER.z, -2.25, 1, 0],
+  ['rod', ...P(-10.9, 5.6), 0.3, 1, 0.15],
+  ['fish', ...P(-10.6, 9.4), 0.9, 1, 0],
   ['mailbox2', -19.4, 15.0, -1.3, 1, 0.4],
   // SOUTH MEADOW: a playground
   ['playset', -9.6, 18.0, 0.4, 1, 1.6],

@@ -1,5 +1,5 @@
 // Pure game logic: no DOM, no three.js. Every function takes the state and a time in ms.
-import { FOODS, ITEMS, CROPS, PLOT_PRICES, PLOT_COUNT, PET_PRICES, EXCHANGE, QUESTS, LOGIN_REWARDS, WELCOME_GIFT, OPPONENTS, EVOLVE, BREED, FISHING, CATCHES, RIDE_INFO } from './data.js';
+import { FOODS, ITEMS, CROPS, PLOT_PRICES, PLOT_COUNT, PET_PRICES, EXCHANGE, QUESTS, LOGIN_REWARDS, WELCOME_GIFT, OPPONENTS, EVOLVE, BREED, FISHING, CATCHES, RIDE_INFO, ORCHARD, GARDEN, FLOWERS } from './data.js';
 import { PETS } from './world.js';
 
 export const SAVE_VERSION = 1;
@@ -22,9 +22,10 @@ export function newState(now) {
     player: { name: 'Người chơi', level: 1, xp: 0, gold: 300, gems: 5, energy: 120, energyMax: 120 },
     pets: { spirit: newPet() },
     active: 'spirit',
-    food: { kibble: 4, carrot: 0, berry: 0, pumpkin: 0, cake: 0, fish: 0, goldfish: 0 },
+    food: { kibble: 4, carrot: 0, berry: 0, pumpkin: 0, cake: 0, fish: 0, goldfish: 0, apple: 0, orange: 0, peach: 0, mango: 0, pear: 0, banana: 0 },
     items: { soap: 2, potion: 0 },
     farm: { open: 2, plots: Array(PLOT_COUNT).fill(null) },
+    garden: { trees: {}, beds: {} },
     quests: { day: dayKey(now), progress: {}, claimed: {} },
     login: { lastDay: '', streak: 0 },
     mail: { welcome: false },
@@ -43,7 +44,7 @@ export function migrate(saved, now) {
   const base = newState(now);
   if (!saved || typeof saved !== 'object') return base;
   const s = Object.assign({}, base, saved);
-  for (const k of ['player', 'food', 'items', 'farm', 'quests', 'login', 'mail', 'stats', 'settings']) s[k] = Object.assign({}, base[k], saved[k] || {});
+  for (const k of ['player', 'food', 'items', 'farm', 'garden', 'quests', 'login', 'mail', 'stats', 'settings']) s[k] = Object.assign({}, base[k], saved[k] || {});
   s.pets = {};
   for (const [id, p] of Object.entries(saved.pets || base.pets)) if (PET_IDS.includes(id)) s.pets[id] = Object.assign(newPet(), p);
   if (!Object.keys(s.pets).length) s.pets.spirit = newPet();
@@ -303,6 +304,45 @@ export function ride(s, id, now) {
   if (r.clean) p.clean = Math.min(100, p.clean + r.clean);
   addPetXp(s, s.active, r.xp, ev); addPlayerXp(s, Math.ceil(r.xp / 2), ev); quest(s, 'park');
   return { ok: true, msg: r.msg || `Bé chơi ${r.name} vui quá! (+${r.happy} vui vẻ)`, events: ev };
+}
+
+// ---------- orchard and flower garden ----------
+// A tree or bed remembers how many were picked (n) and when the regrowing started (t, ms).
+function grown(rec, max, regrow, now) {
+  if (!rec || !rec.n) return { n: 0, t: now };
+  const back = Math.floor((now - rec.t) / (regrow * 1000)), n = Math.max(0, rec.n - back);
+  return { n, t: n ? rec.t + back * regrow * 1000 : now };
+}
+export const fruitKind = i => ORCHARD.rows[Math.floor(i / ORCHARD.perRow)] || null;
+export const fruitLeft = (s, i, now) => ORCHARD.max - grown(s.garden.trees[i], ORCHARD.max, ORCHARD.regrow, now).n;
+export const flowerLeft = (s, b, now) => GARDEN.max - grown(s.garden.beds[b], GARDEN.max, GARDEN.regrow, now).n;
+// Seconds until the next fruit or flower grows back (0 when full).
+export function regrowIn(rec, regrow, now) { const g = grown(rec, 0, regrow, now); return g.n ? Math.ceil((g.t + regrow * 1000 - now) / 1000) : 0; }
+function take(map, key, regrow, now) { const g = grown(map[key], 0, regrow, now); map[key] = { n: g.n + 1, t: g.n ? g.t : now }; }
+export function pickFruit(s, i, now) {
+  tick(s, now);
+  const kind = fruitKind(i); if (!kind) return fail('Không có cây này');
+  if (isSleeping(s, now)) return fail('Bé đang ngủ, chờ bé dậy rồi đi hái nhé');
+  if (fruitLeft(s, i, now) <= 0) return fail(`Cây ${FOODS[kind].name.toLowerCase()} này hết trái rồi, chờ ${regrowIn(s.garden.trees[i], ORCHARD.regrow, now)} giây trái mới chín nhé`);
+  if (s.player.energy < ORCHARD.energy) return fail(`Cần ${ORCHARD.energy} năng lượng để hái trái`);
+  s.player.energy -= ORCHARD.energy;
+  take(s.garden.trees, i, ORCHARD.regrow, now);
+  s.food[kind] = (s.food[kind] || 0) + 1;
+  const ev = [], p = activePet(s); p.happy = Math.min(100, p.happy + 2);
+  addPlayerXp(s, ORCHARD.xp, ev); addPetXp(s, s.active, 1, ev); quest(s, 'harvest');
+  return { ok: true, kind, msg: `Bé hái được 1 quả ${FOODS[kind].name.toLowerCase()}! (đã cất vào túi đồ ăn)`, events: ev };
+}
+export function pickFlower(s, b, now) {
+  tick(s, now);
+  const kind = GARDEN.beds[b]; if (!kind) return fail('Không có luống hoa này');
+  if (isSleeping(s, now)) return fail('Bé đang ngủ, chờ bé dậy rồi đi hái hoa nhé');
+  if (flowerLeft(s, b, now) <= 0) return fail(`Luống ${FLOWERS[kind].name.toLowerCase()} đang chờ nở lại, khoảng ${regrowIn(s.garden.beds[b], GARDEN.regrow, now)} giây nữa`);
+  if (s.player.energy < GARDEN.energy) return fail(`Cần ${GARDEN.energy} năng lượng để hái hoa`);
+  s.player.energy -= GARDEN.energy;
+  take(s.garden.beds, b, GARDEN.regrow, now);
+  const ev = [], p = activePet(s); p.happy = Math.min(100, p.happy + GARDEN.happy); p.affection = Math.min(1000, p.affection + 4);
+  addPlayerXp(s, GARDEN.xp, ev);
+  return { ok: true, kind, msg: `Bé hái một bông ${FLOWERS[kind].name.toLowerCase()}, ngửi thơm quá! (+${GARDEN.happy} vui vẻ)`, events: ev };
 }
 
 // ---------- fishing ----------

@@ -1,7 +1,8 @@
 // Live 3D stage: the garden, the active pet, its animations and effects.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildWorld, buildPet, kit, PETS, POND, DOCK, RIDES, SOUTH_RIDES, POOL, TOWER, STAIR, inPool, fishMesh, LOUNGERS, BUMPER, inBumper } from './world.js';
+import { buildWorld, buildPet, kit, PETS, POND, DOCK, RIDES, SOUTH_RIDES, POOL, TOWER, STAIR, inPool, fishMesh, LOUNGERS, BUMPER, inBumper, MINI_SLIDE, HOME_BENCHES, FISH_SPOTS } from './world.js';
+import { ORCH_TREES, ORCH_ROWS, FLOWER_BEDS, GARDEN_BENCHES, treeAt, bedAt } from './orchard.js';
 import { trackAt } from './track.js';
 import { SLIDE_START } from './layouts.js';
 import { PET_MODELS, PROP_MODELS } from './models.js';
@@ -360,7 +361,7 @@ export class Stage {
     this.drawGroups += mergeStatic(this.farm.stat, []);
     occPatch(this.farm.group, []);
     this.farm.group.visible = false; this.scene.add(this.farm.group);
-    this.farmNav = makeNav(this.farm.block, FARM.bounds, FARM_BEDS.map(b => ({ x: b.x, z: b.z, hw: BED.w / 2 + 0.1, hd: BED.d / 2 + 0.1 })));
+    this.farmNav = makeNav(this.farm.block, FARM.bounds, FARM_BEDS.map(b => ({ x: b.x, z: b.z, hw: BED.w / 2 + 0.1, hd: BED.d / 2 + 0.1 })).concat(FLOWER_BEDS.map(b => ({ x: b.x, z: b.z, hw: b.hw + 0.15, hd: b.hd + 0.15 }))));
     this.petRoot.add(this.props.bow);
     {
       // an arrow on the bow while drawing (pet units), and the aiming ring
@@ -447,7 +448,15 @@ export class Stage {
     }
     if (this.zone === 'archery') { const h = this.archHit(); if (h && this.rideAt(h.point.x, h.point.z)) { this.archLane = nearestLane(h.point.x); return { type: 'ride', id: 'archery' }; } return null; }
     if (this.zone === 'arena') { const h = new THREE.Vector3(); return this.raycaster.ray.intersectPlane(this.ground, h) && this.rideAt(h.x, h.z) ? { type: 'ride', id: 'bumper' } : null; }
-    if (this.zone === 'farm') { const hits = this.raycaster.intersectObjects(this.plots.map(p => p.hit), false); return hits.length ? { type: 'plot', i: hits[0].object.userData.plot } : null; }
+    if (this.zone === 'farm') {
+      const hits = this.raycaster.intersectObjects(this.plots.map(p => p.hit), false); if (hits.length) return { type: 'plot', i: hits[0].object.userData.plot };
+      // the orchard trees (their crowns stand high, so a tap on a crown counts too) and the flower beds
+      const ray = this.raycaster.ray, h = new THREE.Vector3();
+      for (const y of [1.9, 1.2, 0]) { if (!ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), h)) continue; const i = treeAt(h.x, h.z); if (i >= 0 && (y > 0 || Math.hypot(ORCH_TREES[i].x - h.x, ORCH_TREES[i].z - h.z) < 1.2)) return { type: 'fruit', i }; }
+      if (ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.3), h)) { const b = bedAt(h.x, h.z); if (b >= 0) return { type: 'flower', b }; }
+      if (ray.intersectPlane(this.ground, h)) { const rid = this.rideAt(h.x, h.z); if (rid) return { type: 'ride', id: rid }; }
+      return null;
+    }
     { const gh = this.raycaster.intersectObjects(this.gates.hits, false); if (gh.length && gh[0].distance < 70) return { type: 'gate', zone: gh[0].object.userData.gate.zone }; }
     { // the little field by the house leads to the big farm
       const h = new THREE.Vector3();
@@ -458,7 +467,7 @@ export class Stage {
     if (rh.length && rh[0].distance < 60) { for (let o = rh[0].object; o; o = o.parent) { if (o === this.park.carousel) return { type: 'ride', id: 'carousel' }; if (o === this.park.wheel) return { type: 'ride', id: 'wheel' }; } }
     const hit = new THREE.Vector3();
     if (this.raycaster.ray.intersectPlane(this.ground, hit)) { const rid = this.rideAt(hit.x, hit.z); if (rid) return { type: 'ride', id: rid }; }
-    if (this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.1), hit) && this.inPond(hit.x, hit.z, 0) && !this.onDock(hit.x, hit.z)) return { type: 'pond' };
+    if (this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.1), hit) && this.inPond(hit.x, hit.z, 0) && !this.onDock(hit.x, hit.z)) return { type: 'pond', x: hit.x, z: hit.z };
     return null;
   }
   // Walk to a gate in the garden and through it.
@@ -507,7 +516,10 @@ export class Stage {
     if (this.zone === 'snow') { const L = SNOW.lift; return Math.abs(x - L.x + 1) < 6.5 && Math.abs(z - L.zb - 0.5) < 6.5 ? 'board' : null; }
     if (this.zone === 'archery') return z > ARCH.line - 1.6 && Math.abs(x) < 36 ? 'archery' : null;
     if (this.zone === 'arena') return inArena(x, z, 0.3) ? 'bumper' : null;
+    const bi = this.benches().findIndex(b => Math.hypot(b.x - x, b.z - z) < 1.05);
+    if (bi >= 0) { this.benchPick = this.benches()[bi]; return 'bench'; }
     if (this.zone !== 'home') return null;
+    { const M = MINI_SLIDE, lx = (x - M.x) * Math.cos(M.ry) - (z - M.z) * Math.sin(M.ry), lz = (x - M.x) * Math.sin(M.ry) + (z - M.z) * Math.cos(M.ry); if (lx > -1.9 && lx < 1.8 && Math.abs(lz) < 0.85) return 'minislide'; }
     for (const [id, r] of Object.entries(RIDES)) if (Math.hypot(x - r.x, z - r.z) < r.r + 0.2) return id;
     for (const [id, r] of Object.entries(SOUTH_RIDES)) if (r.r && Math.hypot(x - r.x, z - r.z) < r.r) return id;
     if (inPool(x, z, -0.6)) return 'pool';
@@ -573,6 +585,13 @@ export class Stage {
       const pts = behind ? [V(p.x, 58.7), V(sx, 58.7), V(sx, l.z)] : this.route(sx, l.z);
       this.goTo(pts, Math.PI / 2, arrive, fail); return;
     }
+    if (id === 'minislide') { const p = this.slideLocal(-2.15, 0, 0), pts = this.route(p.x, p.z); this.goTo(pts, this.slideYaw(), arrive, fail); return; }
+    if (id === 'bench') {
+      const b = this.benchPick; if (!b || (this.zone !== 'home' && this.zone !== 'farm')) { fail && fail(); return; }
+      const fx = b.x + Math.sin(b.ry) * 1.05, fz = b.z + Math.cos(b.ry) * 1.05;
+      const pts = this.route(fx, fz);
+      this.goTo(this.zone === 'home' ? this.homePath(fx, fz) : this.clearPath(pts, b), b.ry + Math.PI, arrive, fail); return;
+    }
     if (id === 'bumper') { const A = this.zone === 'arena' ? ARENA.A : BUMPER, pts = this.route(A.stand.x, A.stand.z); this.goTo(pts, 0, arrive, fail); return; }
     if (id === 'archery') { if (this.zone !== 'archery') { fail && fail(); return; } const i = this.archLane != null ? this.archLane : nearestLane(this.pen.position.x); this.archLane = i; const m = laneMark(i); this.goTo([new THREE.Vector3(m.x, 0, m.z - 2.5), new THREE.Vector3(m.x, 0, m.z)], 0, arrive, fail); return; }
     if (id === 'board') { if (this.zone !== 'snow') { fail && fail(); return; } const L = SNOW.lift.stand; this.goTo([new THREE.Vector3(L.x, 0, L.z)], Math.PI, arrive, fail); return; }
@@ -588,6 +607,8 @@ export class Stage {
     if (SOUTH_RIDES[id]) return this.startSouth(id, done);
     if (id === 'trampoline' && this.crowd) this.crowd.yieldRide('trampoline');
     if (id === 'lounger') return this.startLounger(done);
+    if (id === 'minislide') return this.startMini(done);
+    if (id === 'bench') return this.startBench(done);
     if (id === 'bumper') return this.startBumper(done);
     if (id === 'boat') return this.startBoat(done);
     if (id === 'board') return this.startBoard(done);
@@ -618,6 +639,9 @@ export class Stage {
   stepRide(dt) {
     if (this.rideState.south) { this.stepSouth(dt); return; }
     if (this.rideState.id === 'lounger') { this.stepLounger(dt); return; }
+    if (this.rideState.id === 'minislide') { this.stepMini(dt); return; }
+    if (this.rideState.id === 'bench') { this.stepBench(dt); return; }
+    if (this.rideState.id === 'pick') { this.stepPick(dt); return; }
     if (this.rideState.id === 'bumper') { this.stepBumper(dt); return; }
     if (this.rideState.id === 'boat') { this.stepBoat(dt); return; }
     if (this.rideState.id === 'archery') { this.stepArchery(dt); return; }
@@ -738,6 +762,130 @@ export class Stage {
       this.burst('heart', 4, 3);
       if (st.done) st.done();
     }
+  }
+
+  // ---------- the little playground slide: up the ladder, sit, slide down, hop off ----------
+  slideLocal(lx, ly, lz, out = new THREE.Vector3()) { const M = MINI_SLIDE, c = Math.cos(M.ry), sn = Math.sin(M.ry); return out.set(M.x + lx * c + lz * sn, ly, M.z - lx * sn + lz * c); }
+  slideYaw() { const M = MINI_SLIDE; return Math.atan2(Math.cos(M.ry), -Math.sin(M.ry)); } // facing along the chute (local +x)
+  startMini(done) {
+    if (this.zone !== 'home') return false;
+    this.cancelGo(); this.walk.keys.clear(); this.marker.visible = false;
+    const L = (x, y) => this.slideLocal(x, y, 0);
+    // the way: the ladder foot, up the rungs, onto the platform, the top of the chute, the bottom, off
+    const st = { id: 'minislide', t: 0, phase: 'walk', done, from: this.pen.position.clone(), legs: [
+      ['walk', this.pen.position.clone(), L(-1.75, 0), 0.35], ['climb', L(-1.75, 0), L(-1.5, 1.66), 1.5], ['walk', L(-1.5, 1.66), L(-0.75, 1.66), 0.45],
+      ['sit', L(-0.75, 1.66), L(-0.45, 1.6), 0.35], ['slide', L(-0.45, 1.6), L(1.42, 0.2), 1.05], ['walk', L(1.42, 0.2), L(2.4, 0), 0.4]], leg: 0 };
+    this.rideState = st;
+    return true;
+  }
+  stepMini(dt) {
+    const st = this.rideState, pen = this.pen.position, leg = st.legs[st.leg];
+    st.t += dt;
+    const [ph, a, b, dur] = leg, k = Math.min(1, st.t / dur), e = ph === 'slide' ? k * k * (1.6 - 0.6 * k) : k;
+    st.phase = ph === 'sit' ? 'slide' : ph;
+    pen.lerpVectors(a, b, e);
+    if (ph === 'climb') pen.y += Math.abs(Math.sin(k * Math.PI * 4)) * 0.05;
+    const yaw = this.slideYaw();
+    this.petRoot.rotation.y = (ph === 'walk' && st.leg === 0 ? Math.atan2(b.x - a.x, b.z - a.z) : yaw) - this.pen.rotation.y;
+    if (ph === 'slide' && Math.random() < dt * 14) this.spawn('sparkle', pen.clone().add(new THREE.Vector3(0, 0.3, 0)), new THREE.Vector3(0, 0.4, 0), 0.6, 0.18);
+    if (k < 1) return;
+    st.t = 0; st.leg++;
+    if (ph === 'slide') this.burst('star', 4, 1.6);
+    if (st.leg >= st.legs.length) {
+      pen.y = 0; this.rideState = null;
+      this.walk.face = yaw; this.walk.idle = -3;
+      this.burst('heart', 3, 2.2);
+      if (st.done) st.done();
+    }
+  }
+
+  // ---------- benches: sit down, look around for a while, get up ----------
+  benches() { return this.zone === 'home' ? HOME_BENCHES : this.zone === 'farm' ? GARDEN_BENCHES : []; }
+  startBench(done) {
+    const b = this.benchPick; if (!b) return false;
+    this.cancelGo(); this.walk.keys.clear(); this.marker.visible = false;
+    const seat = new THREE.Vector3(b.x + Math.sin(b.ry) * 0.12, 0.42, b.z + Math.cos(b.ry) * 0.12);
+    this.rideState = { id: 'bench', t: 0, phase: 'on', done, from: this.pen.position.clone(), seat, b, dur: 7, face0: this.pen.rotation.y + this.petRoot.rotation.y };
+    return true;
+  }
+  stepBench(dt) {
+    const st = this.rideState, pen = this.pen.position, hop = 0.55;
+    st.t += dt;
+    const turn = a => { this.petRoot.rotation.y = Math.atan2(Math.sin(a - this.pen.rotation.y), Math.cos(a - this.pen.rotation.y)); };
+    if (st.phase === 'on') {
+      const k = Math.min(1, st.t / hop); pen.lerpVectors(st.from, st.seat, k); pen.y += Math.sin(k * Math.PI) * 0.45;
+      turn(st.face0 + Math.atan2(Math.sin(st.b.ry - st.face0), Math.cos(st.b.ry - st.face0)) * k);
+      if (k >= 1) { st.phase = 'ride'; st.t = 0; }
+      return;
+    }
+    if (st.phase === 'ride') {
+      pen.copy(st.seat); turn(st.b.ry);
+      if (Math.random() < dt * 0.6) this.spawn('note', pen.clone().add(new THREE.Vector3(0, 1.3, 0)), new THREE.Vector3(0, 0.5, 0), 1.3, 0.22);
+      if (st.t >= st.dur) { st.phase = 'off'; st.t = 0; st.at = pen.clone(); }
+      return;
+    }
+    const k = Math.min(1, st.t / hop); pen.lerpVectors(st.at, st.from, k); pen.y += Math.sin(k * Math.PI) * 0.45;
+    if (k >= 1) { pen.copy(st.from); pen.y = 0; this.rideState = null; this.walk.face = st.b.ry; this.walk.idle = -3; if (st.done) st.done(); }
+  }
+
+  // ---------- the orchard and the flower garden: walk up, pick, put it away ----------
+  goFruit(i, arrive, fail) { const t = ORCH_TREES[i]; if (!t || this.zone !== 'farm') { fail && fail(); return; } this.goTo(this.route(t.stand.x, t.stand.z), t.stand.face, arrive, fail); }
+  goFlower(b, arrive, fail) { const bd = FLOWER_BEDS[b]; if (!bd || this.zone !== 'farm') { fail && fail(); return; } this.goTo(this.route(bd.stand.x, bd.stand.z), bd.stand.face, arrive, fail); }
+  // Which tree of a row (or bed) to go to: the nearest one that still has fruit (left(i) gives the count).
+  nearestTree(row, left) { const p = this.pen.position; let best = -1, bd = 1e9; ORCH_TREES.forEach(t => { if (Math.floor(t.i / 6) !== row || left(t.i) <= 0) return; const d = Math.hypot(t.stand.x - p.x, t.stand.z - p.z); if (d < bd) { bd = d; best = t.i; } }); return best; }
+  // n: how many were there before this one was picked.
+  startPick(type, i, n, done) {
+    const O = this.farm.orchard; if (!O || this.zone !== 'farm') return false;
+    this.cancelGo(); this.walk.keys.clear(); this.marker.visible = false;
+    const at = type === 'fruit' ? O.fruitPos(i, n, new THREE.Vector3()) : O.flowerPos(i, n, new THREE.Vector3());
+    const face = Math.atan2(at.x - this.pen.position.x, at.z - this.pen.position.z);
+    const piece = O.pieceOf(type, type === 'fruit' ? ORCH_TREES[i].kind : null, i); piece.visible = false; this.scene.add(piece);
+    this.rideState = { id: 'pick', type, i, n, t: 0, phase: 'reach', done, at, face, piece, base: this.pen.position.clone(), took: false };
+    return true;
+  }
+  stepPick(dt) {
+    const st = this.rideState, pen = this.pen.position, O = this.farm.orchard, fruit = st.type === 'fruit';
+    st.t += dt;
+    this.petRoot.rotation.y = st.face - this.pen.rotation.y;
+    const T1 = fruit ? 0.9 : 0.7, T2 = T1 + 0.55, T3 = T2 + 0.5;
+    // fruit: two little hops up to the branch; flowers: bend down to the bed
+    if (fruit) pen.y = st.base.y + Math.abs(Math.sin(Math.min(st.t, T1) / T1 * Math.PI * 2)) * 0.35;
+    if (!st.took && st.t >= T1) {
+      st.took = true;
+      if (fruit) O.setFruit(st.i, st.n - 1); else O.setFlowers(st.i, st.n - 1);
+      st.piece.position.copy(st.at); st.piece.visible = true; st.from = st.at.clone();
+      this.spawn('sparkle', st.at.clone(), new THREE.Vector3(0, 0.6, 0), 0.8, 0.25);
+    }
+    if (st.took && st.t < T2) {
+      // the piece comes into the pet's paws
+      const k = (st.t - T1) / (T2 - T1), hand = pen.clone().add(new THREE.Vector3(Math.sin(st.face) * 0.25, 0.75, Math.cos(st.face) * 0.25));
+      st.piece.position.lerpVectors(st.from, hand, k); st.piece.position.y += Math.sin(k * Math.PI) * 0.3;
+    } else if (st.t >= T2 && st.t < T3) {
+      const k = (st.t - T2) / (T3 - T2); st.piece.scale.setScalar(Math.max(0.01, 1 - k)); st.piece.position.y += dt * 0.6;
+    }
+    if (st.t >= T3) {
+      this.scene.remove(st.piece); pen.y = st.base.y; this.rideState = null;
+      this.walk.face = st.face; this.walk.idle = -2;
+      this.burst(fruit ? 'star' : 'heart', 3, 1.8);
+      if (st.done) st.done();
+    }
+  }
+  // Show what is left on each tree and bed: left(i) and bloom(b) give the counts from the save.
+  syncGarden(left, bloom) {
+    const O = this.farm && this.farm.orchard; if (!O) return;
+    const busy = this.rideState && this.rideState.id === 'pick' && !this.rideState.took ? this.rideState : null;
+    ORCH_TREES.forEach(t => { if (busy && busy.type === 'fruit' && busy.i === t.i) return; O.setFruit(t.i, left(t.i)); });
+    FLOWER_BEDS.forEach(b => { if (busy && busy.type === 'flower' && busy.i === b.b) return; O.setFlowers(b.b, bloom(b.b)); });
+  }
+  // Screen spots of the orchard row signs (k < 6) and the flower beds (k >= 6), for their name tags.
+  gardenScreen(k, w, h) {
+    if (this.zone !== 'farm') return null;
+    const r = ORCH_ROWS[k], bd = r ? null : FLOWER_BEDS[k - ORCH_ROWS.length]; if (!r && !bd) return null;
+    const v = r ? new THREE.Vector3(r.x, 1.9, r.z) : new THREE.Vector3(bd.x, 1.0, bd.z);
+    const d = v.distanceTo(this.camera.position); if (d > 26) return null;
+    v.project(this.camera);
+    if (v.z > 1 || v.x < -1.1 || v.x > 1.1 || v.y < -1.1 || v.y > 1.1) return null;
+    return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, d };
   }
 
   // ---------- bumper cars: the player drives one, the other two wander and bump ----------
@@ -1564,18 +1712,61 @@ export class Stage {
     const pts = this.route(p.x, p.z - LANE);
     this.goTo(pts, 0, arrive, fail);
   }
-  goFish(arrive, fail) {
-    const pen = this.pen.position, pts = [];
+  // A walk across the home garden found on a grid (round trees, benches, fences and the pond), for short trips
+  // like a bench or a fishing stand. Falls back to the hand-made routes when the grid finds no way.
+  homePath(x, z) {
+    if (!this.homeNav) this.homeNav = makeNav(this.homeBlock, this.homeBounds, [], (px, pz) => this.inPond(px, pz, 0.35) && !this.onDock(px, pz));
+    const p = this.pen.position, V = (a, b) => new THREE.Vector3(a, 0, b);
+    if (this.onDock(p.x, p.z)) { const o = this.dockWorld(1.0), r = this.homeNav.path(o.x, o.z, x, z); if (r) return [o, ...r.map(q => V(q[0], q[1]))]; }
+    const r = this.homeNav.path(p.x, p.z, x, z);
+    if (!r) return this.clearPath(this.pondWalk(x, z));
+    const out = r.map(q => V(q[0], q[1])), last = out[out.length - 1];
+    if (Math.hypot(last.x - x, last.z - z) > 0.05 && Math.hypot(last.x - x, last.z - z) < 1) out.push(V(x, z)); // the exact seat or stand, just inside the grid's margin
+    return out;
+  }
+  // Bend a planned walk round the round blockers (trees, benches, statues) that stand on its straight stretches.
+  // skip: a spot whose own blockers are left alone (the bench the pet is going to sit on).
+  clearPath(pts, skip) {
+    const free = (x, z) => this.block.every(o => Math.hypot(o.x - x, o.z - z) > o.r + 0.45);
+    let A = this.pen.position;
+    for (let i = 0, added = 0; i < pts.length && added < 8; i++) {
+      const Bp = pts[i], ax = A.x, az = A.z, dx = Bp.x - ax, dz = Bp.z - az, L2 = dx * dx + dz * dz, L = Math.sqrt(L2);
+      let hit = null, hk = 2;
+      if (L > 0.3) for (const o of this.block) {
+        if (skip && Math.hypot(o.x - skip.x, o.z - skip.z) < 1) continue;
+        const k = ((o.x - ax) * dx + (o.z - az) * dz) / L2; if (k <= 0 || k >= 1) continue;
+        if (Math.hypot(o.x - ax - dx * k, o.z - az - dz * k) < o.r + 0.4 && k < hk) { hit = o; hk = k; }
+      }
+      if (!hit) { A = Bp; continue; }
+      const nx = -dz / L, nz = dx / L, s0 = (ax + dx * hk - hit.x) * nx + (az + dz * hk - hit.z) * nz >= 0 ? 1 : -1;
+      let spot = null;
+      for (const d of [0.9, 1.4, 2]) for (const sd of [s0, -s0]) { const x = hit.x + nx * sd * (hit.r + d), z = hit.z + nz * sd * (hit.r + d); if (!spot && free(x, z)) spot = new THREE.Vector3(x, 0, z); }
+      if (!spot) { A = Bp; continue; }
+      pts.splice(i, 0, spot); added++; i--; // look at the new, shorter stretch again
+    }
+    return pts;
+  }
+  // Walk to a place to fish: the end of the dock or one of the wooden stands on the bank, whichever is nearest
+  // to the water the player tapped (x, z), or to the pet when no spot was tapped.
+  goFish(arrive, fail, x, z) {
+    const pen = this.pen.position, tx = x != null ? x : pen.x, tz = z != null ? z : pen.z;
+    const end = this.dockWorld(-DOCK.len + 0.45);
+    let best = null, bd = Math.hypot(end.x - tx, end.z - tz);
+    for (const f of FISH_SPOTS) { const d = Math.hypot(f.x - tx, f.z - tz); if (d < bd) { bd = d; best = f; } }
+    if (best) { this.goTo(this.homePath(best.x, best.z), best.face, arrive, fail); return; }
+    const pts = [];
     if (pen.x < DOCK.x - 0.5 && !this.onDock(pen.x, pen.z)) {
       const side = pen.z < POND.z ? -1 : 1;
       if (pen.x < POND.x + 1) pts.push(new THREE.Vector3(POND.x, 0, POND.z + side * (POND.rz + 1.4)));
       pts.push(new THREE.Vector3(POND.x + POND.rx * 0.75, 0, POND.z + side * (POND.rz * 0.75 + 1.3)));
     }
     if (!this.onDock(pen.x, pen.z)) pts.push(this.dockWorld(1.0));
-    pts.push(this.dockWorld(-DOCK.len + 0.45));
+    pts.push(end);
     this.goTo(pts, Math.atan2(-Math.cos(DOCK.ang), Math.sin(DOCK.ang)), arrive, fail);
   }
-  isFishSpot() { const d = this.dockLocal(this.pen.position.x, this.pen.position.z); return d.lx < -DOCK.len + 1.2 && Math.abs(d.lz) < 0.6; }
+  // The stand the pet is on now, or null (the dock end counts as no stand).
+  fishStand() { const p = this.pen.position; return FISH_SPOTS.find(f => Math.hypot(f.x - p.x, f.z - p.z) < 0.7) || null; }
+  isFishSpot() { const d = this.dockLocal(this.pen.position.x, this.pen.position.z); return (d.lx < -DOCK.len + 1.2 && Math.abs(d.lz) < 0.6) || !!this.fishStand(); }
   nearFarm() { const p = this.pen.position; return this.zone === 'farm' && inGarden(p.x, p.z); }
   nearPond() { const p = this.pen.position; return this.inPond(p.x, p.z, 3.5); }
 
@@ -1626,7 +1817,8 @@ export class Stage {
     const bob = G(this.scene); mk(bob, S(0.09, 12, 10), 0xffffff, [0, 0, 0]); mk(bob, new THREE.SphereGeometry(0.092, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0xe8403c, [0, 0, 0]);
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xf4f4f4 }));
     line.frustumCulled = false; this.scene.add(line);
-    const spot = this.dockWorld(-DOCK.len - 2.4, (Math.random() - 0.5) * 1.2); spot.y = 0.1;
+    const fs = this.fishStand(), spot = fs ? new THREE.Vector3(fs.x - fs.ox * 3.1 + fs.oz * (Math.random() - 0.5) * 1.2, 0, fs.z - fs.oz * 3.1 - fs.ox * (Math.random() - 0.5) * 1.2) : this.dockWorld(-DOCK.len - 2.4, (Math.random() - 0.5) * 1.2); spot.y = 0.1;
+    if (fs) this.petRoot.rotation.y = fs.face - this.pen.rotation.y;
     this.fishing = { phase: 'cast', t: 0, rod, tip, bob, line, spot, ripT: 0, rings: [] };
     this.walk.idle = -999;
   }
@@ -2228,6 +2420,9 @@ export class Stage {
     if (st) {
       walk = false;
       if (st.id === 'lounger') { if (st.phase === 'ride') ride = 'lie'; else walk = true; }
+      else if (st.id === 'minislide') { if (st.phase === 'climb') climb = true; else if (st.phase === 'slide') ride = 'fast'; else walk = true; }
+      else if (st.id === 'bench') { if (st.phase === 'ride') ride = 'chair'; else walk = true; }
+      else if (st.id === 'pick') { ride = st.type === 'fruit' ? 'reach' : 'sniff'; }
       else if (st.id === 'bumper') { if (st.phase === 'free') ride = 'drive'; else walk = true; }
       else if (st.id === 'boat') { if (st.phase === 'free') ride = 'row'; else walk = true; }
       else if (st.id === 'archery') ride = 'bow';

@@ -187,3 +187,30 @@ test('the roller coaster, water slide and pool are rides; the water ones wash th
   assert.equal(p.clean, 80);
   assert.equal(s.quests.progress.park, 3);
 });
+
+test('a fruit tree gives six fruit, then grows one back every 45 seconds', () => {
+  const s = G.newState(T0); s.player.energy = 50;
+  const kind = G.fruitKind(0);
+  for (let k = 0; k < 6; k++) assert.equal(G.pickFruit(s, 0, T0 + k).ok, true);
+  assert.equal(s.food[kind], 6);
+  assert.equal(G.pickFruit(s, 0, T0 + 10).ok, false);
+  assert.equal(G.fruitLeft(s, 0, T0 + 46000), 1);
+  assert.equal(G.fruitLeft(s, 0, T0 + 6 * 45000 + 10), 6);
+  assert.equal(G.fruitKind(6), 'orange');
+});
+
+test('picking a flower cheers the pet up and the bed blooms again', () => {
+  const s = G.newState(T0); s.player.energy = 50;
+  const p = G.activePet(s); p.happy = 50;
+  const r = G.pickFlower(s, 0, T0);
+  assert.equal(r.ok, true);
+  assert.ok(p.happy > 50);
+  assert.equal(G.flowerLeft(s, 0, T0), 7);
+  assert.equal(G.flowerLeft(s, 0, T0 + 31000), 8);
+});
+
+test('an old save gets the orchard and the flower garden', () => {
+  const s = G.newState(T0); delete s.garden;
+  const m = G.migrate(JSON.parse(JSON.stringify(s)), T0);
+  assert.deepEqual(m.garden, { trees: {}, beds: {} });
+});

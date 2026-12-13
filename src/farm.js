@@ -4,9 +4,10 @@
 // fed by a canal, a farmyard with a barn, two silos and a farmhouse, a sheep and calf paddock,
 // a chicken run, a corn field, a windmill and an orchard along the far fence.
 import { kit } from './world.js';
+import { buildOrchard, gardenGround } from './orchard.js';
 
 export const FARM = {
-  bounds: { minX: -46, maxX: 46, minZ: 418, maxZ: 509 },
+  bounds: { minX: -46, maxX: 46, minZ: 418, maxZ: 548 },
   arrive: { x: 0, z: 421.2 },
   cross: 458, // the east-west farm track
   garden: { x0: -21, x1: -2.4, z0: 427, z1: 442 },
@@ -77,16 +78,18 @@ export function buildFarm(THREE, opt = {}) {
   };
 
   // ---------- ground ----------
-  const hAt = (x, z) => { const far = Math.max(0, Math.abs(x) - 62, z - 540, 400 - z); return far > 0 ? Math.min(14, Math.pow(far / 24, 1.5) * 6) * (0.7 + 0.3 * Math.sin(x * 0.06 + z * 0.045)) : 0; };
+  const hAt = (x, z) => { const far = Math.max(0, Math.abs(x) - 62, z - 575, 400 - z); return far > 0 ? Math.min(14, Math.pow(far / 24, 1.5) * 6) * (0.7 + 0.3 * Math.sin(x * 0.06 + z * 0.045)) : 0; };
   const grass = new THREE.Color(0x7cc95a), wild = new THREE.Color(0x92c257), dry = new THREE.Color(0xb7c46a), c = new THREE.Color();
   const dirt = new THREE.Color(0xc4a676), rut = new THREE.Color(0xa88a5e), gravel = new THREE.Color(0xc9b896), straw = new THREE.Color(0xc8ab6a),
     soil = new THREE.Color(0x6b4529), gold = new THREE.Color(0xc9a24a), stub = new THREE.Color(0xd6c07c), mud = new THREE.Color(0x5d5236), yard = new THREE.Color(0xb9a77f), past = new THREE.Color(0x88d05c);
+  const GCOL = { soil, mud, gravel, dirt, grass, wild, stone: new THREE.Color(0xe2dccd) };
   const colAt = (x, z) => {
     const n = Math.sin(x * 0.53 + z * 0.29) * Math.sin(z * 0.41 - x * 0.37), n2 = Math.sin(x * 2.1 + z * 1.7) * 0.5 + Math.sin(x * 3.3 - z * 2.9) * 0.5;
     c.copy(grass).lerp(wild, 0.5 + 0.5 * Math.sin(x * 0.11 + z * 0.07)).lerp(dry, Math.max(0, n) * 0.35);
-    const road = Math.abs(x) < 1.9 && z > 412 && z < 508, cross = Math.abs(z - FARM.cross) < 1.7 && Math.abs(x) < 45.5;
+    const road = Math.abs(x) < 1.9 && z > 412 && z < 548, cross = Math.abs(z - FARM.cross) < 1.7 && Math.abs(x) < 45.5;
     if (z < 426.5 && Math.abs(x) < 7.5 && z > 414) return c.copy(gravel).lerp(rut, Math.max(0, n2) * 0.25);
     if (road || cross) { const d = road ? Math.abs(x) : Math.abs(z - FARM.cross); c.copy(dirt); if (Math.abs(d - 0.85) < 0.28) c.lerp(rut, 0.8); else if (d < 0.35) c.lerp(grass, 0.45); return c.lerp(rut, Math.max(0, n2) * 0.2); }
+    if (z > 511 && gardenGround(x, z, c, GCOL)) return c;
     if (inGarden(x, z)) return c.copy(straw).lerp(dirt, 0.3 + n2 * 0.15);
     if (x > -44.5 && x < -22.5 && z > 426.5 && z < 440.5) return c.copy(soil).lerp(mud, 0.3 + 0.3 * n2);
     if (x > -39 && x < -28.5 && z > 443 && z < 455.5) return c.copy(gravel);
@@ -101,7 +104,7 @@ export function buildFarm(THREE, opt = {}) {
   };
   {
     // fine ground over the farm itself, coarse (with hills) round it
-    const res = low ? 1.5 : 1, X0 = -52, X1 = 52, Z0 = 410, Z1 = 516;
+    const res = low ? 1.5 : 1, X0 = -52, X1 = 52, Z0 = 410, Z1 = 554;
     const gg = new THREE.PlaneGeometry(X1 - X0, Z1 - Z0, Math.round((X1 - X0) / res), Math.round((Z1 - Z0) / res));
     gg.rotateX(-Math.PI / 2); gg.translate((X0 + X1) / 2, 0, (Z0 + Z1) / 2);
     const gp = gg.attributes.position, gc = new Float32Array(gp.count * 3);
@@ -112,7 +115,7 @@ export function buildFarm(THREE, opt = {}) {
     const og = new THREE.PlaneGeometry(320, 300, low ? 64 : 96, low ? 60 : 90);
     og.rotateX(-Math.PI / 2); og.translate(0, 0, 462);
     const op = og.attributes.position, oc = new Float32Array(op.count * 3);
-    for (let i = 0; i < op.count; i++) { const x = op.getX(i), z = op.getZ(i); const inside = Math.abs(x) < 52 && z > 410 && z < 516; op.setY(i, inside ? -0.05 : hAt(x, z) - 0.04);
+    for (let i = 0; i < op.count; i++) { const x = op.getX(i), z = op.getZ(i); const inside = Math.abs(x) < 52 && z > 410 && z < 554; op.setY(i, inside ? -0.05 : hAt(x, z) - 0.04);
       c.copy(grass).lerp(wild, 0.5 + 0.5 * Math.sin(x * 0.09 + z * 0.05)).lerp(dry, Math.max(0, Math.sin(x * 0.2) * Math.sin(z * 0.13)) * 0.4); oc[i * 3] = c.r; oc[i * 3 + 1] = c.g; oc[i * 3 + 2] = c.b; }
     og.setAttribute('color', new THREE.BufferAttribute(oc, 3)); og.computeVertexNormals();
     const outer = new THREE.Mesh(og, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
@@ -402,16 +405,14 @@ export function buildFarm(THREE, opt = {}) {
   // ---------- trees: a wood round the farm and an orchard with fruit along the far fence ----------
   const trees = [];
   const freeT = (x, z) => {
-    if (Math.abs(x) < 47.5 && z > 416 && z < 511) return false;
+    if (Math.abs(x) < 47.5 && z > 416 && z < 551) return false;
     if (Math.abs(x) < 9 && z < 418) return false;
-    if (Math.abs(x) > 110 || z < 392 || z > 560) return false;
+    if (Math.abs(x) > 110 || z < 392 || z > 600) return false;
     for (const t of trees) if (Math.hypot(t.x - x, t.z - z) < 3.6) return false;
     return true;
   };
   const want = low ? 120 : 220;
-  for (let i = 0; i < want * 10 && trees.length < want; i++) { const x = (R() * 2 - 1) * 105, z = 394 + R() * 160; if (freeT(x, z)) trees.push({ x, z, s: 0.9 + R() * 0.8, ry: R() * 6.28, k: R() < 0.3 ? 1 : 0 }); }
-  const orchard = [];
-  for (let x = -42; x <= 42; x += 4.2) for (const z of [514, 519, 524]) if (Math.abs(x) > 3) orchard.push({ x: x + (z === 519 ? 2.1 : 0), z, s: 0.62 + R() * 0.12, ry: R() * 6.28, f: z === 519 ? 0xf28c28 : 0xe0332f });
+  for (let i = 0; i < want * 10 && trees.length < want; i++) { const x = (R() * 2 - 1) * 105, z = 394 + R() * 200; if (freeT(x, z)) trees.push({ x, z, s: 0.9 + R() * 0.8, ry: R() * 6.28, k: R() < 0.3 ? 1 : 0 }); }
   const trunkG = new THREE.CylinderGeometry(0.22, 0.34, 2.2, 6); trunkG.translate(0, 1.1, 0);
   const crown = partsGeo(THREE, [[0, 3.0, 0, 1.6], [0.8, 2.6, 0.3, 1.1], [-0.7, 2.7, -0.4, 1.15], [0.1, 3.9, -0.1, 1.05]].map(([x, y, z, r]) => [new THREE.IcosahedronGeometry(r, 1).translate(x, y, z), 0xffffff]));
   const treeSet = (list, cc) => {
@@ -420,14 +421,12 @@ export function buildFarm(THREE, opt = {}) {
     list.forEach((t, i) => { m4.compose(v.set(t.x, hAt(t.x, t.z) - 0.1, t.z), q.setFromAxisAngle(up, t.ry), sc.set(t.s, t.s, t.s)); iT.setMatrixAt(i, m4); iC.setMatrixAt(i, m4); });
     for (const im of [iT, iC]) { im.castShadow = true; im.receiveShadow = true; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); dyn.add(im); }
   };
-  treeSet(trees.filter(t => !t.k), 0x3f9a4a); treeSet(trees.filter(t => t.k), 0x9fd35a); treeSet(orchard, 0x4fa64a);
-  {
-    const fr = [];
-    for (const t of orchard) for (let k = 0; k < 14; k++) { const a = R() * 6.28, b = R() * 1.2, r = 1.55 * t.s; fr.push([t.x + Math.cos(a) * Math.cos(b) * r, t.z + Math.sin(a) * Math.cos(b) * r, 1, 0, (2.9 + Math.sin(b) * 1.4) * t.s, t.f]); }
-    field(new THREE.SphereGeometry(0.11, 6, 5), mat(0xffffff, { roughness: 0.5 }), fr);
-  }
-  fence(-46, 511, 46, 511, { gaps: [[0, 511, 2.2]] });
-  for (const s of [-1, 1]) fence(s * 46.5, 425, s * 46.5, 511);
+  treeSet(trees.filter(t => !t.k), 0x3f9a4a); treeSet(trees.filter(t => t.k), 0x9fd35a);
+  // the old south fence now opens on the orchard and the flower garden; a new fence closes them in
+  fence(-46, 511, 46, 511, { gaps: [[0, 511, 2.6]], blockIt: true });
+  for (const s of [-1, 1]) fence(s * 46.5, 425, s * 46.5, 549.5);
+  fence(-46.5, 549.5, 46.5, 549.5);
+  const orchard = buildOrchard(THREE, K, stat, dyn, bk, low);
 
   // ---------- signposts and sunflowers ----------
   const sunflowers = [];
@@ -484,20 +483,22 @@ export function buildFarm(THREE, opt = {}) {
       const f = fb[kind]; if (f) for (const o of Array.isArray(f) ? f : [f]) o.visible = false;
     }
   };
-  const step = (dt, t) => { wind.uFarmT.value = t; if (fb.blades && fb.windmill.visible) fb.blades.rotation.z -= dt * 0.6; };
+  const step = (dt, t) => { wind.uFarmT.value = t; if (fb.blades && fb.windmill.visible) fb.blades.rotation.z -= dt * 0.6; orchard.step(dt, t); };
 
-  return { group, stat, dyn, block, useModels, step, kinds: Object.keys(SPOTS) };
+  return { group, stat, dyn, block, useModels, step, orchard, kinds: Object.keys(SPOTS) };
 }
 
-// Walking on the farm: a grid over the map (half-metre cells) with the blockers and the beds marked,
+// Walking on the farm (and short trips in the home garden): a grid over the map (half-metre cells) with the blockers and the beds marked,
 // A* from cell to cell, then the path pulled straight wherever the way is clear.
-export function makeNav(block, bounds, beds = []) {
+export function makeNav(block, bounds, beds = [], wet = null) {
   const C = 0.5, x0 = bounds.minX, z0 = bounds.minZ, W = Math.ceil((bounds.maxX - x0) / C) + 1, H = Math.ceil((bounds.maxZ - z0) / C) + 1;
   const wall = new Uint8Array(W * H);
   for (const o of block) { const rr = o.r + 0.42, i0 = Math.max(0, Math.floor((o.x - rr - x0) / C)), i1 = Math.min(W - 1, Math.ceil((o.x + rr - x0) / C)), j0 = Math.max(0, Math.floor((o.z - rr - z0) / C)), j1 = Math.min(H - 1, Math.ceil((o.z + rr - z0) / C));
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const dx = x0 + i * C - o.x, dz = z0 + j * C - o.z; if (dx * dx + dz * dz < rr * rr) wall[j * W + i] = 1; } }
   for (const b of beds) { const i0 = Math.max(0, Math.floor((b.x - b.hw - 0.35 - x0) / C)), i1 = Math.min(W - 1, Math.ceil((b.x + b.hw + 0.35 - x0) / C)), j0 = Math.max(0, Math.floor((b.z - b.hd - 0.35 - z0) / C)), j1 = Math.min(H - 1, Math.ceil((b.z + b.hd + 0.35 - z0) / C));
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) wall[j * W + i] = 1; }
+  // water or anything else the caller marks as closed
+  if (wet) for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) if (wet(x0 + i * C, z0 + j * C)) wall[j * W + i] = 1;
   const cell = (x, z) => [Math.max(0, Math.min(W - 1, Math.round((x - x0) / C))), Math.max(0, Math.min(H - 1, Math.round((z - z0) / C)))];
   const free = (x, z) => { const [i, j] = cell(x, z); return !wall[j * W + i]; };
   // the nearest open cell to a point (for taps on a fence, a field or a building)
