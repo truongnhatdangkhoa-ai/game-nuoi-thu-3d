@@ -17,12 +17,14 @@ const run = (n, cond) => { let i = 0; for (; i < n && (!cond || !cond()); i++) s
 const shot = name => { R.r.setSize(+w, +h, false); fs.writeFileSync(`${pre}-${name}.png`, R.png(st.scene, st.camera)); };
 
 let arrived = false, failed = false;
+st.setZone('farm');
 st.goPlot(0, () => { arrived = true; }, () => { failed = true; });
 const steps = run(1200, () => arrived || failed);
 console.log('plot: arrived', arrived, 'failed', failed, 'steps', steps, 'at', st.pen.position.x.toFixed(2), st.pen.position.z.toFixed(2));
 st.harvestFx(0, 'pumpkin'); st.setFarm([{ status: 'empty' }, { status: 'growing', crop: 'carrot', progress: 0.4 }, { status: 'empty' }, { status: 'ready', crop: 'berry' }, { status: 'locked' }, { status: 'locked' }]);
 run(12); shot('harvest'); run(40);
 
+st.setZone('home');
 arrived = false; failed = false;
 st.goFish(() => { arrived = true; }, () => { failed = true; });
 const s2 = run(2400, () => arrived || failed);

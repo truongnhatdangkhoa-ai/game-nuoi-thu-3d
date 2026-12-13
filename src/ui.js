@@ -182,7 +182,7 @@ export class UI {
   // ---------- windows ----------
   // Away from the garden: show the big way-back button with the place's name.
   setZone(z) {
-    const names = { snow: 'Núi tuyết', archery: 'Trường bắn cung', arena: 'Sân xe điện đụng' };
+    const names = { snow: 'Núi tuyết', archery: 'Trường bắn cung', arena: 'Sân xe điện đụng', farm: 'Nông trại lớn' };
     document.body.classList.toggle('away', z !== 'home');
     const n = this.$('zoneName'); if (n) n.textContent = names[z] || '';
   }
@@ -264,7 +264,7 @@ export class UI {
   }
 
   m_travel() {
-    const Z = [['home', 'Khu vườn', 'Nhà, nông trại, ao, khu vui chơi, hồ bơi'], ['snow', 'Núi tuyết', 'Cáp treo lên đỉnh, bé tự trượt ván xuống dốc'], ['archery', 'Trường bắn cung', 'Bé cầm cung bắn bia và bóng bay, tính điểm'], ['arena', 'Sân xe điện đụng', 'Sân lớn có mái che, 10 xe chạy và đụng nhau']];
+    const Z = [['home', 'Khu vườn', 'Nhà, ao, khu vui chơi, hồ bơi'], ['farm', 'Nông trại lớn', '12 luống rau của bé, ruộng lúa, đồng lúa mì, chuồng cừu và gà'], ['snow', 'Núi tuyết', 'Cáp treo lên đỉnh, bé tự trượt ván xuống dốc'], ['archery', 'Trường bắn cung', 'Bé cầm cung bắn bia và bóng bay, tính điểm'], ['arena', 'Sân xe điện đụng', 'Sân lớn có mái che, 10 xe chạy và đụng nhau']];
     return `<div class="list">${Z.map(([k, n, d]) => `<button class="li" data-act="go-zone" data-arg="${k}"><b class="grow1">${n}</b><span class="muted">${d}</span><span class="chip">Đi</span></button>`).join('')}</div>`;
   }
 
@@ -340,7 +340,7 @@ export class UI {
       if (st.status === 'growing') return `<div class="plot grow">${img(IMG.icons[st.crop])}<b>${c.name}</b><span class="bar teal"><i style="width:${(st.progress * 100).toFixed(1)}%"></i></span><span class="muted">Còn ${time(st.left)}</span></div>`;
       return `<div class="plot ready">${img(IMG.icons[st.crop])}<b>${c.name} đã chín!</b>${btn('harvest', i, `Thu hoạch ${c.yield}`, 'buy')}</div>`;
     }).join('');
-    return `<div class="farmtop">${img(IMG.farm)}<p>Gieo hạt, chờ cây lớn rồi thu hoạch để có thức ăn cho thú. Cà rốt 1 phút, dâu rừng 3 phút, bí ngô 10 phút.</p></div><div class="plots">${cells}</div>`;
+    return `<div class="farmtop">${img(IMG.farm)}<p>Gieo hạt ở 12 luống trong nông trại lớn, chờ cây lớn rồi thu hoạch để có thức ăn cho thú. Cà rốt 1 phút, dâu rừng 3 phút, bí ngô 10 phút.</p></div><div class="plots">${cells}</div>`;
   }
 
   m_quests() {

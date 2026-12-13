@@ -45,7 +45,8 @@ export const CROPS = {
 };
 
 // Price to open farm plots 0..5 (first two are free).
-export const PLOT_PRICES = [null, null, { gold: 500 }, { gold: 1500 }, { gems: 20 }, { gems: 50 }];
+export const PLOT_PRICES = [null, null, { gold: 500 }, { gold: 1500 }, { gems: 20 }, { gems: 50 }, { gold: 3000 }, { gold: 5000 }, { gems: 80 }, { gold: 8000 }, { gems: 120 }, { gems: 160 }];
+export const PLOT_COUNT = PLOT_PRICES.length;
 
 export const PET_PRICES = {
   fire: { gold: 3000 }, leaf: { gold: 3000 }, panda: { gold: 6000 }, bunny: { gold: 6000 },

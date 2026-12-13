@@ -189,7 +189,6 @@ export const WORLD_BOUNDS = { minX: -26, maxX: 26, minZ: -11, maxZ: 73 };
 // The pond and its dock (the dock runs from x, z along local -x for len, w wide).
 export const POND = { x: -17, z: 7, rx: 5.6, rz: 4.2 };
 export const DOCK = { x: POND.x + POND.rx - 0.4, z: POND.z + 0.9, ang: 0.2, len: 3.0, w: 1.5, top: 0.33 };
-// The player's six farm plots, in save order.
 // The amusement park to the south: rides the pet can play on. stand = where the pet waits to get on.
 export const PARK = { x: 0, z: 36.5 };
 export const SOUTH_RIDES = {
@@ -209,7 +208,8 @@ export const RIDES = {
 };
 // Points along the dirt paths, filled by buildWorld (for checks and for placing scenery off the paths).
 export const PATH_PTS = [];
-export const FARM_PLOTS = [0, 1, 2, 3, 4, 5].map(i => ({ x: 14.5 + (i % 3) * 2.6, z: 3.5 + Math.floor(i / 3) * 2.4 }));
+// The little field's beds by the house (the player's own beds are on the big farm, see farm.js).
+export const HOME_BEDS = [0, 1, 2, 3, 4, 5].map(i => ({ x: 14.5 + (i % 3) * 2.6, z: 3.5 + Math.floor(i / 3) * 2.4 }));
 
 // The wider map around the home garden: farm to the east, pond to the west, meadow and playground to the south.
 function buildRegions(THREE, scene, K, R, opt, bk, tree, bush, shroom) {
@@ -241,7 +241,6 @@ function buildRegions(THREE, scene, K, R, opt, bk, tree, bush, shroom) {
   const soil = 0x7a4b2a, soil2 = 0x8f5a33;
   for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
     const x = 14.5 + c * 2.6, z = 3.5 + r * 2.4;
-    if (r < 2 && c < 3) continue; // the player's six plots, drawn live by the stage
     mk(scene, B(2.1, 0.22, 1.7), r % 2 ? soil : soil2, [x, 0.11, z]);
     const kind = (r + c) % 3;
     for (let i = 0; i < 6; i++) {

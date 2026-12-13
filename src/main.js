@@ -7,7 +7,7 @@ import { Minimap } from './minimap.js';
 import { Music } from './music.js';
 import { FarmLabels } from './farmlabels.js';
 import { devRun } from './devtools.js'; // TEST:
-import { FARM_PLOTS } from './world.js';
+import { FARM_BEDS } from './farm.js';
 import { UI } from './ui.js';
 import { Stage, makeRenderer } from './scene3d.js';
 import { IMG } from './assets.js';
@@ -57,7 +57,7 @@ const minimap = new Minimap(app, {
     if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi dạo nhé'); return; }
     if (fishing.on) fishing.stop();
     sfx('click');
-    const plot = FARM_PLOTS.findIndex(p => Math.abs(p.x - x) < 1.2 && Math.abs(p.z - z) < 1.0);
+    const plot = stage.zone === 'farm' ? FARM_BEDS.findIndex(p => Math.abs(p.x - x) < 1.5 && Math.abs(p.z - z) < 1.2) : -1;
     if (stage.steering) { const msg = leaveMsg(); if (stage.steerToPoint(x, z) === 'leave') ui.toast(msg, 'good'); return; }
     if (stage.riding) { ui.toast('Bé đang chơi, chờ chút nhé'); return; }
     if (plot >= 0) { goPlot(plot); return; }
@@ -174,6 +174,7 @@ function bindCanvas() {
     if (stage.riding) return;
     const spot = stage.pickSpot(nx, ny);
     if (spot && spot.type === 'plot') { sfx('click'); goPlot(spot.i); return; }
+    if (spot && spot.type === 'farm') { sfx('click'); goFarm(); return; }
     if (spot && spot.type === 'pond') { sfx('click'); goFish(); return; }
     if (spot && spot.type === 'ride') { sfx('click'); goRide(spot.id); return; }
     if (stage.walkTo(nx, ny)) sfx('click');
@@ -201,7 +202,7 @@ function syncCamBtn() { const b = document.getElementById('camOverview'); if (b 
 // The farm menu button takes the pet to the farm on the map, to the plot that needs it most.
 function goFarm() {
   if (!stage) { ui.open('farm:list'); return; }
-  if (stage.zone !== 'home') { travel('home', goFarm); return; }
+  if (stage.zone !== 'farm') { travel('farm', goFarm); return; }
   if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi ra trang trại nhé'); return; }
   if (fishing.on) fishing.stop();
   const sts = state.farm.plots.map((_, i) => G.plotState(state, i, now()));
@@ -228,6 +229,7 @@ const ZONE_HELLO = {
   snow: 'Tới núi tuyết rồi! Chạm vào cáp treo để bé lên đỉnh dốc, bấm nút ngôi nhà để về',
   archery: 'Tới trường bắn cung rồi! Chạm vào một tấm bia để bé ra vạch bắn, bấm nút ngôi nhà để về',
   arena: 'Tới sân xe điện đụng rồi! Chạm vào sàn xe để bé lên xe, bấm nút ngôi nhà để về',
+  farm: 'Tới nông trại lớn rồi! 12 luống của bé ở bên trái cổng, chạm vào luống để gieo hoặc thu hoạch',
 };
 function travel(zone, then) {
   if (!stage || travelling) return;

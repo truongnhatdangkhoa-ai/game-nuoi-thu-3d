@@ -12,7 +12,7 @@ export const DEV_ACTIONS = [
   ['evolve', 'Bé tiến hóa ngay một bậc'],
   ['player5', 'Người chơi lên 5 cấp'],
   ['pets', 'Mở khóa tất cả thú'],
-  ['plots', 'Mở hết 6 ô đất'],
+  ['plots', 'Mở hết 12 ô đất'],
   ['plant', 'Gieo kín ruộng và cho chín ngay'],
   ['ripen', 'Cây đang trồng chín ngay'],
   ['food', 'Thêm 10 mỗi món ăn và vật phẩm'],
@@ -32,7 +32,7 @@ export function devRun(s, key, now) {
     case 'evolve': if (p.stage >= 3) return 'Bé đã tiến hóa tối đa'; p.stage++; p.power += 20; return `Bé tiến hóa lên bậc ${p.stage}`;
     case 'player5': pl.level += 5; pl.xp = 0; pl.energyMax = 120 + Math.floor(pl.level / 5) * 10; return `Người chơi lên cấp ${pl.level}`;
     case 'pets': for (const id of G.PET_IDS) if (!s.pets[id]) s.pets[id] = G.newPet(); return 'Đã có đủ tất cả thú';
-    case 'plots': s.farm.open = 6; return 'Đã mở hết ô đất';
+    case 'plots': s.farm.open = s.farm.plots.length; return 'Đã mở hết ô đất';
     case 'plant': {
       const kinds = Object.keys(CROPS);
       for (let i = 0; i < s.farm.open; i++) { const k = s.farm.plots[i]?.crop || kinds[i % kinds.length]; s.farm.plots[i] = { crop: k, at: now - CROPS[k].time * 1000 - 1000 }; }

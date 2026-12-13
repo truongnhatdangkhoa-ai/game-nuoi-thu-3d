@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { PET_MODELS } from './models.js';
 import { rigModel, poseRig, BONES } from './rig.js';
-import { kit, POND, DOCK, RIDES, SOUTH_RIDES, POOL, FARM_PLOTS, PATH_PTS, BUMPER, fishMesh } from './world.js';
+import { kit, POND, DOCK, RIDES, SOUTH_RIDES, POOL, HOME_BEDS, PATH_PTS, BUMPER, fishMesh } from './world.js';
 
 const SCALE = 0.36; // PET_SCALE
 const NAMES = ['Mít', 'Bông', 'Su Su', 'Kẹo', 'Bơ', 'Cốm', 'Mochi', 'Tôm', 'Đậu', 'Na', 'Xoài', 'Mây'];
@@ -148,7 +148,7 @@ export class Crowd {
       }
       case 'farm': {
         // in the walkway in front of the first row or behind the second, never on the beds
-        const i = Math.floor(Math.random() * FARM_PLOTS.length), p = FARM_PLOTS[i], row = Math.floor(i / 3);
+        const i = Math.floor(Math.random() * HOME_BEDS.length), p = HOME_BEDS[i], row = Math.floor(i / 3);
         const at = V(p.x + rnd(-0.5, 0.5), p.z + (row ? 1.55 : -1.55));
         go(at);
         N.steps.push({ type: 'wait', dur: rnd(5, 9), kind: 'dig', faceTo: V(p.x, p.z), fx: 'sparkle' });

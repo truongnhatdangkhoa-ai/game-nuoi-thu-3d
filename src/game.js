@@ -1,5 +1,5 @@
 // Pure game logic: no DOM, no three.js. Every function takes the state and a time in ms.
-import { FOODS, ITEMS, CROPS, PLOT_PRICES, PET_PRICES, EXCHANGE, QUESTS, LOGIN_REWARDS, WELCOME_GIFT, OPPONENTS, EVOLVE, BREED, FISHING, CATCHES, RIDE_INFO } from './data.js';
+import { FOODS, ITEMS, CROPS, PLOT_PRICES, PLOT_COUNT, PET_PRICES, EXCHANGE, QUESTS, LOGIN_REWARDS, WELCOME_GIFT, OPPONENTS, EVOLVE, BREED, FISHING, CATCHES, RIDE_INFO } from './data.js';
 import { PETS } from './world.js';
 
 export const SAVE_VERSION = 1;
@@ -24,7 +24,7 @@ export function newState(now) {
     active: 'spirit',
     food: { kibble: 4, carrot: 0, berry: 0, pumpkin: 0, cake: 0, fish: 0, goldfish: 0 },
     items: { soap: 2, potion: 0 },
-    farm: { open: 2, plots: [null, null, null, null, null, null] },
+    farm: { open: 2, plots: Array(PLOT_COUNT).fill(null) },
     quests: { day: dayKey(now), progress: {}, claimed: {} },
     login: { lastDay: '', streak: 0 },
     mail: { welcome: false },
@@ -51,7 +51,10 @@ export function migrate(saved, now) {
   if (saved.pets && !(saved.gifts || {}).hamster && !s.pets.hamster) { s.pets.hamster = newPet(); s.active = 'hamster'; s.newPetGift = 'hamster'; }
   s.gifts = Object.assign({}, saved.gifts, { hamster: true });
   if (!s.pets[s.active]) s.active = Object.keys(s.pets)[0];
-  if (!Array.isArray(s.farm.plots) || s.farm.plots.length !== 6) s.farm.plots = base.farm.plots;
+  // older saves had six beds: keep what grows there and add the new ones
+  if (!Array.isArray(s.farm.plots)) s.farm.plots = base.farm.plots;
+  else s.farm.plots = Array.from({ length: PLOT_COUNT }, (_, i) => s.farm.plots[i] || null);
+  s.farm.open = Math.max(0, Math.min(PLOT_COUNT, s.farm.open | 0));
   s.v = SAVE_VERSION;
   return s;
 }
@@ -274,7 +277,7 @@ export function harvest(s, i, now) {
 export function openPlot(s, now) {
   tick(s, now);
   const i = s.farm.open;
-  if (i >= 6) return fail('Đã mở hết ô đất');
+  if (i >= PLOT_COUNT) return fail('Đã mở hết ô đất');
   const price = PLOT_PRICES[i];
   if (!canAfford(s, price)) return fail(`Cần ${priceText(price)}`);
   spend(s, price); s.farm.open++;

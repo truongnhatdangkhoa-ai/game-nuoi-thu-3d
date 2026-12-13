@@ -1,7 +1,7 @@
 // Live 3D stage: the garden, the active pet, its animations and effects.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildWorld, buildPet, kit, PETS, POND, DOCK, FARM_PLOTS, RIDES, SOUTH_RIDES, POOL, TOWER, STAIR, inPool, fishMesh, LOUNGERS, BUMPER, inBumper } from './world.js';
+import { buildWorld, buildPet, kit, PETS, POND, DOCK, RIDES, SOUTH_RIDES, POOL, TOWER, STAIR, inPool, fishMesh, LOUNGERS, BUMPER, inBumper } from './world.js';
 import { trackAt } from './track.js';
 import { SLIDE_START } from './layouts.js';
 import { PET_MODELS, PROP_MODELS } from './models.js';
@@ -10,6 +10,7 @@ import { Crowd } from './npcs.js';
 import { SNOW, snowH, snowGrad, snowU, buildSnow } from './snow.js';
 import { ARCH, buildArchery, laneMark, nearestLane } from './archery.js';
 import { ARENA, buildArena, inArena } from './arena.js';
+import { FARM, FARM_BEDS, BED, BED_LANES, LANE, buildFarm, makeNav, inGarden } from './farm.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
@@ -190,34 +191,95 @@ function buildProps() {
   return { bowl, ball, tub, dumb, egg, aura, halo, board, bow };
 }
 
-// Live farm plots: soil, a lock for unopened plots, crops that grow with the save.
+// Live farm beds on the big farm: a wooden frame round three earth ridges, a sign on beds not yet
+// opened, and crops that grow in place with the save (rebuilt at each growth stage, merged per material).
 const CROP_MATS = {};
-function cropMat(c) { return CROP_MATS[c] || (CROP_MATS[c] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 })); }
-function cropModel(kind) {
-  const { mk, S, Co, Cy, G } = kit(THREE);
-  const g = G(null);
-  for (let i = 0; i < 6; i++) {
-    const px = -0.7 + (i % 3) * 0.7, pz = -0.4 + Math.floor(i / 3) * 0.8;
-    if (kind === 'carrot') { mk(g, S(0.13, 8, 6), cropMat(0xff8a2a), [px, 0.27, pz], null, [1, 0.7, 1]); mk(g, Co(0.12, 0.42, 5), cropMat(0x4caf50), [px, 0.52, pz]); }
-    else if (kind === 'berry') { mk(g, S(0.24, 10, 8), cropMat(0x3f9e4a), [px, 0.38, pz]); [[0.12, 0.45, 0.14], [-0.13, 0.5, 0.1], [0.02, 0.62, -0.05], [0.15, 0.36, -0.12]].forEach(b => mk(g, S(0.06, 8, 6), cropMat(0xd83a5c), [px + b[0], b[1], pz + b[2]])); }
-    else if (kind === 'pumpkin') { mk(g, S(0.28, 12, 8), cropMat(0xf28c28), [px, 0.4, pz], null, [1, 0.75, 1]); mk(g, Cy(0.03, 0.04, 0.15, 5), cropMat(0x6a4a2c), [px, 0.65, pz]); }
-    else mk(g, Co(0.07, 0.24, 5), cropMat(0x6fcf5a), [px, 0.32, pz]);
+function cropMat(c, o) { const k = c + (o ? 'd' : ''); return CROP_MATS[k] || (CROP_MATS[k] = new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.75 }, o || {}))); }
+// one plant of a kind, at local x, z, grown g (0.3 small .. 1 ripe), into group gr
+function plant(gr, kind, x, z, g, seed) {
+  const { mk, S, Co, Cy } = kit(THREE), y0 = 0.36, j = (seed * 7.31) % 1;
+  if (kind === 'carrot') {
+    for (let k = 0; k < 7; k++) { const h = (0.32 + (k % 3) * 0.05) * g, cg = Co(0.03, h, 4); cg.translate(0, h / 2, 0); const m = mk(gr, cg, cropMat(k % 2 ? 0x4e9a38 : 0x67b546), [x, y0, z]); m.rotation.order = 'YXZ'; m.rotation.set(0.28 + (k % 3) * 0.14, k * 0.9 + j, 0); }
+    if (g > 0.6) mk(gr, Co(0.05 * g, 0.12 * g, 6), cropMat(0xf07a22), [x, y0 + 0.01, z], [Math.PI, 0, 0]);
+  } else if (kind === 'berry') {
+    for (let k = 0; k < 5; k++) { const a = k * 1.26 + j; mk(gr, S(0.1 * g + 0.02, 7, 5), cropMat(k % 2 ? 0x3f8f3a : 0x4fa044), [x + Math.cos(a) * 0.09 * g, y0 + 0.05 + 0.04 * g, z + Math.sin(a) * 0.09 * g], null, [1.3, 0.5, 1]).castShadow = false; }
+    if (g > 0.55) for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.6 + j * 3, c = cropMat(g > 0.88 ? 0xe0203a : g > 0.7 ? 0xf06a50 : 0xe8f0a0); mk(gr, Co(0.06, 0.12, 6), c, [x + Math.cos(a) * 0.2, y0 + 0.12, z + Math.sin(a) * 0.2], [Math.PI, 0, 0]); }
+    else mk(gr, S(0.03, 6, 4), cropMat(0xffffff), [x, y0 + 0.14 * g + 0.05, z]);
+  } else if (kind === 'pumpkin') {
+    for (let k = 0; k < 3; k++) { const a = k * 2.1 + j; mk(gr, Cy(0.2 * g + 0.04, 0.2 * g + 0.04, 0.015, 7), cropMat(k % 2 ? 0x3f8a36 : 0x4f9e40), [x + Math.cos(a) * 0.2 * g, y0 + 0.08 + k * 0.03, z + Math.sin(a) * 0.2 * g], [0.3 * Math.cos(a), 0, 0.3 * Math.sin(a)]).castShadow = false; }
+    if (g > 0.45) { const r = 0.26 * g, pg = new THREE.SphereGeometry(r, 14, 9), pp = pg.attributes.position;
+      for (let i = 0; i < pp.count; i++) { const px = pp.getX(i), py = pp.getY(i), pz = pp.getZ(i), k = 1 - 0.08 * (0.5 + 0.5 * Math.cos(Math.atan2(pz, px) * 8)); pp.setXYZ(i, px * k, py * 0.72, pz * k); }
+      pg.computeVertexNormals();
+      mk(gr, pg, cropMat(g > 0.88 ? 0xe8781f : g > 0.7 ? 0xe8a33a : 0x7fae3e, { roughness: 0.55 }), [x, y0 + r * 0.6, z + 0.06]);
+      mk(gr, Cy(0.02, 0.03, 0.1, 5), cropMat(0x6a5a2c), [x, y0 + r * 1.3 + 0.02, z + 0.06]); }
+  } else {
+    mk(gr, Cy(0.012, 0.014, 0.12, 4), cropMat(0x7fbf4a), [x, y0 + 0.06, z]).castShadow = false;
+    for (const s of [-1, 1]) mk(gr, S(0.05, 6, 4), cropMat(0x8fd14f), [x + s * 0.045, y0 + 0.12, z], [0, 0, s * 0.4], [1.2, 0.35, 0.7]).castShadow = false;
   }
+}
+// Every mesh under root as one geometry in root's space, coloured from each mesh's material.
+function colorMerge(root) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), geos = [], c = new THREE.Color(), m = new THREE.Matrix4();
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    g.applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld));
+    c.copy(o.material.color); const n = g.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3)); geos.push(g);
+  });
+  return mergeGeometries(geos, false);
+}
+const CROP_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+// all the plants of a bed as one mesh
+function cropModel(kind, g = 1) {
+  const tmp = new THREE.Group();
+  const rows = kind === 'pumpkin' ? [-0.48, 0.48] : [-0.6, 0, 0.6], xs = kind === 'pumpkin' ? [-0.8, 0, 0.8] : [-1.0, -0.5, 0, 0.5, 1.0];
+  let n = 0;
+  for (const z of rows) for (const x of xs) plant(tmp, kind, x + (n % 2 ? 0.05 : -0.04), z, g * (0.9 + ((n * 37) % 10) / 100), n++ + 1);
+  const mesh = new THREE.Mesh(colorMerge(tmp), CROP_MAT);
+  mesh.castShadow = kind !== 'sprout'; mesh.receiveShadow = true;
+  const out = new THREE.Group(); out.add(mesh);
+  return out;
+}
+// one crop for the harvest effect: a carrot, a strawberry or a small pumpkin
+function cropPiece(kind) {
+  const { mk, S, Co, Cy } = kit(THREE), g = new THREE.Group();
+  if (kind === 'carrot') { mk(g, Co(0.07, 0.3, 8), cropMat(0xf07a22), [0, 0, 0], [Math.PI, 0, 0]); for (let k = 0; k < 3; k++) mk(g, Co(0.02, 0.22, 4), cropMat(0x4e9a38), [0, 0.25, 0], [0.3, k * 2.1, 0]); }
+  else if (kind === 'berry') { mk(g, Co(0.07, 0.14, 8), cropMat(0xd8283c), [0, 0, 0], [Math.PI, 0, 0]); mk(g, Cy(0.06, 0.02, 0.03, 6), cropMat(0x4fa044), [0, 0.08, 0]); }
+  else { mk(g, S(0.16, 12, 8), cropMat(0xe8781f), [0, 0, 0], null, [1, 0.75, 1]); mk(g, Cy(0.02, 0.03, 0.1, 5), cropMat(0x6a5a2c), [0, 0.14, 0]); }
   return g;
 }
-function buildPlots(scene) {
+function disposeCrop(g) { if (g) g.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); }
+function buildPlots(parent) {
   const { mk, B, Cy, T, G } = kit(THREE);
-  const hitMat = new THREE.MeshBasicMaterial();
-  return FARM_PLOTS.map((p, i) => {
-    const g = G(scene, [p.x, 0, p.z]);
-    const soil = mk(g, B(2.1, 0.22, 1.7), i % 2 ? 0x7a4b2a : 0x8f5a33, [0, 0.11, 0]);
-    soil.material = soil.material.clone();
-    const lock = G(g, [0, 0, 0]);
-    mk(lock, Cy(0.05, 0.06, 0.9, 6), 0x7a5233, [0, 0.45, 0.55]);
-    mk(lock, B(0.8, 0.42, 0.06), 0xe8c27a, [0, 0.82, 0.55]);
-    mk(lock, B(0.26, 0.22, 0.1), 0xffc93d, [0, 0.8, 0.6]); mk(lock, T(0.08, 0.025, Math.PI), 0xb8bec9, [0, 0.92, 0.6]);
-    for (let k = 0; k < 7; k++) mk(lock, new THREE.ConeGeometry(0.06, 0.3, 4), 0x6fbf4f, [-0.8 + k * 0.27, 0.36, -0.3 + (k % 2) * 0.35]);
-    const hit = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.0, 1.8), hitMat);
+  const hitMat = new THREE.MeshBasicMaterial(), W = BED.w, D = BED.d, cmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+  const ridge = new THREE.CylinderGeometry(0.27, 0.27, W - 0.15, 10); ridge.rotateZ(Math.PI / 2); ridge.scale(1, 0.5, 1);
+  // the wooden frames of all the beds as one mesh
+  const frames = new THREE.Group(); frames.position.copy(parent.position);
+  for (const p of FARM_BEDS) {
+    const g = G(frames, [p.x, 0, p.z]);
+    for (const s of [-1, 1]) { mk(g, B(W + 0.24, 0.34, 0.12), s < 0 ? 0x8a6038 : 0x7a5434, [0, 0.17, s * (D / 2 + 0.06)]); mk(g, B(0.12, 0.34, D), 0x7a5434, [s * (W / 2 + 0.06), 0.17, 0]); }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) mk(g, B(0.16, 0.42, 0.16), 0x6e4a2a, [sx * (W / 2 + 0.06), 0.21, sz * (D / 2 + 0.06)]);
+  }
+  const fm = new THREE.Mesh(colorMerge(frames), cmat); fm.castShadow = true; fm.receiveShadow = true; parent.add(fm);
+  // soil with three ridges, one mesh a bed (its colour shows whether the bed is open)
+  const tmp = new THREE.Group(); mk(tmp, B(W, 0.26, D), 0xffffff, [0, 0.13, 0]); for (const z of [-0.6, 0, 0.6]) mk(tmp, ridge, 0xffffff, [0, 0.25, z]);
+  const soilG = colorMerge(tmp);
+  // beds not yet opened: weeds and a little wooden sign with a padlock
+  const lk = new THREE.Group();
+  mk(lk, Cy(0.05, 0.06, 0.9, 6), 0x7a5233, [0.75, 0.5, -D / 2 - 0.25]);
+  mk(lk, B(0.8, 0.42, 0.06), 0xe8c27a, [0.75, 0.87, -D / 2 - 0.25]);
+  mk(lk, B(0.26, 0.22, 0.1), 0xffc93d, [0.75, 0.85, -D / 2 - 0.3]); mk(lk, T(0.08, 0.025, Math.PI), 0xb8bec9, [0.75, 0.97, -D / 2 - 0.3]);
+  for (let k = 0; k < 9; k++) mk(lk, new THREE.ConeGeometry(0.06, 0.3, 4), k % 2 ? 0x6fbf4f : 0x8a9a4a, [-1.0 + k * 0.25, 0.42, -0.6 + (k % 3) * 0.6]);
+  const lockG = colorMerge(lk);
+  return FARM_BEDS.map((p, i) => {
+    const g = G(parent, [p.x, 0, p.z]);
+    const soil = new THREE.Mesh(soilG, new THREE.MeshStandardMaterial({ color: 0x5a3820, roughness: 1, vertexColors: true })); soil.receiveShadow = true; g.add(soil);
+    const lock = new THREE.Mesh(lockG, cmat); lock.castShadow = true; g.add(lock);
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(W + 0.4, 1.0, D + 0.4), hitMat);
     hit.position.set(0, 0.5, 0); hit.visible = false; hit.userData.plot = i; g.add(hit);
     return { g, soil, lock, hit, crop: null, sig: '', p };
   });
@@ -238,8 +300,10 @@ export class Stage {
     // built-in trees and mushrooms stay (merged) until their Meshy model is ready, and if it fails
     this.flora = w.flora; this.spots = w.spots;
     for (const k in w.flora) this.drawGroups += mergeStatic(w.flora[k], []);
-    this.propsReady = Promise.all(Object.keys(PROP_MODELS).filter(k => PROP_MODELS[k].data && w.spots[k] && w.spots[k].length).map(k => this.loadProp(k, PROP_MODELS[k])));
-    this.propsReady.then(() => this.arena && this.arena.useModel(this.propModels && this.propModels.bumper));
+    // the big farm: its own map far south; built first so its Meshy kinds load with the rest
+    this.farm = buildFarm(THREE, { low: this.low });
+    this.propsReady = Promise.all(Object.keys(PROP_MODELS).filter(k => PROP_MODELS[k].data && ((w.spots[k] && w.spots[k].length) || this.farm.kinds.includes(k))).map(k => this.loadProp(k, PROP_MODELS[k])));
+    this.propsReady.then(() => { if (this.arena) this.arena.useModel(this.propModels && this.propModels.bumper); this.farm.useModels(k => this.propModels && this.propModels[k]); });
     this.rideState = null;
     this.tex = makeTextures();
     this.props = buildProps();
@@ -264,7 +328,7 @@ export class Stage {
     this.nextBlink = 2; this.blinkT = -1;
     this.mixer = null; this.loader = null;
     this.raycaster = new THREE.Raycaster();
-    this.plots = buildPlots(this.scene);
+    this.plots = buildPlots(this.farm.group);
     this.flyers = [];
     this.fishing = null;
     this.t = 0;
@@ -291,6 +355,10 @@ export class Stage {
     this.arena = buildArena(THREE, { low: this.low });
     this.drawGroups += mergeStatic(this.arena.stat, []);
     this.arena.group.visible = false; this.scene.add(this.arena.group);
+    this.drawGroups += mergeStatic(this.farm.stat, []);
+    occPatch(this.farm.group, []);
+    this.farm.group.visible = false; this.scene.add(this.farm.group);
+    this.farmNav = makeNav(this.farm.block, FARM.bounds, FARM_BEDS.map(b => ({ x: b.x, z: b.z, hw: BED.w / 2 + 0.1, hd: BED.d / 2 + 0.1 })));
     this.petRoot.add(this.props.bow);
     {
       // an arrow on the bow while drawing (pet units), and the aiming ring
@@ -352,18 +420,18 @@ export class Stage {
   setFarm(list) {
     this.plots.forEach((pl, i) => {
       const st = list[i] || { status: 'locked' };
-      const sig = st.status + ':' + (st.crop || '');
+      // five growth stages: sprouts, then bigger plants, then ripe crops
+      const stage = st.status === 'ready' ? 5 : st.status === 'growing' ? Math.min(4, Math.floor((st.progress || 0) * 5)) : 0;
+      const sig = st.status + ':' + (st.crop || '') + ':' + stage;
       if (sig !== pl.sig) {
         pl.sig = sig;
-        if (pl.crop) { pl.g.remove(pl.crop); pl.crop = null; }
+        if (pl.crop) { pl.g.remove(pl.crop); disposeCrop(pl.crop); pl.crop = null; }
         pl.lock.visible = st.status === 'locked';
-        pl.soil.material.color.set(st.status === 'locked' ? 0x9a7a52 : i % 2 ? 0x7a4b2a : 0x8f5a33);
-        if (st.status === 'growing' || st.status === 'ready') { pl.crop = cropModel(st.crop); pl.g.add(pl.crop); }
-        else if (st.status === 'empty') { pl.crop = cropModel('sprout'); pl.crop.visible = false; pl.g.add(pl.crop); }
+        pl.soil.material.color.set(st.status === 'locked' ? 0x9a7f5a : 0x5a3820);
+        if (st.status === 'ready') { pl.crop = cropModel(st.crop, 1); pl.g.add(pl.crop); }
+        else if (st.status === 'growing') { pl.crop = stage === 0 ? cropModel('sprout', 1) : cropModel(st.crop, [0, 0.42, 0.58, 0.72, 0.86][stage]); pl.g.add(pl.crop); }
       }
       pl.status = st.status; pl.cropKind = st.crop;
-      if (pl.crop && st.status === 'growing') pl.crop.scale.setScalar(0.3 + 0.6 * (st.progress || 0));
-      if (pl.crop && st.status === 'ready') pl.crop.scale.setScalar(1);
     });
   }
   // Which plot, or the pond, is under the screen point. null when neither.
@@ -372,8 +440,11 @@ export class Stage {
     if (this.zone === 'snow') { const h = this.snowHit(); return h && this.rideAt(h.x, h.z) ? { type: 'ride', id: 'board' } : null; }
     if (this.zone === 'archery') { const h = this.archHit(); if (h && this.rideAt(h.point.x, h.point.z)) { this.archLane = nearestLane(h.point.x); return { type: 'ride', id: 'archery' }; } return null; }
     if (this.zone === 'arena') { const h = new THREE.Vector3(); return this.raycaster.ray.intersectPlane(this.ground, h) && this.rideAt(h.x, h.z) ? { type: 'ride', id: 'bumper' } : null; }
-    const hits = this.raycaster.intersectObjects(this.plots.map(p => p.hit), false);
-    if (hits.length) return { type: 'plot', i: hits[0].object.userData.plot };
+    if (this.zone === 'farm') { const hits = this.raycaster.intersectObjects(this.plots.map(p => p.hit), false); return hits.length ? { type: 'plot', i: hits[0].object.userData.plot } : null; }
+    { // the little field by the house leads to the big farm
+      const h = new THREE.Vector3();
+      if (this.raycaster.ray.intersectPlane(this.ground, h) && h.x > 13 && h.x < 23.5 && h.z > 1.6 && h.z < 12.3) return { type: 'farm' };
+    }
     if (this.raycaster.intersectObjects(this.south.cars, true).length) return { type: 'ride', id: 'coaster' };
     const rh = this.raycaster.intersectObjects([this.park.carousel, this.park.wheel], true);
     if (rh.length && rh[0].distance < 60) { for (let o = rh[0].object; o; o = o.parent) { if (o === this.park.carousel) return { type: 'ride', id: 'carousel' }; if (o === this.park.wheel) return { type: 'ride', id: 'wheel' }; } }
@@ -411,6 +482,7 @@ export class Stage {
   // instead of straight through hedges and rides. Returns the waypoints, ending at (x, z).
   route(x, z, from) {
     const V = (a, b) => new THREE.Vector3(a, 0, b), p = from || this.pen.position;
+    if (this.zone === 'farm') { const pts = this.farmNav.path(p.x, p.z, x, z); return pts ? pts.map(q => V(q[0], q[1])) : [V(x, z)]; }
     if (this.zone !== 'home') return [V(x, z)];
     // the deck behind the pool (where the loungers are) is reached round the pool's east end
     const behind = (px, pz) => pz > 55.3 && px > 8.5 && px < 23.4;
@@ -867,12 +939,12 @@ export class Stage {
   setZone(z) {
     if (z === this.zone || this.rideState) return false;
     if (this.fishing) this.fishStop();
-    const from = this.zone, snow = z === 'snow', arch = z === 'archery', arena = z === 'arena', home = z === 'home', w = this.walk, pen = this.pen.position;
+    const from = this.zone, snow = z === 'snow', arch = z === 'archery', arena = z === 'arena', farm = z === 'farm', home = z === 'home', w = this.walk, pen = this.pen.position;
     this.zone = z;
     if (from === 'home') for (const o of this.homeObjs) { o.userData.zv = o.visible; o.visible = false; }
     if (home) for (const o of this.homeObjs) o.visible = o.userData.zv !== false;
-    this.snow.group.visible = snow; this.arch.group.visible = arch; this.arena.group.visible = arena;
-    this.block = snow ? this.snow.block : arch ? this.arch.block : arena ? this.arena.block : this.homeBlock; this.bounds = snow ? SNOW.bounds : arch ? ARCH.bounds : arena ? ARENA.bounds : this.homeBounds;
+    this.snow.group.visible = snow; this.arch.group.visible = arch; this.arena.group.visible = arena; this.farm.group.visible = farm;
+    this.block = snow ? this.snow.block : arch ? this.arch.block : arena ? this.arena.block : farm ? this.farm.block : this.homeBlock; this.bounds = snow ? SNOW.bounds : arch ? ARCH.bounds : arena ? ARENA.bounds : farm ? FARM.bounds : this.homeBounds;
     this.scene.fog.color.set(snow ? 0xe4eefa : 0xd9ecff);
     // a cooler, hazier sky over the mountain (its low half shows below the far ridges)
     if (this.sky) {
@@ -886,12 +958,12 @@ export class Stage {
     }
     if (this.hemi) this.hemi.groundColor.set(snow ? 0xc4d4ec : 0x6a9a4a);
     this.cancelGo(); w.target = null; w.path = []; w.keys.clear(); w.moving = false; w.idle = -3; this.marker.visible = false;
-    if (snow) pen.set(SNOW.arrive.x, snowH(SNOW.arrive.x, SNOW.arrive.z) + 0.02, SNOW.arrive.z); else if (arch) pen.set(ARCH.arrive.x, 0.02, ARCH.arrive.z); else if (arena) pen.set(ARENA.arrive.x, 0.02, ARENA.arrive.z); else pen.copy(PET_POS);
+    if (snow) pen.set(SNOW.arrive.x, snowH(SNOW.arrive.x, SNOW.arrive.z) + 0.02, SNOW.arrive.z); else if (arch) pen.set(ARCH.arrive.x, 0.02, ARCH.arrive.z); else if (arena) pen.set(ARENA.arrive.x, 0.02, ARENA.arrive.z); else if (farm) pen.set(FARM.arrive.x, 0.02, FARM.arrive.z); else pen.copy(PET_POS);
     this.camPiv.copy(pen);
     // at the mountain the camera looks up the slope, at the archery field down the range
-    const want = arch || arena ? Math.PI : 0, d = Math.atan2(Math.sin(want - this.yawTarget), Math.cos(want - this.yawTarget));
+    const want = arch || arena || farm ? Math.PI : 0, d = Math.atan2(Math.sin(want - this.yawTarget), Math.cos(want - this.yawTarget));
     this.yawTarget += d; this.yaw = this.yawTarget;
-    this.overview = false; this.distTarget = snow ? 1.25 : arch ? 1.15 : arena ? 1.3 : 1; this.pitch = null; this.pitchTarget = null;
+    this.overview = false; this.distTarget = snow ? 1.25 : arch ? 1.15 : arena ? 1.3 : farm ? 1.2 : 1; this.pitch = null; this.pitchTarget = null;
     w.face = snow ? Math.PI : 0; this.petRoot.rotation.set(0, w.face - this.pen.rotation.y, 0);
     this.pen.updateMatrixWorld();
     this.placeCamera();
@@ -1433,16 +1505,11 @@ export class Stage {
   }
   // Drop a planned trip. Only a trip that got stuck tells the caller.
   cancelGo(notify = false) { const w = this.walk, f = w.fail; w.path = []; w.arrive = null; w.fail = null; if (notify && f) f(); }
+  // Walk to the front of a bed (on the lane south of it), facing it. Only on the big farm.
   goPlot(i, arrive, fail) {
-    const p = FARM_PLOTS[i], pen = this.pen.position, pts = [];
-    const inside = pen.x > 13 && pen.x < 23.5 && pen.z > 1.6 && pen.z < 12.3;
-    if (!inside) pts.push(new THREE.Vector3(12.0, 0, THREE.MathUtils.clamp(p.z, 2.6, 11)));
-    // the little fence east of the house stands between home and the farm: go round its west end
-    if (!inside) { const q = pts[0], cr = (ax, az, bx, bz, cx, cz) => (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
-      const F = [3.4, 1.2, 7.4, -0.6], s1 = cr(F[0], F[1], F[2], F[3], pen.x, pen.z), s2 = cr(F[0], F[1], F[2], F[3], q.x, q.z), s3 = cr(pen.x, pen.z, q.x, q.z, F[0], F[1]), s4 = cr(pen.x, pen.z, q.x, q.z, F[2], F[3]);
-      if (s1 * s2 < 0 && s3 * s4 < 0) pts.unshift(new THREE.Vector3(2.9, 0, 2.2)); }
-    pts.push(new THREE.Vector3(p.x - 1.35, 0, p.z));
-    this.goTo(pts, Math.PI / 2, arrive, fail);
+    const p = FARM_BEDS[i]; if (!p || this.zone !== 'farm') { fail && fail(); return; }
+    const pts = this.route(p.x, p.z - LANE);
+    this.goTo(pts, 0, arrive, fail);
   }
   goFish(arrive, fail) {
     const pen = this.pen.position, pts = [];
@@ -1456,7 +1523,7 @@ export class Stage {
     this.goTo(pts, Math.atan2(-Math.cos(DOCK.ang), Math.sin(DOCK.ang)), arrive, fail);
   }
   isFishSpot() { const d = this.dockLocal(this.pen.position.x, this.pen.position.z); return d.lx < -DOCK.len + 1.2 && Math.abs(d.lz) < 0.6; }
-  nearFarm() { const p = this.pen.position; return p.x > 11 && p.x < 24 && p.z > 0 && p.z < 13; }
+  nearFarm() { const p = this.pen.position; return this.zone === 'farm' && inGarden(p.x, p.z); }
   nearPond() { const p = this.pen.position; return this.inPond(p.x, p.z, 3.5); }
 
   // Crops pop out of the plot and fly to the pet.
@@ -1464,8 +1531,7 @@ export class Stage {
     const pl = this.plots[i]; if (!pl) return;
     const from = pl.g.position, to = this.pen.position;
     for (let k = 0; k < 5; k++) {
-      const m = cropModel(kind).children[kind === 'berry' ? 1 : 0].clone();
-      m.position.set(0, 0, 0); m.scale.multiplyScalar(kind === 'berry' ? 3 : 1.4);
+      const m = cropPiece(kind); m.scale.multiplyScalar(1.3);
       const o = new THREE.Group(); o.add(m); this.scene.add(o);
       this.flyers.push({ o, a: new THREE.Vector3(from.x + (Math.random() - 0.5) * 1.4, 0.4, from.z + (Math.random() - 0.5) * 1.1), t: -k * 0.09, dur: 0.75, h: 1.6 + Math.random() * 0.6, follow: true });
     }
@@ -1482,7 +1548,7 @@ export class Stage {
   }
   // Screen position (pixels) of the spot above each plot, or null when it is behind the camera or far away.
   plotScreen(i, w, h) {
-    const pl = this.plots[i]; if (!pl) return null;
+    const pl = this.plots[i]; if (!pl || this.zone !== 'farm') return null;
     const v = new THREE.Vector3(pl.g.position.x, 1.25, pl.g.position.z);
     const d = v.distanceTo(this.camera.position);
     if (d > 20) return null;
@@ -1492,7 +1558,7 @@ export class Stage {
   }
   // Turn the camera so it looks at the farm from the south-west.
   facePark() { const t = Math.PI; let d = ((t - this.yawTarget) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI; this.yawTarget += d; }
-  faceFarm() { const t = -0.6; let d = ((t - this.yawTarget) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI; this.yawTarget += d; }
+  faceFarm() { const t = this.zone === 'farm' ? Math.PI : -0.6; let d = ((t - this.yawTarget) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI; this.yawTarget += d; }
 
   // ---------- fishing ----------
   fishStart() {
@@ -1659,7 +1725,7 @@ export class Stage {
       const s = cfg.height / (size.y || 1);
       // model space -> standing on the ground (or lift above it, for things on water), centred, cfg.height tall
       const norm = new THREE.Matrix4().makeTranslation(0, cfg.lift || 0, 0).multiply(new THREE.Matrix4().makeRotationY(cfg.yaw || 0)).multiply(new THREE.Matrix4().makeScale(s, s, s)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -box.min.y - size.y * (cfg.sink || 0), -c.z));
-      const list = this.spots[kind], out = new THREE.Group();
+      const list = this.spots[kind] || [], out = new THREE.Group(), parts = [];
       const spot = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), m = new THREE.Matrix4(), col = new THREE.Color();
       // one instanced mesh per 16-unit patch of the map, so patches out of view (and out of the sun's shadow box) are skipped
       const cells = new Map();
@@ -1667,6 +1733,7 @@ export class Stage {
       root.traverse(o => {
         if (!o.isMesh) return;
         const mat = o.material.clone(); if (tex) { mat.map = tex; mat.needsUpdate = true; }
+        parts.push({ geometry: o.geometry, material: mat, node: o.matrixWorld.clone() });
         for (const idx of cells.values()) {
           const inst = new THREE.InstancedMesh(o.geometry, mat, idx.length);
           inst.userData.idx = idx; inst.userData.node = o.matrixWorld.clone();
@@ -1682,10 +1749,10 @@ export class Stage {
           out.add(inst);
         }
       });
-      out.userData.kind = kind; out.userData.norm = norm; out.userData.tint = cfg.tint;
+      out.userData.kind = kind; out.userData.norm = norm; out.userData.tint = cfg.tint; out.userData.src = parts;
       this.scene.add(out);
       occPatch(out, []);
-      this.flora[kind].visible = false;
+      if (this.flora[kind]) this.flora[kind].visible = false;
       this.propModels = this.propModels || {}; this.propModels[kind] = out;
     } catch (e) { console.warn('Không tải được mô hình cảnh vật', kind, e); }
   }
@@ -1821,7 +1888,7 @@ export class Stage {
     this.walkRoute(hit.x, hit.z);
     return true;
   }
-  walkHome() { if (this.zone === 'arena') { if (this.driving) { const a = ARENA.arrive; this.leaveBumper(a.x, a.z, true); this.marker.visible = false; return; } this.cancelGo(); const a = ARENA.arrive; this.walkRoute(a.x, a.z, false); return; } if (this.zone === 'archery') { if (this.rideState && this.rideState.id === 'archery') this.endArchery(); this.cancelGo(); return; } if (this.zone === 'snow') { if (this.rideState && this.rideState.id === 'board') this.endBoard(); this.cancelGo(); const a = SNOW.arrive; this.walkRoute(a.x, a.z, false); return; } if (this.rowing) { this.rowToPoint(PET_POS.x, PET_POS.z); this.marker.visible = false; return; } if (this.driving) { this.leaveBumper(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } if (this.swimming) { this.leavePool(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } this.cancelGo(); this.walkRoute(PET_POS.x, PET_POS.z, false); }
+  walkHome() { if (this.zone === 'farm') { this.cancelGo(); const a = FARM.arrive; this.walkRoute(a.x, a.z, false); return; } if (this.zone === 'arena') { if (this.driving) { const a = ARENA.arrive; this.leaveBumper(a.x, a.z, true); this.marker.visible = false; return; } this.cancelGo(); const a = ARENA.arrive; this.walkRoute(a.x, a.z, false); return; } if (this.zone === 'archery') { if (this.rideState && this.rideState.id === 'archery') this.endArchery(); this.cancelGo(); return; } if (this.zone === 'snow') { if (this.rideState && this.rideState.id === 'board') this.endBoard(); this.cancelGo(); const a = SNOW.arrive; this.walkRoute(a.x, a.z, false); return; } if (this.rowing) { this.rowToPoint(PET_POS.x, PET_POS.z); this.marker.visible = false; return; } if (this.driving) { this.leaveBumper(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } if (this.swimming) { this.leavePool(PET_POS.x, PET_POS.z, true); this.marker.visible = false; return; } this.cancelGo(); this.walkRoute(PET_POS.x, PET_POS.z, false); }
   setKey(k, down) { if (down) { if (!this.walk.keys.size) this.cancelGo(); this.walk.keys.add(k); this.walk.target = null; this.marker.visible = false; } else this.walk.keys.delete(k); }
   clearKeys() { this.walk.keys.clear(); }
   isHome() { if (this.zone !== 'home') return false; return Math.hypot(this.pen.position.x - PET_POS.x, this.pen.position.z - PET_POS.z) < 3; }
@@ -1955,13 +2022,14 @@ export class Stage {
     if (this.zone === 'snow') this.snow.step(dt, t, this.camera.position);
     if (this.zone === 'archery') this.arch.step(dt, this.t);
     if (this.zone === 'arena') this.arena.fadeRoof(this.camera.position, dt);
+    if (this.zone === 'farm') this.farm.step(dt, this.t);
     this.updateOcc();
     this.stepFishing(dt);
     this.stepPondFish(dt);
     this.stepWakes(dt);
     if (this.crowd) this.crowd.update(dt);
     this.stepFlyers(dt);
-    for (const pl of this.plots) if (pl.status === 'ready' && Math.random() < dt * 1.6) this.spawn('sparkle', new THREE.Vector3(pl.p.x + (Math.random() - 0.5) * 1.8, 0.7 + Math.random() * 0.4, pl.p.z + (Math.random() - 0.5) * 1.4), new THREE.Vector3(0, 0.5, 0), 1.0, 0.2, true);
+    if (this.zone === 'farm') for (const pl of this.plots) if (pl.status === 'ready' && Math.random() < dt * 1.6) this.spawn('sparkle', new THREE.Vector3(pl.p.x + (Math.random() - 0.5) * 1.8, 0.7 + Math.random() * 0.4, pl.p.z + (Math.random() - 0.5) * 1.4), new THREE.Vector3(0, 0.5, 0), 1.0, 0.2, true);
     if (this.ww) this.ww.rotation.z -= dt * 0.5;
     if (this.mixer) this.mixer.update(dt);
     this.animatePet(dt, t);
