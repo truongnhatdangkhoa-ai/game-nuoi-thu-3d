@@ -5,7 +5,8 @@ import { FOODS, CROPS, RIDE_INFO } from './data.js';
 import { Fishing } from './fishing.js';
 import { Minimap } from './minimap.js';
 import { Music } from './music.js';
-import { FarmLabels, GateLabels } from './farmlabels.js';
+import { FarmLabels, GateLabels, SpotLabel } from './farmlabels.js';
+import { LIFT_COLORS } from './snow.js';
 import { GATES } from './gates.js';
 import { devRun } from './devtools.js'; // TEST:
 import { FARM_BEDS } from './farm.js';
@@ -30,6 +31,7 @@ addEventListener('pointerdown', unlockMusic, true); addEventListener('keydown', 
 
 const ui = new UI(app, {
   state: () => state, now, sound: sfx,
+  liftColor: () => stage && stage.liftColor != null ? stage.liftColor : -1,
   fightDone(res) {
     stage && stage.play(res.win ? 'win' : 'lose');
     sfx(res.win ? 'win' : 'lose');
@@ -53,6 +55,14 @@ let camWasOverview = false;
 const labels = new FarmLabels(app); app.prepend(labels.el);
 const gateTags = new GateLabels(app, GATES, zone => { sfx('click'); goGate(zone); }); app.prepend(gateTags.el);
 let gateLock = false;
+// the chair lift's tag at the snow mountain: a tap opens the chair colour picker
+const liftTag = new SpotLabel(app, 'Cáp treo · Trượt tuyết', 'g-lift', (st, w, h) => st.liftScreen(w, h), () => { sfx('click'); openLift(); }); app.prepend(liftTag.el);
+function openLift() {
+  if (!stage) { ui.toast('Trò chơi chỉ có ở chế độ 3D', 'bad'); return; }
+  if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi chơi nhé'); return; }
+  if (stage.riding) { ui.toast('Bé đang chơi, chờ chút nhé'); return; }
+  ui.open('lift');
+}
 const minimap = new Minimap(app, {
   stage: () => stage,
   onPick(x, z) {
@@ -180,7 +190,7 @@ function bindCanvas() {
     if (spot && spot.type === 'farm') { sfx('click'); goFarm(); return; }
     if (spot && spot.type === 'gate') { sfx('click'); goGate(spot.zone); return; }
     if (spot && spot.type === 'pond') { sfx('click'); goFish(); return; }
-    if (spot && spot.type === 'ride') { sfx('click'); goRide(spot.id); return; }
+    if (spot && spot.type === 'ride') { sfx('click'); if (spot.id === 'board') openLift(); else goRide(spot.id); return; }
     if (stage.walkTo(nx, ny)) sfx('click');
   };
   canvas.addEventListener('pointerup', up);
@@ -239,7 +249,7 @@ const fade = document.createElement('div'); fade.className = 'zone-fade'; app.ap
 let travelling = false;
 const ZONE_HELLO = {
   home: 'Bé đã về khu vườn',
-  snow: 'Tới núi tuyết rồi! Chạm vào cáp treo để bé lên đỉnh dốc, bấm nút ngôi nhà để về',
+  snow: 'Tới núi tuyết rồi! Chạm vào trạm cáp treo bên trái để chọn màu ghế, bé lên đỉnh dốc rồi trượt tuyết xuống. Bấm nút ngôi nhà để về',
   archery: 'Tới trường bắn cung rồi! Chạm vào một tấm bia để bé ra vạch bắn, bấm nút ngôi nhà để về',
   arena: 'Tới sân xe điện đụng rồi! Chạm vào sàn xe để bé lên xe, bấm nút ngôi nhà để về',
   farm: 'Tới nông trại lớn rồi! 12 luống của bé ở bên trái cổng, chạm vào luống để gieo hoặc thu hoạch',
@@ -264,6 +274,7 @@ const JUMP_TXT = ['Bé bay qua dốc nhảy!', 'Bay xa quá!', 'Đáp đẹp l�
 let jumpN = 0;
 function hookStage() {
   if (!stage) return;
+  stage.onBoardGo = () => { ui.toast('Bắt đầu trượt tuyết! Phím trái phải để rẽ, phím lên lấy đà, phím xuống phanh, hoặc chạm vào tuyết để bé trượt tới đó', 'good'); sfx('level'); };
   stage.onJump = (air, spun) => { ui.toast(spun ? 'Bé bay và xoay một vòng!' : JUMP_TXT[jumpN++ % JUMP_TXT.length], 'good'); sfx('coin'); };
   stage.onBump = n => { if (n % 5 === 0) { ui.toast(`Bé đã đụng ${n} lần!`, 'good'); sfx('coin'); } };
   stage.onArrow = a => {
@@ -312,7 +323,7 @@ function goRide(id) {
       ui.toast(res.msg + extra, 'good'); handleEvents(res.events); afterChange();
     });
     if (id === 'archery') ui.toast('Bé cầm cung ở vạch bắn, có 10 mũi tên. Chạm vào bia hoặc bóng bay để bắn, hoặc dùng phím mũi tên để ngắm rồi phím cách để bắn. Chạm ra sau vạch để thôi', 'good');
-    if (id === 'board') ui.toast('Bé đi cáp treo lên đỉnh dốc. Tới nơi, dùng phím trái phải để rẽ, phím lên để lấy đà, phím xuống để phanh, hoặc chạm vào tuyết để bé trượt tới đó', 'good');
+    if (id === 'board') { const c = stage.liftColor; ui.toast(`Bé ${c != null ? `chờ ghế màu ${LIFT_COLORS[c].name} rồi ` : ''}ngồi cáp treo lên đỉnh dốc. Tới đỉnh bé đeo ván và bắt đầu trượt tuyết`, 'good'); }
     if (id === 'pool') ui.toast('Bé đang bơi tự do: chạm vào mặt nước hoặc dùng phím mũi tên để bé bơi, đứng yên thì bé nằm ngửa nổi, chạm ra ngoài hồ để bé lên bờ', 'good');
     if (id === 'boat') ui.toast('Bé chèo thuyền: chạm vào mặt ao hoặc dùng phím mũi tên để chèo, chạm lên bờ để bé cập bờ rồi xuống', 'good');
     if (id === 'bumper') ui.toast('Bé lái xe điện đụng: chạm vào sàn xe hoặc dùng phím mũi tên để lái, chạm ra ngoài sàn để bé xuống xe', 'good');
@@ -357,7 +368,11 @@ function persist() {
 
 const H = {
   'go-park': () => goPark(),
-  'go-ride': a => { if (!stage) { ui.toast('Trò chơi chỉ có ở chế độ 3D', 'bad'); return; } if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi chơi nhé'); return; } ui.close(); sfx('click'); ui.toast(`Bé đi tới ${RIDE_INFO[a].name}`, 'good'); goRide(a); },
+  'lift-pick': a => {
+    if (!stage) return; const i = +a; stage.liftColor = i >= 0 ? i : null; ui.close(); sfx('click');
+    ui.toast(i >= 0 ? `Bé ra trạm cáp treo chờ ghế màu ${LIFT_COLORS[i].name}` : 'Bé ra trạm cáp treo, ngồi ghế tới trước', 'good'); goRide('board');
+  },
+  'go-ride': a => { if (a === 'board') { sfx('click'); openLift(); return; } if (!stage) { ui.toast('Trò chơi chỉ có ở chế độ 3D', 'bad'); return; } if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi chơi nhé'); return; } ui.close(); sfx('click'); ui.toast(`Bé đi tới ${RIDE_INFO[a].name}`, 'good'); goRide(a); },
   'fish-pull': () => fishing.pull(),
   'fish-stop': () => fishing.stop(),
   zoom: a => { if (stage) { stage.zoom(a === 'in' ? 0.75 : 1.33); sfx('click'); } },
@@ -466,6 +481,7 @@ function frame(t) {
   minimap.draw(dt);
   labels.place(stage, !!ui.modal);
   gateTags.place(stage, !!ui.modal);
+  liftTag.place(stage, !!ui.modal);
   { const gz = stage.gateAt(); if (gz && !gateLock && !travelling) { gateLock = true; travel(gz); } else if (!gz) gateLock = false; }
   if (stage.overview !== camWasOverview) { camWasOverview = stage.overview; syncCamBtn(); }
   stage.update(dt);

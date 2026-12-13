@@ -1,26 +1,36 @@
 // Other pets in the world, run by the computer: they walk the paths, fish at the pond, swim in the pool,
 // ride the carousel, the Ferris wheel and the trampoline, help on the farm and wave at the player's pet.
 // They use the player's Meshy models (hamster and bunny) with their own colours and names.
+// When the player's pet goes to another map, a group of them comes along and plays round it there:
+// walking and waving on every map, snowboarding down the slope at the snow mountain, cheering behind
+// the shooting line at the archery range, watching the cars at the arena and digging on the farm.
 import * as THREE from 'three';
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { PET_MODELS } from './models.js';
 import { rigModel, poseRig, BONES } from './rig.js';
-import { kit, POND, DOCK, RIDES, SOUTH_RIDES, POOL, HOME_BEDS, PATH_PTS, BUMPER, fishMesh } from './world.js';
+import { kit, POND, DOCK, RIDES, SOUTH_RIDES, POOL, HOME_BEDS, PATH_PTS, BUMPER, fishMesh, inPool, inBumper } from './world.js';
+import { SNOW, snowH } from './snow.js';
+import { ARCH } from './archery.js';
+import { ARENA, inArena } from './arena.js';
+import { FARM, FARM_BEDS, BED, makeNav } from './farm.js';
 
 const SCALE = 0.36; // PET_SCALE
-const NAMES = ['Mít', 'Bông', 'Su Su', 'Kẹo', 'Bơ', 'Cốm', 'Mochi', 'Tôm', 'Đậu', 'Na', 'Xoài', 'Mây'];
-// colour washes over the model's own picture, so each friend looks different
-const TINTS = [0xffb46e, 0xa8c8ff, 0xff9fc8, 0xb4e894, 0xffe066, 0xc6b0ff, 0xffffff, 0xc09a7c, 0x8fe0d6, 0xff9a86, 0xe0b8ff, 0xd8f080];
-const TAG_COL = ['#ff8a3d', '#4f8df0', '#ff5f99', '#44b05a', '#e0a400', '#8a5cf0', '#5a6a80', '#9a6a40', '#1fa6a0', '#ff5a4a', '#b05ce0', '#6aa030'];
+const NAMES = ['Mít', 'Bông', 'Su Su', 'Kẹo', 'Bơ', 'Cốm', 'Mochi', 'Tôm', 'Đậu', 'Na', 'Xoài', 'Mây',
+  'Bin', 'Bắp', 'Gạo', 'Nấm', 'Sữa', 'Táo', 'Chuối', 'Bé Ba', 'Lu Lu', 'Ken', 'Mint', 'Pudding', 'Kem', 'Sóc', 'Hạt Dẻ', 'Bánh Bao', 'Dâu', 'Thóc'];
+// colour washes over the model's own picture, so each friend looks different (15 washes x 2 models = 30 looks)
+const TINTS = [0xffb46e, 0xa8c8ff, 0xff9fc8, 0xb4e894, 0xffe066, 0xc6b0ff, 0xffffff, 0xc09a7c, 0x8fe0d6, 0xff9a86, 0xe0b8ff, 0xd8f080, 0xffd0a0, 0x9fd4ff, 0xf0a0a0];
+const TAG_COL = ['#ff8a3d', '#4f8df0', '#ff5f99', '#44b05a', '#e0a400', '#8a5cf0', '#5a6a80', '#9a6a40', '#1fa6a0', '#ff5a4a', '#b05ce0', '#6aa030', '#d07a20', '#2f8fd0', '#d04a6a'];
 const POOL_IN = { x0: POOL.x - POOL.w / 2 + 0.8, x1: POOL.x + POOL.w / 2 - 0.8, z0: POOL.z - POOL.d / 2 + 0.8, z1: POOL.z + POOL.d / 2 - 0.8 };
 const SWIM_Y = -0.22;
 // bank spots for fishing (angles round the pond), clear of the dock, the boat's landing and the thick reeds
 // PATH_PTS holds [x, z] pairs
 const pathPt = q => Array.isArray(q) ? V(q[0], q[1]) : V(q.x, q.z);
 const BANK = [0.62, 1.55, 1.95, 2.8, 3.4, 4.45];
-const LIMIT = { fish: 3, swim: 3, carousel: 3, wheel: 2, trampoline: 1 };
+const LIMIT = { fish: 5, swim: 5, carousel: 4, wheel: 3, trampoline: 1, ski: 5 };
+// how far round the player's pet the friends gather on the other maps
+const NEAR = [3, 13], WIDE = [10, 26];
 const V = (x, z, y = 0) => new THREE.Vector3(x, y, z);
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -44,8 +54,9 @@ function nameTag(name, col) {
 }
 
 export class Crowd {
-  constructor(stage, n = 10) {
-    this.S = stage; this.n = n; this.list = []; this.ready = false; this.t = 0;
+  constructor(stage, n = 30, visit = 14) {
+    this.S = stage; this.n = n; this.visit = Math.min(n, visit); this.list = []; this.ready = false; this.t = 0;
+    this.zone = 'home'; this.navs = {};
     this.busy = { seats: new Set(), bank: new Set(), trampoline: null };
     this.loading = this.load().catch(e => console.warn('Không tạo được các bạn thú', e));
   }
@@ -90,7 +101,7 @@ export class Crowd {
       g.scale.setScalar(SCALE * k);
       this.S.scene.add(g);
       const tag = nameTag(NAMES[i % NAMES.length], TAG_COL[i % TAG_COL.length]); if (tag) this.S.scene.add(tag);
-      const N = { i, id, name: NAMES[i % NAMES.length], g, body, holder, rig, tag, k, ks: k, speed: rnd(1.7, 2.2), seed: Math.random() * 50,
+      const N = { i, id, zone: 'home', name: NAMES[i % NAMES.length], g, body, holder, rig, tag, k, ks: k, speed: rnd(1.7, 2.2), seed: Math.random() * 50,
         steps: [], act: null, pose: {}, face: Math.random() * 6.28, moving: false, lean: 0, wave: 0, cool: 5 + Math.random() * 10, stuck: 0 };
       this.list.push(N);
       // spread them out: each starts at its first activity's doorstep
@@ -99,12 +110,157 @@ export class Crowd {
       this.begin(N, starts[i % starts.length], true);
     }
     this.ready = true;
+    if (this.zone !== 'home') { const z = this.zone; this.zone = 'home'; this.setZone(z); }
+  }
+
+  // ---------- going to the other maps ----------
+  // The player's pet went to map z: a group of friends comes along and appears round it;
+  // the rest wait in the garden (frozen and hidden). Back home, everyone plays in the garden again.
+  setZone(z) {
+    if (!this.ready) { this.zone = z; return; }
+    this.zone = z;
+    for (const N of this.list) if (N.zone !== 'home') { this.unboard(N); N.zone = 'home'; this.free(N); N.steps = []; N.g.position.y = 0.02; this.begin(N, null, true); }
+    const pen = this.S.pen.position;
+    if (z === 'home') {
+      // a few come to say hello at the gate the pet came back through
+      const near = this.list.slice().sort(() => Math.random() - 0.5).slice(0, 6);
+      for (const N of near) { const at = this.spotNear('home', pen.x, pen.z, 3, 9); if (at) { this.free(N); N.act = 'near'; N.steps = []; N.g.position.set(at.x, 0.02, at.z); N.face = Math.atan2(pen.x - at.x, pen.z - at.z); N.steps.push({ type: 'wait', dur: rnd(1, 4), kind: 'play', faceTo: pen.clone(), fx: 'heart' }); } }
+      return;
+    }
+    const group = this.list.slice().sort(() => Math.random() - 0.5).slice(0, this.visit);
+    for (const N of group) {
+      this.free(N); N.steps = []; N.zone = z; N.act = null; N.wave = 0;
+      const at = this.spotNear(z, pen.x, pen.z, 4, 22) || this.spotNear(z, pen.x, pen.z, 4, 40);
+      if (!at) { N.zone = 'home'; this.begin(N, null, true); continue; }
+      N.g.position.set(at.x, this.groundY(z, at.x, at.z), at.z); N.face = Math.random() * 6.28; N.g.rotation.y = N.face;
+      this.beginAway(N, true);
+    }
+  }
+  zoneNav(z) {
+    if (z === 'home') return null;
+    if (this.navs[z]) return this.navs[z];
+    const S = this.S;
+    if (z === 'farm') return (this.navs[z] = S.farmNav);
+    const blk = z === 'snow' ? S.snow.block : z === 'archery' ? S.arch.block : S.arena.block, b = z === 'snow' ? SNOW.bounds : z === 'archery' ? ARCH.bounds : ARENA.bounds;
+    return (this.navs[z] = makeNav(blk, b));
+  }
+  boundsOf(z) { return z === 'snow' ? SNOW.bounds : z === 'archery' ? ARCH.bounds : z === 'arena' ? ARENA.bounds : z === 'farm' ? FARM.bounds : this.S.homeBounds; }
+  groundY(z, x, zz) {
+    if (z === 'snow') return snowH(x, zz) + 0.02;
+    if (z === 'arena') return inArena(x, zz, 0.5) ? 0.12 : 0.02;
+    if (z === 'archery') return Math.abs(x) < 27 && zz > ARCH.line - 5.4 && zz < ARCH.line - 1.0 ? 0.13 : 0.02;
+    return 0.02;
+  }
+  // Somewhere a friend can stand on map z, between r0 and r1 from (cx, cz), or null.
+  okSpot(z, x, zz) {
+    const b = this.boundsOf(z), S = this.S;
+    if (!b || x < b.minX + 2 || x > b.maxX - 2 || zz < b.minZ + 2 || zz > b.maxZ - 2) return false;
+    if (z === 'home') {
+      if (S.inWater(x, zz) || inPool(x, zz, 0.5) || inBumper(x, zz, 1.2)) return false;
+      for (const r of [...Object.values(RIDES), ...Object.values(SOUTH_RIDES)]) if (r.r && Math.hypot(x - r.x, zz - r.z) < r.r + 1) return false;
+      for (const o of S.homeBlock || []) if (Math.hypot(o.x - x, o.z - zz) < o.r + 0.5) return false;
+      return true;
+    }
+    const nv = this.zoneNav(z); if (nv && !nv.free(x, zz)) return false;
+    if (z === 'snow') { const L = SNOW.lift; if (Math.abs(x - L.x) < 4.5 && zz < L.zb + 4) return false; if (zz < SNOW.topZ + 4) return false; }
+    if (z === 'archery' && zz > ARCH.line - 1.6) return false;
+    if (z === 'arena' && inArena(x, zz, 1.6)) return false;
+    return true;
+  }
+  spotNear(z, cx, cz, r0, r1) {
+    for (let k = 0; k < 40; k++) { const a = Math.random() * 6.28, r = rnd(r0, r1), x = cx + Math.cos(a) * r, zz = cz + Math.sin(a) * r; if (this.okSpot(z, x, zz)) return V(x, zz); }
+    return null;
+  }
+  // A walk on map z from where N stands to `to`, round the blockers.
+  walkAway(N, to) {
+    const p = N.g.position, nv = this.zoneNav(N.zone), raw = nv ? nv.path(p.x, p.z, to.x, to.z) : null;
+    N.steps.push({ type: 'walk', pts: raw ? raw.map(q => V(q[0], q[1])) : [to.clone()] });
+  }
+  // Something to do on the other maps: mostly round the player's pet.
+  beginAway(N, first = false) {
+    this.free(N); this.unboard(N); N.steps = [];
+    const z = N.zone, S = this.S, pen = S.pen.position, p = N.g.position;
+    const W = { roam: 3, wide: 1.4, ski: z === 'snow' ? 2.2 : 0, cheer: z === 'archery' ? 1.8 : 0, watch: z === 'arena' ? 1.8 : 0, dig: z === 'farm' ? 1.5 : 0 };
+    if (this.count('ski') >= LIMIT.ski) W.ski = 0;
+    if (N.act && W[N.act] && N.act !== 'roam') W[N.act] *= 0.4;
+    if (first) W.ski = 0;
+    let tot = 0; for (const a in W) tot += W[a];
+    let r = Math.random() * tot, act = 'roam'; for (const a in W) { r -= W[a]; if (r <= 0) { act = a; break; } }
+    N.act = act;
+    if (act === 'ski' && this.planSki(N)) return;
+    if (act === 'cheer') {
+      // behind the shooting line, near the pet, looking down the range
+      const at = this.spotNear(z, pen.x, Math.min(pen.z, ARCH.line - 3), 2, 12); if (at) { at.z = Math.min(at.z, ARCH.line - 2.2); this.walkAway(N, at); N.steps.push({ type: 'wait', dur: rnd(5, 10), kind: 'play', faceTo: V(at.x, ARCH.line + 30), fx: 'note' }); if (Math.random() < 0.5) N.steps.push({ type: 'wait', dur: 1.6, kind: 'win', faceTo: V(at.x, ARCH.line + 30), fx: 'star' }); return; }
+    }
+    if (act === 'watch') {
+      // round the edge of the car floor, cheering the cars
+      const A = ARENA.A, a = Math.random() * 6.28, x = A.x + Math.cos(a) * (A.hw + rnd(2.2, 4)), zz = A.z + Math.sin(a) * (A.hd + rnd(2.2, 4));
+      if (this.okSpot(z, x, zz)) { this.walkAway(N, V(x, zz)); N.steps.push({ type: 'wait', dur: rnd(6, 11), kind: 'play', faceTo: V(A.x, A.z), fx: 'note' }); return; }
+    }
+    if (act === 'dig') {
+      const bd = pick(FARM_BEDS), side = Math.random() < 0.5 ? -1 : 1, at = V(bd.x + rnd(-0.6, 0.6), bd.z + side * (BED.d / 2 + 0.75));
+      if (this.okSpot(z, at.x, at.z)) { this.walkAway(N, at); N.steps.push({ type: 'wait', dur: rnd(5, 9), kind: 'dig', faceTo: V(bd.x, bd.z), fx: 'sparkle' }); N.steps.push({ type: 'wait', dur: 1.5, kind: 'win', fx: 'heart' }); return; }
+    }
+    const far = act === 'wide', at = this.spotNear(z, pen.x, pen.z, ...(far ? WIDE : NEAR)) || this.spotNear(z, p.x, p.z, 2, 10);
+    if (at) this.walkAway(N, at);
+    const look = Math.random() < 0.5;
+    N.steps.push({ type: 'wait', dur: rnd(2, 6), look: true, faceTo: look ? null : pen.clone() });
+    if (Math.random() < 0.45) N.steps.push({ type: 'wait', dur: 1.6, kind: pick(['play', 'win', 'pat']), fx: z === 'snow' ? 'sparkle' : 'note' });
+  }
+  // ---------- snowboarding down the slope (snow mountain) ----------
+  // A run that starts up the slope above the pet and weaves down past it, clear of trees and the lift.
+  planSki(N) {
+    const pen = this.S.pen.position, nv = this.zoneNav('snow'), L = SNOW.lift;
+    for (let k = 0; k < 12; k++) {
+      const z0 = Math.max(SNOW.topZ + 6, pen.z - rnd(26, 46)), z1 = Math.min(-146, Math.max(z0 + 18, pen.z + rnd(4, 14)));
+      const x0 = THREE.MathUtils.clamp(pen.x + rnd(-14, 14), L.x + 6, 26), A = rnd(2.5, 6), f = rnd(0.12, 0.22), ph = Math.random() * 6.28;
+      const pts = []; let ok = true;
+      for (let zz = z0; zz <= z1; zz += 1.5) {
+        const x = THREE.MathUtils.clamp(x0 + Math.sin((zz - z0) * f + ph) * A, L.x + 5, 28);
+        if (!nv.free(x, zz)) { ok = false; break; }
+        pts.push(V(x, zz));
+      }
+      if (!ok || pts.length < 8) continue;
+      const cam = this.S.camera.position, st = pts[0];
+      // out of sight: just appear at the top of the run; in sight: walk up to it
+      if (Math.hypot(cam.x - st.x, cam.z - st.z) > 30 && Math.hypot(cam.x - N.g.position.x, cam.z - N.g.position.z) > 30) N.g.position.set(st.x, snowH(st.x, st.z) + 0.02, st.z);
+      else this.walkAway(N, st);
+      N.steps.push({ type: 'ski', pts, v: 2 });
+      return true;
+    }
+    return false;
+  }
+  board(N) {
+    if (N.board) { N.board.visible = true; return; }
+    const { mk, B, Cy, G } = kit(THREE), b = G(N.body), col = pick([0xff5f99, 0x3fb8ff, 0xffd23f, 0x7ed957, 0xff8a3d, 0x8a5cf0]);
+    mk(b, B(3.3, 0.16, 1.25), col, [0, -0.08, 0]);
+    for (const s of [-1, 1]) { mk(b, Cy(0.625, 0.625, 0.16, 20), col, [s * 1.65, 0, 0], [0, 0, s * 0.18]); mk(b, B(0.55, 0.22, 1.0), 0x2b2b33, [s * 0.55, 0.05, 0]); }
+    mk(b, B(3.3, 0.04, 0.3), 0xffffff, [0, 0.01, 0]);
+    b.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    N.board = b;
+  }
+  unboard(N) { if (N.board) N.board.visible = false; N.body.rotation.set(0, 0, 0); }
+  stepSki(N, s, dt) {
+    const p = N.g.position, S = this.S;
+    if (!s.started) { s.started = true; this.board(N); s.i = 1; s.lean = 0; s.h = 0; S.spawn('sparkle', V(p.x, p.z, p.y + 1), V(0, 0, 0.6), 1, 0.25, true); }
+    s.v = Math.min(8.5, s.v + dt * 3.2);
+    let tgt = s.pts[s.i];
+    while (tgt && Math.hypot(tgt.x - p.x, tgt.z - p.z) < 0.6) tgt = s.pts[++s.i];
+    if (!tgt) { this.unboard(N); S.spawn('heart', V(p.x, p.z, p.y + 1.3), V(0, 0, 0.6), 1.2, 0.28, true); return true; }
+    const dx = tgt.x - p.x, dz = tgt.z - p.z, len = Math.hypot(dx, dz), st = Math.min(len, s.v * dt);
+    p.x += dx / len * st; p.z += dz / len * st; p.y = snowH(p.x, p.z) + 0.08;
+    const h = Math.atan2(dx, dz), turn = angDiff(h, s.h); s.h = h;
+    s.lean += (THREE.MathUtils.clamp(turn / Math.max(dt, 1e-3) * 0.05, -0.5, 0.5) - s.lean) * Math.min(1, dt * 5);
+    N.face = h - Math.PI / 2; N.body.rotation.set(0, 0, -s.lean * 0.6);
+    N.pose = { ride: 'board', board: { lean: s.lean, air: false } };
+    if (Math.random() < dt * 14) S.spawn('puff', V(p.x - dx / len * 0.4 + rnd(-0.3, 0.3), p.z - dz / len * 0.4 + rnd(-0.3, 0.3), p.y + 0.1), V(rnd(-0.8, 0.8), rnd(-0.8, 0.8), 1 + Math.random()), 0.6, 0.3, true);
+    return false;
   }
 
   // ---------- planning ----------
   count(act) { return this.list.filter(N => N.act === act).length; }
   choose(N) {
-    const W = { stroll: 3, fish: 2.2, swim: 2, carousel: 1.6, wheel: 1, trampoline: 0.8, farm: 1.3, watch: 1.2 };
+    const W = { stroll: 3, near: 2.2, fish: 2.2, swim: 2, carousel: 1.6, wheel: 1, trampoline: 0.8, farm: 1.3, watch: 1.2 };
     for (const a in LIMIT) if (this.count(a) >= LIMIT[a]) W[a] = 0;
     if (N.act && W[N.act]) W[N.act] *= 0.3; // something new next
     let tot = 0; for (const a in W) tot += W[a];
@@ -112,6 +268,7 @@ export class Crowd {
     return 'stroll';
   }
   begin(N, act, warp = false) {
+    if (N.zone !== 'home') { this.beginAway(N); return; }
     this.free(N);
     if (act && LIMIT[act] && this.count(act) >= LIMIT[act]) act = 'stroll';
     N.act = act || this.choose(N); N.steps = [];
@@ -164,6 +321,15 @@ export class Crowd {
         ];
         const s = pick(spots); go(s.at);
         N.steps.push({ type: 'wait', dur: rnd(6, 11), kind: 'play', faceTo: s.see, fx: 'note' });
+        break;
+      }
+      case 'near': {
+        // come over to the player's pet and play next to it for a bit
+        const pen = this.S.pen.position, at = this.spotNear('home', pen.x, pen.z, 2.5, 8);
+        if (!at) return this.begin(N, 'stroll', warp);
+        go(at);
+        N.steps.push({ type: 'wait', dur: rnd(3, 7), look: true, faceTo: pen.clone() });
+        N.steps.push({ type: 'wait', dur: 1.6, kind: pick(['play', 'win', 'pat']), faceTo: pen.clone(), fx: pick(['heart', 'note']) });
         break;
       }
       default: {
@@ -222,6 +388,8 @@ export class Crowd {
     this.t += dt;
     const S = this.S, cam = S.camera.position, pen = S.pen.position;
     for (const N of this.list) {
+      // the ones waiting in the garden while the pet is away are hidden and still
+      if (N.zone !== this.zone) { if (N.g.visible) { N.g.visible = false; if (N.tag) N.tag.visible = false; } continue; }
       N.cool -= dt;
       const s = N.steps[0];
       N.pose = {}; N.moving = false; N.inWater = false; N.k = N.ks;
@@ -230,14 +398,15 @@ export class Crowd {
       // say hello to the player's pet when it comes close
       const p = N.g.position, dp = Math.hypot(pen.x - p.x, pen.z - p.z);
       const onFoot = s && (s.type === 'wait' || s.type === 'walk') && !N.inWater;
+      const home = this.zone === 'home';
       if (onFoot && dp < 2.6 && N.cool <= 0 && !S.rideState) { N.cool = 25; N.wave = 1.8; S.spawn('heart', V(p.x, p.z, 1.4), V(0, 0, 0.6), 1.2, 0.3, true); }
       if (N.wave > 0) { N.wave -= dt; N.pose = { kind: 'pat', ft: 1.8 - N.wave }; N.moving = false; N.face = Math.atan2(pen.x - p.x, pen.z - p.z); }
       // keep a little room from each other and from the player's pet when on foot
       if (onFoot) {
         const push = (q, r) => { const dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz); if (d > 0.001 && d < r) { const m = (r - d) * Math.min(1, dt * 6); p.x += dx / d * m; p.z += dz / d * m; } };
         push(pen, 0.85);
-        for (const O of this.list) if (O !== N && O.steps[0] && (O.steps[0].type === 'walk' || O.steps[0].type === 'wait')) push(O.g.position, 0.7);
-        if (S.inWater(p.x, p.z)) { const a = Math.atan2((p.z - POND.z) / POND.rz, (p.x - POND.x) / POND.rx); if (S.inPond(p.x, p.z)) { p.x = POND.x + Math.cos(a) * (POND.rx + 0.5); p.z = POND.z + Math.sin(a) * (POND.rz + 0.5); } }
+        for (const O of this.list) if (O !== N && O.zone === N.zone && O.steps[0] && (O.steps[0].type === 'walk' || O.steps[0].type === 'wait')) push(O.g.position, 0.7);
+        if (home && S.inWater(p.x, p.z)) { const a = Math.atan2((p.z - POND.z) / POND.rz, (p.x - POND.x) / POND.rx); if (S.inPond(p.x, p.z)) { p.x = POND.x + Math.cos(a) * (POND.rx + 0.5); p.z = POND.z + Math.sin(a) * (POND.rz + 0.5); } }
       }
       // turn to face the way it goes
       const d = angDiff(N.face, N.g.rotation.y);
@@ -285,8 +454,10 @@ export class Crowd {
       const tgt = s.pts[0]; if (!tgt) return true;
       const before = p.clone();
       if (this.walkTo(N, tgt, dt)) s.pts.shift();
-      // stand on the dock boards and the plaza, on the grass elsewhere
-      p.y += ((S.onDock(p.x, p.z) && S.inPond(p.x, p.z, 0.1) ? DOCK.top : Math.hypot(p.x, p.z) < 3 ? 0.14 : 0.02) - p.y) * Math.min(1, dt * 10);
+      // stand on the dock boards and the plaza, on the grass elsewhere; on the slope at the snow mountain
+      if (N.zone === 'snow') p.y = snowH(p.x, p.z) + 0.02;
+      else if (N.zone !== 'home') p.y += (this.groundY(N.zone, p.x, p.z) - p.y) * Math.min(1, dt * 10);
+      else p.y += ((S.onDock(p.x, p.z) && S.inPond(p.x, p.z, 0.1) ? DOCK.top : Math.hypot(p.x, p.z) < 3 ? 0.14 : 0.02) - p.y) * Math.min(1, dt * 10);
       N.stuck = before.distanceTo(p) < dt * 0.2 ? N.stuck + dt : 0;
       if (N.stuck > 2) { N.stuck = 0; N.steps = []; return false; }
       return !s.pts.length;
@@ -301,6 +472,7 @@ export class Crowd {
     if (s.type === 'swim') return this.stepSwim(N, s, dt);
     if (s.type === 'ride') return this.stepRide(N, s, dt);
     if (s.type === 'bounce') return this.stepBounce(N, s, dt);
+    if (s.type === 'ski') return this.stepSki(N, s, dt);
     return true;
   }
 
@@ -466,5 +638,5 @@ export class Crowd {
   }
 
   // dots for the small map
-  dots() { return this.ready ? this.list.map(N => ({ x: N.g.position.x, z: N.g.position.z, i: N.i })) : []; }
+  dots() { return this.ready ? this.list.filter(N => N.zone === this.zone).map(N => ({ x: N.g.position.x, z: N.g.position.z, i: N.i })) : []; }
 }

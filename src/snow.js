@@ -5,7 +5,8 @@ import { kit } from './world.js';
 
 export const SNOW = {
   bounds: { minX: -46, maxX: 46, minZ: -330, maxZ: -133 },
-  arrive: { x: 4, z: -139 },
+  // the pet arrives near the lift, the camera turned so the bottom station and the slope both show
+  arrive: { x: -13, z: -141 }, arriveYaw: 0.66,
   baseZ: -168, topZ: -320, top: 46,
   // the chair lift: the up line runs on the east cable (x + 1.3), the down line on the west one
   lift: { x: -28, zb: -158, zt: -326, stand: { x: -26.7, z: -155.2 } },
@@ -13,6 +14,12 @@ export const SNOW = {
   kickers: [{ x: 1, z: -206 }, { x: 10, z: -248 }, { x: -6, z: -285 }],
   lodge: { x: 17, z: -148 },
 };
+// Chair colours on the lift: chair i has colour i % 6. The player picks one to sit in.
+export const LIFT_COLORS = [
+  { name: 'đỏ', hex: 0xe24b4b, css: '#e24b4b' }, { name: 'xanh dương', hex: 0x3f7fe0, css: '#3f7fe0' },
+  { name: 'vàng', hex: 0xf2c21b, css: '#f2c21b' }, { name: 'xanh lá', hex: 0x3fb45a, css: '#3fb45a' },
+  { name: 'hồng', hex: 0xff6fb0, css: '#ff6fb0' }, { name: 'tím', hex: 0x8a5cf0, css: '#8a5cf0' },
+];
 const sm = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 // How far up the slope a z is: 0 at the bottom flat, 1 at the top.
 export function snowU(z) { return (SNOW.baseZ - z) / (SNOW.baseZ - SNOW.topZ); }
@@ -249,12 +256,20 @@ export function buildSnow(THREE, opt = {}) {
     // chairs: seat, back, hanger and a foot bar, all instanced
     const total = lift.lines[0].total * 2, count = Math.floor(total / lift.gap);
     lift.loop = total; lift.count = count;
-    const red = mat(0xe24b4b), grey = mat(0x5a6476, { metalness: 0.4 });
+    const red = mat(0xffffff), grey = mat(0x5a6476, { metalness: 0.4 });
     const seat = new THREE.BoxGeometry(1.5, 0.12, 0.6); seat.translate(0, -1.6, 0);
     const back = new THREE.BoxGeometry(1.5, 0.6, 0.08); back.translate(0, -1.3, 0.3);
     const hang = new THREE.BoxGeometry(0.07, 1.6, 0.07); hang.translate(0, -0.8, 0.28);
     const bar = new THREE.BoxGeometry(1.4, 0.05, 0.05); bar.translate(0, -1.05, -0.45);
     lift.inst = [[seat, red], [back, red], [hang, grey], [bar, grey]].map(([g, m]) => { const im = new THREE.InstancedMesh(g, m, count); im.castShadow = true; im.frustumCulled = false; dyn.add(im); return im; });
+    // each chair in its own colour (seat and back)
+    const cc = new THREE.Color();
+    for (let i = 0; i < count; i++) { cc.setHex(LIFT_COLORS[i % LIFT_COLORS.length].hex); lift.inst[0].setColorAt(i, cc); lift.inst[1].setColorAt(i, cc); }
+    lift.inst[0].instanceColor.needsUpdate = lift.inst[1].instanceColor.needsUpdate = true;
+    // an invisible box round the bottom station and the first chairs, so a tap anywhere there starts the lift
+    const gyB = snowH(Lf.x, Lf.zb);
+    lift.hit = new THREE.Mesh(new THREE.BoxGeometry(12, 7, 12), new THREE.MeshBasicMaterial({ visible: false }));
+    lift.hit.position.set(Lf.x - 1, gyB + 3.2, Lf.zb + 0.5); dyn.add(lift.hit);
   }
   // A point on the lift loop at distance s (wrapping): the up line first, then the down line.
   const pv = new THREE.Vector3();
@@ -280,7 +295,7 @@ export function buildSnow(THREE, opt = {}) {
       m4.compose(pv, cq, new THREE.Vector3(1, 1, 1));
       for (const im of lift.inst) im.setMatrixAt(i, m4);
     }
-    for (const im of lift.inst) im.instanceMatrix.needsUpdate = true;
+    for (const im of lift.inst) { im.instanceMatrix.needsUpdate = true; if (!im.userData.bs) { im.computeBoundingSphere(); im.userData.bs = true; } }
   };
   lift.update(0);
 

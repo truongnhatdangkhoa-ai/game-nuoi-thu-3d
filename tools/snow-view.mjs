@@ -35,6 +35,12 @@ const side = (name, d = 2.6, up = 1.0) => {
 };
 console.log('setZone', st.setZone('snow'), f(P().x), f(P().y), f(P().z));
 run(30); shot('arrive');
+{ // the lift's tag shows from the arrival spot, and a tap on the station or a chair starts the lift
+  const L = SNOW.lift, tag = st.liftScreen(w, h); console.log('lift tag', tag && `${tag.x.toFixed(0)},${tag.y.toFixed(0)} d${tag.d.toFixed(0)}`);
+  const tap = (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(st.camera); return st.pickSpot(v.x, v.y); };
+  console.log('tap station', JSON.stringify(tap(L.x, snowH(L.x, L.zb) + 2, L.zb)));
+  const c = new THREE.Vector3(); st.snow.lift.seat(3, st.t, c); console.log('tap chair', JSON.stringify(tap(c.x, c.y + 0.1, c.z)));
+}
 close('base', [10, 14, -118], [-4, 2, -160]);
 close('slope', [0, 60, -120], [0, 20, -250]);
 close('fromtop', [-10, 52, -330], [0, 10, -200]);
@@ -43,11 +49,12 @@ close('lift', [-18, 6, -150], [-28, 3, -170]);
 // walk to the lift and ride
 let ok = false; st.goRide('board', () => { ok = true; }, () => console.log('fail')); run(2000, () => ok);
 console.log('at lift', ok, f(P().x), f(P().z));
+st.liftColor = 2; let went = 0; st.onBoardGo = () => went++;
 let stats = null; st.onJump = (a, sp) => console.log('jump', a.toFixed(2), sp, f(P().x), f(P().z)); st.startRide('board', s => { stats = s; });
-run(200, () => st.rideState.phase === 'lift'); run(60); console.log('lift', st.rideState.phase, f(P().x), f(P().y), f(P().z));
+const w0 = run(400, () => st.rideState.phase === 'lift'); run(60); console.log('lift', st.rideState.phase, 'chair', st.rideState.chair, 'colour', st.rideState.chair % 6, 'waited', (w0 / 30).toFixed(1) + 's', f(P().x), f(P().y), f(P().z));
 shot('lift-ride'); side('chair', 2.4, 0.6);
 run(2000, () => st.rideState.phase === 'free'); console.log('free at', f(P().x), f(P().y), f(P().z), 'h', f(st.rideState.h));
-run(20); shot('board-start'); side('board0', 2.4, 0.8);
+run(20); console.log('board go toast', went); shot('board-start'); side('board0', 2.4, 0.8);
 // steer to the first jump
 const K = SNOW.kickers;
 st.boardToPoint(K[2].x, K[2].z + 8);

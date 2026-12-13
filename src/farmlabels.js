@@ -55,3 +55,21 @@ export class GateLabels {
     });
   }
 }
+
+// One button tag that follows a spot in the world (the chair lift's bottom station).
+export class SpotLabel {
+  constructor(root, text, cls, where, onPick) {
+    this.where = where;
+    this.el = document.createElement('div'); this.el.className = 'plabels';
+    root.appendChild(this.el);
+    const t = this.tag = document.createElement('button'); t.className = 'plabel gate ' + cls; t.textContent = text; t.style.display = 'none';
+    t.addEventListener('click', e => { e.stopPropagation(); onPick(); }); this.el.appendChild(t);
+  }
+  place(stage, hidden) {
+    const t = this.tag, p = !hidden && stage ? this.where(stage, this.el.clientWidth, this.el.clientHeight) : null;
+    if (!p) { if (t.style.display !== 'none') t.style.display = 'none'; return; }
+    t.style.display = '';
+    t.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`;
+    t.style.opacity = p.d > 65 ? Math.max(0, (80 - p.d) / 15).toFixed(2) : '1';
+  }
+}

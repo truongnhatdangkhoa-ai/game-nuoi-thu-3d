@@ -2,6 +2,7 @@
 import * as G from './game.js';
 import { FOODS, ITEMS, CROPS, PET_PRICES, OPPONENTS, LOGIN_REWARDS, EVOLVE, BREED, EXCHANGE, WELCOME_GIFT } from './data.js';
 import { PETS } from './world.js';
+import { LIFT_COLORS } from './snow.js';
 import { MODEL_CREDITS } from './models.js';
 import { IMG } from './assets.js';
 import { ICON } from './icons.js';
@@ -18,7 +19,7 @@ const time = ms => { const s = Math.ceil(ms / 1000); return s >= 60 ? `${Math.fl
 const MENU = [['pets', 'pet', 'Thú cưng'], ['farm', 'farm', 'Trang trại'], ['quests', 'quest', 'Nhiệm vụ'], ['events', 'event', 'Sự kiện'], ['shop', 'shop', 'Cửa hàng'], ['activities', 'act', 'Hoạt động']];
 const ACTIONS = [['feed', 'feed', 'Cho ăn'], ['play', 'play', 'Chơi đùa'], ['bath', 'bath', 'Tắm rửa'], ['train', 'train', 'Huấn luyện'], ['rest', 'sleep', 'Nghỉ ngơi']];
 const NEEDS = [['hunger', 'food', 'No bụng'], ['happy', 'smile', 'Vui vẻ'], ['clean', 'drop', 'Sạch sẽ'], ['energy', 'bolt', 'Năng lượng']];
-const MODAL_TITLES = { pets: 'Bộ sưu tập thú cưng', farm: 'Trang trại & Chuồng nuôi', quests: 'Nhiệm vụ hằng ngày', events: 'Quà đăng nhập 7 ngày', shop: 'Cửa hàng', activities: 'Hoạt động chính', care: 'Nuôi dưỡng', evolve: 'Tiến hóa', breed: 'Sinh sản', battle: 'Thi đấu', fight: 'Thi đấu', mail: 'Hộp thư', alerts: 'Thông báo', settings: 'Cài đặt', profile: 'Hồ sơ người chơi', pet: 'Thông tin thú', test: 'Thử nghiệm (sẽ xóa sau)', travel: 'Đi tới khu khác' };
+const MODAL_TITLES = { pets: 'Bộ sưu tập thú cưng', farm: 'Trang trại & Chuồng nuôi', quests: 'Nhiệm vụ hằng ngày', events: 'Quà đăng nhập 7 ngày', shop: 'Cửa hàng', activities: 'Hoạt động chính', care: 'Nuôi dưỡng', evolve: 'Tiến hóa', breed: 'Sinh sản', battle: 'Thi đấu', fight: 'Thi đấu', mail: 'Hộp thư', alerts: 'Thông báo', settings: 'Cài đặt', profile: 'Hồ sơ người chơi', pet: 'Thông tin thú', test: 'Thử nghiệm (sẽ xóa sau)', travel: 'Đi tới khu khác', lift: 'Cáp treo: chọn màu ghế' };
 
 export class UI {
   constructor(root, ctl) {
@@ -261,6 +262,14 @@ export class UI {
       <div class="row-btns">${btn('go-zone', 'archery', 'Đi tới trường bắn cung')}${btn('go-ride', 'archery', 'Bắn cung')}</div>
       <p class="muted">Sân xe điện đụng lớn rộng 30 x 22 mét, có mái che và khán đài. 9 xe khác tự chạy, có xe đuổi theo đụng bé.</p>
       <div class="row-btns">${btn('go-zone', 'arena', 'Đi tới sân xe điện đụng')}${btn('go-ride', 'bumper', 'Lái xe điện đụng')}</div></div>`;
+  }
+
+  // The chair lift: pick a chair colour, the pet waits for the next chair of that colour.
+  m_lift() {
+    const cur = this.ctl.liftColor ? this.ctl.liftColor() : -1;
+    return `<div class="center"><p>Bé ngồi ghế cáp treo lên đỉnh dốc, tới nơi bé tự trượt ván xuống. Chọn màu ghế bé thích:</p>
+      <div class="swatches">${LIFT_COLORS.map((c, i) => `<button class="swatch${cur === i ? ' on' : ''}" data-act="lift-pick" data-arg="${i}" style="--c:${c.css}"><i></i><b>${c.name[0].toUpperCase() + c.name.slice(1)}</b></button>`).join('')}</div>
+      ${btn('lift-pick', '-1', 'Ghế nào tới trước cũng được', 'big')}</div>`;
   }
 
   m_travel() {

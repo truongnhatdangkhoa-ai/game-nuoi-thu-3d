@@ -140,7 +140,7 @@ body.no3d .bubble { display: none !important; }
 .plabel i { display: block; width: 46u; height: 6u; border-radius: 3u; background: rgba(255,255,255,.3); overflow: hidden; }
 .plabel i b { display: block; height: 100%; background: #7be08f; }
 .plabel.gate { pointer-events: auto; border: 0; font: inherit; font-weight: 800; font-size: 17u; cursor: pointer; box-shadow: 0 2u 6u rgba(0,0,0,.25); }
-.plabel.g-snow { background: #3f7fd0; } .plabel.g-farm { background: #b8862e; } .plabel.g-archery { background: #d8343c; } .plabel.g-arena { background: #6b4fd8; }
+.plabel.g-snow { background: #3f7fd0; } .plabel.g-lift { background: linear-gradient(90deg,#e24b4b,#f2c21b,#3fb45a,#3f7fe0,#8a5cf0); text-shadow: 0 1u 2u rgba(0,0,0,.45); } .plabel.g-farm { background: #b8862e; } .plabel.g-archery { background: #d8343c; } .plabel.g-arena { background: #6b4fd8; }
 .fchip:disabled { opacity: .45; }
 
 /* ---- right column ---- */
@@ -398,3 +398,10 @@ h4.lose { color: #a83a2a; font-size: 40u; }
 .zone-exit:active { transform: translateX(-50%) translateY(3u); box-shadow: 0 2u 0 #c98a3a; }
 .zone-fade { position: absolute; inset: 0; background: #eef5ff; opacity: 0; pointer-events: none; transition: opacity .35s; z-index: 25; }
 .zone-fade.on { opacity: 1; pointer-events: auto; }
+
+/* chair lift colour picker */
+.swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10u; margin: 10u 0 14u; }
+.swatch { display: flex; flex-direction: column; align-items: center; gap: 6u; padding: 10u 6u; border-radius: 14u; border: 3u solid transparent; background: rgba(255,255,255,.7); font: inherit; cursor: pointer; }
+.swatch i { width: 46u; height: 30u; border-radius: 8u 8u 4u 4u; background: var(--c); box-shadow: inset 0 -6u 0 rgba(0,0,0,.18), 0 2u 4u rgba(0,0,0,.2); }
+.swatch b { font-size: 14u; }
+.swatch.on { border-color: var(--c); background: #fff; }

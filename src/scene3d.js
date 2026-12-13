@@ -7,7 +7,7 @@ import { SLIDE_START } from './layouts.js';
 import { PET_MODELS, PROP_MODELS } from './models.js';
 import { rigModel, poseRig } from './rig.js';
 import { Crowd } from './npcs.js';
-import { SNOW, snowH, snowGrad, snowU, buildSnow } from './snow.js';
+import { SNOW, snowH, snowGrad, snowU, buildSnow, LIFT_COLORS } from './snow.js';
 import { ARCH, buildArchery, laneMark, nearestLane } from './archery.js';
 import { ARENA, buildArena, inArena } from './arena.js';
 import { GATES, GATE_WAYS, gateFront } from './gates.js';
@@ -373,7 +373,7 @@ export class Stage {
       ret.renderOrder = 10; ret.traverse(o => { o.renderOrder = 10; }); ret.visible = false; this.scene.add(ret); this.reticle = ret;
     }
     // other pets run by the computer, who play around the map like players do
-    this.crowd = opts.crowd === false ? null : new Crowd(this, this.low ? 6 : 10);
+    this.crowd = opts.crowd === false ? null : new Crowd(this, this.low ? 12 : 30, this.low ? 6 : 14);
   }
 
   // ---------- fish in the pond: flat shapes just under the surface, seen through the water ----------
@@ -439,7 +439,12 @@ export class Stage {
   // Which plot, or the pond, is under the screen point. null when neither.
   pickSpot(nx, ny) {
     this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
-    if (this.zone === 'snow') { const h = this.snowHit(); return h && this.rideAt(h.x, h.z) ? { type: 'ride', id: 'board' } : null; }
+    if (this.zone === 'snow') {
+      // the bottom station, a chair or the ground by the station all start the lift
+      const L = this.snow.lift, lh = this.raycaster.intersectObjects([L.hit, L.inst[0], L.inst[1]], false);
+      if (lh.length && lh[0].distance < 90) return { type: 'ride', id: 'board' };
+      const h = this.snowHit(); return h && this.rideAt(h.x, h.z) ? { type: 'ride', id: 'board' } : null;
+    }
     if (this.zone === 'archery') { const h = this.archHit(); if (h && this.rideAt(h.point.x, h.point.z)) { this.archLane = nearestLane(h.point.x); return { type: 'ride', id: 'archery' }; } return null; }
     if (this.zone === 'arena') { const h = new THREE.Vector3(); return this.raycaster.ray.intersectPlane(this.ground, h) && this.rideAt(h.x, h.z) ? { type: 'ride', id: 'bumper' } : null; }
     if (this.zone === 'farm') { const hits = this.raycaster.intersectObjects(this.plots.map(p => p.hit), false); return hits.length ? { type: 'plot', i: hits[0].object.userData.plot } : null; }
@@ -485,9 +490,21 @@ export class Stage {
     }
     return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, d };
   }
+  // Where the lift's name tag goes on the screen (over the bottom station's roof), or null.
+  liftScreen(w, h) {
+    if (this.zone !== 'snow' || this.rideState) return null;
+    const L = SNOW.lift, v = new THREE.Vector3(L.x, snowH(L.x, L.zb) + 5.2, L.zb);
+    const d = v.distanceTo(this.camera.position); if (d > 80) return null;
+    v.project(this.camera);
+    if (v.z > 1 || v.x < -1.05 || v.x > 1.05 || v.y < -1.1) return null;
+    if (v.y > 0.86) { // above the top edge: keep the tag just inside the screen while the station shows
+      const lo = new THREE.Vector3(L.x, snowH(L.x, L.zb) + 0.5, L.zb).project(this.camera); if (lo.y > 1 || lo.z > 1) return null; v.y = 0.86;
+    }
+    return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, d };
+  }
   // Which ride a ground point is on, or null.
   rideAt(x, z) {
-    if (this.zone === 'snow') { const L = SNOW.lift; return Math.abs(x - L.x) < 4 && Math.abs(z - L.zb) < 3.5 ? 'board' : null; }
+    if (this.zone === 'snow') { const L = SNOW.lift; return Math.abs(x - L.x + 1) < 6.5 && Math.abs(z - L.zb - 0.5) < 6.5 ? 'board' : null; }
     if (this.zone === 'archery') return z > ARCH.line - 1.6 && Math.abs(x) < 36 ? 'archery' : null;
     if (this.zone === 'arena') return inArena(x, z, 0.3) ? 'bumper' : null;
     if (this.zone !== 'home') return null;
@@ -994,12 +1011,13 @@ export class Stage {
     this.camPiv.copy(pen);
     // at the mountain the camera looks up the slope, at the archery field down the range
     const backAt = home ? GATES.find(q => q.zone === from) : null;
-    const want = backAt ? backAt.ry + Math.PI : arch || arena || farm ? Math.PI : 0, d = Math.atan2(Math.sin(want - this.yawTarget), Math.cos(want - this.yawTarget));
+    const want = backAt ? backAt.ry + Math.PI : arch || arena || farm ? Math.PI : snow ? SNOW.arriveYaw : 0, d = Math.atan2(Math.sin(want - this.yawTarget), Math.cos(want - this.yawTarget));
     this.yawTarget += d; this.yaw = this.yawTarget;
     this.overview = false; this.distTarget = snow ? 1.25 : arch ? 1.15 : arena ? 1.3 : farm ? 1.2 : 1; this.pitch = null; this.pitchTarget = null;
-    w.face = snow ? Math.PI : backAt ? backAt.ry : 0; this.petRoot.rotation.set(0, w.face - this.pen.rotation.y, 0);
+    w.face = snow ? SNOW.arriveYaw + Math.PI : backAt ? backAt.ry : 0; this.petRoot.rotation.set(0, w.face - this.pen.rotation.y, 0);
     this.pen.updateMatrixWorld();
     this.placeCamera();
+    if (this.crowd) this.crowd.setZone(z);
     return true;
   }
   // ---------- archery: stand at the line with a bow, ten arrows a round ----------
@@ -1183,8 +1201,9 @@ export class Stage {
     const seat = out => { L.seat(st.chair, this.t, out, dir); out.y -= 0.4; return out; };
     if (st.phase === 'wait') {
       // the next chair that will reach the boarding spot as the pet hops in
-      const s0 = 1.0, lead = L.speed * 0.6;
+      const s0 = 1.0, lead = L.speed * 0.6, col = this.liftColor, nc = LIFT_COLORS.length;
       for (let i = 0; i < L.count; i++) {
+        if (col != null && col >= 0 && i % nc !== col) continue;
         const gap = (((L.chairS(i, this.t) - (s0 - lead)) % L.loop) + L.loop) % L.loop;
         if (gap < L.speed * dt * 1.5) { st.chair = i; st.phase = 'on'; st.t = 0; st.from = pen.clone(); break; }
       }
@@ -1216,6 +1235,7 @@ export class Stage {
       face(Math.PI + (h0 - Math.PI / 2 - Math.PI) * k);
       this.chase(new THREE.Vector3(Math.sin(h0), 0, Math.cos(h0)), dt * 2);
       if (k >= 1) {
+        if (this.onBoardGo) this.onBoardGo();
         st.phase = 'free'; st.t = 0; st.h = h0; st.vx = Math.sin(h0) * 2; st.vz = Math.cos(h0) * 2; st.y = to.y - 0.08; st.vy = 0; st.fast = true;
         this.props.board.visible = true; this.burst('sparkle', 6, 2);
         if (!this.overview) { this.distTarget = 1.1; this.pitchTarget = 0.36; }
@@ -2004,7 +2024,7 @@ export class Stage {
   mapInfo() {
     const p = this.pen.position;
     const st = this.rideState, board = st && st.id === 'board' && (st.phase === 'free' || st.phase === 'off');
-    return { zone: this.zone, bounds: this.bounds, npcs: this.crowd && this.zone === 'home' ? this.crowd.dots() : [], x: p.x, z: p.z, heading: board ? st.h : st && st.id === 'archery' ? Math.atan2(st.aim.x - p.x, st.aim.z - p.z) : this.pen.rotation.y + this.petRoot.rotation.y, yaw: this.yaw, target: this.marker.visible ? this.marker.position : null };
+    return { zone: this.zone, bounds: this.bounds, npcs: this.crowd ? this.crowd.dots() : [], x: p.x, z: p.z, heading: board ? st.h : st && st.id === 'archery' ? Math.atan2(st.aim.x - p.x, st.aim.z - p.z) : this.pen.rotation.y + this.petRoot.rotation.y, yaw: this.yaw, target: this.marker.visible ? this.marker.position : null };
   }
   // A top-down picture of the map, w x h RGBA pixels, top row first (north up).
   renderMap(w, h) {
