@@ -207,6 +207,10 @@ export function poseRig(rig, s) {
     // lying back on the lounger: paws behind the head, feet out, a slow look around
     armLx = armRx = -2.5; armLz = -0.35; armRz = 0.35; legL = legR = -0.15;
     hx = 0.35; hy = Math.sin(t * 0.5) * 0.3; earDroop = 0.2; tailY = Math.sin(t * 1.5) * 0.15;
+  } else if (s.ride === 'lounge') {
+    // leaning back on the lounger: hands behind the head, legs out straight along it
+    armLx = armRx = -2.5; armLz = -0.35; armRz = 0.35; legL = -0.82; legR = -0.78;
+    hx = 0.3; hy = Math.sin(t * 0.5) * 0.3; earDroop = 0.2;
   } else if (s.ride === 'drive') {
     // both paws on the wheel, sitting, leaning into the turns
     const jig = Math.sin(t * 9) * 0.05;
@@ -221,6 +225,11 @@ export function poseRig(rig, s) {
     const wv = Math.sin(t * 14) * 0.15;
     armLx = -0.7 + wv; armRx = -0.7 - wv; armLz = -0.25; armRz = 0.25; hx = -0.15; earDroop = -0.2;
     legL = -0.25; legR = -0.25;
+  } else if (s.ride === 'coaster') {
+    // sitting in the coaster car, knees bent, hands up and waving
+    const wv = Math.sin(t * 14) * 0.15;
+    armLx = -2.6 + wv; armRx = -2.6 - wv; armLz = -0.3; armRz = 0.3; hx = -0.1; earDroop = -0.25;
+    legL = legR = -1.3;
   } else if (s.ride === 'board') {
     // snowboarding sideways: paws out for balance, tipping with the lean, head turned to look ahead;
     // in the air the knees tuck up and the paws go high

@@ -56,6 +56,7 @@ export class UI {
   <button class="home" data-act="home" aria-label="Gọi bé về sân nhà">${ICON.home}</button>
 </div>
 <nav class="side">${SIDE.map(([k, ic, n]) => `<button class="sb sb-${k}" data-act="open" data-arg="${k}"><span class="sbc">${ICON[ic]}</span><span class="sbl">${n}</span><i class="badge" id="badge-${k}">!</i></button>`).join('')}</nav>
+<button class="ridebtn hidden" id="rideBtn" data-act="ride"></button>
 <div class="joy" id="joy" aria-label="Cần điều khiển: kéo để bé đi"><i id="joyKnob"></i></div>
 <div class="bubble" id="bubble"></div>
 <div class="nameplate">
@@ -123,6 +124,13 @@ export class UI {
     let worst = null;
     for (const [k, src] of needs) if (p[k] < 35 && (!worst || p[k] < p[worst[0]])) worst = [k, src];
     return worst ? img(worst[1]) : ICON.heart;
+  }
+  // the big button by a ride: "Chơi tàu lượn", "Xuống"
+  setRide(text) {
+    if (this._ride === text) return; this._ride = text;
+    const b = this.$('rideBtn'); if (!b) return;
+    b.classList.toggle('hidden', !text); b.classList.toggle('off', text === 'Xuống');
+    if (text) b.textContent = text;
   }
   placeBubble(x, y, show) {
     const b = this.$('bubble');

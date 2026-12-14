@@ -1,6 +1,8 @@
 // Live 3D stage: the home island, its sea and sky, the pet, how it walks and the camera that follows it.
 import * as THREE from 'three';
-import { buildIsland, HOME, WATER_Y, BRIDGES, walkable, blocked, standY, onBridge, islandU, PROP_SPOTS } from './island.js';
+import { buildIsland, HOME, WATER_Y, BRIDGES, walkable, blocked, standY, onBridge, islandU, PROP_SPOTS, PARK, PARK_HOOK } from './island.js';
+import { buildPark, fitRideModels, PARK_SPOTS, PK, PX, PZ } from './park.js';
+import { Rides } from './rides.js';
 import { havePropFiles, loadPropModels, placeProps, PROP_FLOW } from './props.js';
 import { FLYER_FILES, loadButterflies, makeFlight, stepFlight } from './butterflies.js';
 import { buildPet, PETS } from './pets.js';
@@ -133,13 +135,16 @@ export class Stage {
     scene.add(this.island);
     const ud = this.island.userData;
     this.anim = ud.anim; this.signs = ud.signs; this.chimney = ud.chimney;
+    // the amusement island across the south bridge
+    this.park = buildPark(THREE, { low: this.low }); scene.add(this.park);
+    this.anim = this.anim.concat(this.park.userData.anim);
     this.sky = buildSky(); scene.add(this.sky);
     this.clouds = buildClouds(this.low); scene.add(this.clouds);
-    this.water = buildWater([HOME, ...ud.FAR]); scene.add(this.water);
+    this.water = buildWater([HOME, PARK, ...ud.FAR]); scene.add(this.water);
     const flyModels = !opts.noProps && !!FLYER_FILES.bf1;
     this.flyers = buildFlyers(scene, this.low, flyModels);
     this.bflies = [];
-    this.drawGroups = mergeStatic(this.island, [ud.live]);
+    this.drawGroups = mergeStatic(this.island, [ud.live]) + mergeStatic(this.park, [this.park.userData.live]);
     // the pet and its things
     this.tex = makeTextures();
     this.props = buildProps();
@@ -164,13 +169,15 @@ export class Stage {
       this.playerReady = this.loadPlayer();
       this.walk.speed = PLAYER_SPEED; this.pph = 0; this.pdist = 0;
     }
-    this.nav = makeNav({ minX: -40, maxX: 40, minZ: -40, maxZ: 40 }, (x, z) => !walkable(x, z) || blocked(x, z, 0.3));
+    this.nav = makeNav({ minX: -40, maxX: 40, minZ: -40, maxZ: PZ + 36 }, (x, z) => !walkable(x, z) || blocked(x, z, 0.3));
     // camera: turns round the pet (yaw), tilts (pitch) and moves in and out (dist)
     this.yaw = 0; this.yawT = 0; this.pitch = 0.64; this.pitchT = 0.64; this.dist = 9.5; this.distT = 9.5;
     this.camPiv = START.clone(); this.shadowE = 18;
     this.gateTold = new Set();
     this.t = 0;
     occPatch(this.island, [ud.live]);
+    occPatch(this.park, [this.park.userData.ground, this.park.userData.pool.water]);
+    if (this.player) this.rides = new Rides(this, this.park);
     const fw = this.island.getObjectByName('fountainWater'); if (fw) occPatch(fw, []);
     this.occSkip = [this.pen, this.marker, this.props.egg];
     if (this.player) this.occSkip.push(this.player);
@@ -183,7 +190,9 @@ export class Stage {
     const ud = this.island.userData;
     try {
       if (!this.loader) this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-      const g = placeProps(await loadPropModels(this.loader), PROP_SPOTS, standY);
+      const models = await loadPropModels(this.loader);
+      const g = placeProps(models, PROP_SPOTS.concat(PARK_SPOTS), standY);
+      fitRideModels(this.park, models); occPatch(this.park.userData.live, [this.park.userData.ground, this.park.userData.pool.water]);
       PROP_FLOW.c.value.set(FOUNTAIN.x, FOUNTAIN.z); this.fountainY = standY(FOUNTAIN.x, FOUNTAIN.z);
       ud.live.add(g); occPatch(g, []); this.propGroup = g;
     } catch (e) { console.warn('Không tải được cảnh vật', e); occPatch(ud.fallback(), []); }
@@ -219,6 +228,17 @@ export class Stage {
   // words on the bridge signs (needs a page; skipped elsewhere)
   makeSignText() {
     if (typeof document === 'undefined') return;
+    for (const s of this.park.userData.signs) {
+      const c = document.createElement('canvas'), H = Math.round(512 * s.h / s.w); c.width = 512; c.height = Math.max(64, H);
+      const x = c.getContext('2d'); if (!x) continue;
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = s.sub ? '#e0457b' : '#ffffff'; x.font = `900 ${Math.round(c.height * (s.sub ? 0.5 : 0.62))}px Nunito, system-ui, sans-serif`;
+      x.fillText(s.text, 256, c.height * (s.sub ? 0.36 : 0.52), 490);
+      if (s.sub) { x.fillStyle = '#3a8fd0'; x.font = `800 ${Math.round(c.height * 0.26)}px Nunito, system-ui, sans-serif`; x.fillText(s.sub, 256, c.height * 0.78, 490); }
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
+      m.position.set(s.x, s.y, s.z); m.rotation.y = s.ry; this.park.add(m);
+    }
     for (const s of this.signs) {
       const c = document.createElement('canvas'); c.width = 512; c.height = 168;
       const x = c.getContext('2d');
@@ -304,6 +324,11 @@ export class Stage {
   }
   // who the camera follows and the stick moves: the girl when there is one, else the pet
   leadObj() { return this.player || this.pen; }
+  standAt(x, z) { return standY(x, z); }
+  riding() { return !!(this.rides && this.rides.on); }
+  rideHint() { return this.rides ? this.rides.hint() : null; }
+  ridePress() { if (this.rides) this.rides.press(); }
+  swimming(o) { return !!(PARK_HOOK.swim && PARK_HOOK.swim(o.position.x, o.position.z)); }
   walkBusy() { return this.player ? !!(this.fx && this.fx.kind !== 'pat') : this.busy(); }
   setMood(m) { this.mood = m; this.sleeping = m === 'sleep'; }
   setEgg(egg, ready) { this.props.egg.visible = !!egg; this.eggReady = !!ready; if (egg) { const p = this.pen.position; this.props.egg.position.set(p.x + 0.9, standY(p.x + 0.9, p.z + 0.3), p.z + 0.3); } }
@@ -406,10 +431,13 @@ export class Stage {
     const gates = this.signs.map(s => s.group);
     const gh = this.raycaster.intersectObjects(gates, true)[0];
     if (gh) { const s = this.signs.find(s => { let o = gh.object; while (o) { if (o === s.group) return true; o = o.parent; } return false; }); if (s && this.onGate) { this.onGate(s.b); return 'gate'; } }
-    const hit = this.raycaster.intersectObject(this.island.userData.ground, false)[0];
+    if (this.riding()) return false;
+    if (this.rides && !this.walkBusy()) { const r = this.rides.tapHit(this.raycaster); if (r) return r; }
+    const hit = this.raycaster.intersectObjects([this.island.userData.ground, this.park.userData.ground], false)[0];
     let pt = hit && hit.point;
     if (!pt) { pt = new THREE.Vector3(); if (!this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), pt)) return false; }
     if (this.walkBusy()) return false;
+    if (this.rides) { const r = this.rides.tapGround(pt.x, pt.z); if (r) return r; }
     return this.walkPath(pt.x, pt.z) ? 'walk' : false;
   }
   hitPet(nx, ny) {
@@ -455,7 +483,7 @@ export class Stage {
     if (w.v < 0.004 && goal === 0) w.v = 0;
     w.acc += ((w.v - vOld) / Math.max(dt, 1e-3) - w.acc) * Math.min(1, dt * 6);
     if (w.v > 0.001) {
-      const step = w.speed * w.v * dt, hx = Math.sin(w.face), hz = Math.cos(w.face);
+      const step = w.speed * w.v * dt * (this.player && this.swimming(lead) ? 0.6 : 1), hx = Math.sin(w.face), hz = Math.cos(w.face);
       let nx = pen.x + hx * step, nz = pen.z + hz * step;
       const ok = (x, z) => walkable(x, z) && !blocked(x, z, 0.28);
       if (!ok(nx, nz)) {
@@ -525,7 +553,7 @@ export class Stage {
     if (f.v < 0.004 && goal === 0) f.v = 0;
     f.acc += ((f.v - vOld) / Math.max(dt, 1e-3) - f.acc) * Math.min(1, dt * 6);
     if (f.v > 0.001) {
-      const step = PET_FOLLOW_SPEED * f.v * dt, hx = Math.sin(f.face), hz = Math.cos(f.face);
+      const step = PET_FOLLOW_SPEED * f.v * dt * (this.swimming(this.pen) ? 0.6 : 1), hx = Math.sin(f.face), hz = Math.cos(f.face);
       let nx = pen.x + hx * step, nz = pen.z + hz * step;
       if (!ok(nx, nz)) { if (ok(nx, pen.z)) nz = pen.z; else if (ok(pen.x, nz)) nx = pen.x; else { nx = pen.x; nz = pen.z; } }
       const moved = Math.hypot(nx - pen.x, nz - pen.z);
@@ -552,10 +580,19 @@ export class Stage {
     const ph = this.pph;
     // highest as one foot passes the other, lowest with both feet down
     const up = (1 + Math.cos(ph * 2)) / 2;
-    const b = this.playerBody; b.position.y = (up - 0.5) * 0.045 * ease + 0.02 * ease;
-    b.rotation.set((0.03 + 0.05 * w.v + Math.max(-0.04, Math.min(0.06, w.acc * 0.02))) * ease, 0,
-      Math.sin(ph) * 0.03 * ease - Math.max(-0.12, Math.min(0.12, w.turn * w.v * 0.04)));
-    poseRig(this.prig, { t, dt, walk: ease > 0.01, walkAmt: ease, walkPh: ph, stepAmp: amp, stepLift: 0.05 + 0.04 * w.v, twist: 0.1, hopAir: 0.7, turn: w.turn, climb: false, ride: null, swim: false, rowPh: 0, board: null, draw: 0, fishing: null, kind: null, ft: 0, p: 0, sleeping: false, sad: false, happy: false });
+    const b = this.playerBody, rp = this.rides && this.rides.poses(), ride = rp && rp.girl;
+    const swim = !rp && this.swimming(this.player);
+    // in the pool she lies on the water, kicking; on a ride she sits; on a lounger she lies back
+    this.swimK = (this.swimK || 0) + ((swim ? 1 : 0) - (this.swimK || 0)) * Math.min(1, dt * 5);
+    // leaning back against the lounger, turned about the hips
+    if (ride) { const a = rp.lie ? -0.85 : 0; b.position.set(0, 0.5 - 0.5 * Math.cos(a), -0.5 * Math.sin(a)); b.rotation.set(a, 0, 0); }
+    else if (this.swimK > 0.01) { const k = this.swimK; b.position.set(0, 0.1 * k + Math.sin(t * 3) * 0.02 * k, -0.75 * k); b.rotation.set(1.35 * k, 0, Math.sin(t * 3.5) * 0.08 * k); }
+    else {
+      b.position.set(0, (up - 0.5) * 0.045 * ease + 0.02 * ease, 0);
+      b.rotation.set((0.03 + 0.05 * w.v + Math.max(-0.04, Math.min(0.06, w.acc * 0.02))) * ease, 0,
+        Math.sin(ph) * 0.03 * ease - Math.max(-0.12, Math.min(0.12, w.turn * w.v * 0.04)));
+    }
+    poseRig(this.prig, { t, dt, walk: !ride && !swim && ease > 0.01, walkAmt: ease, walkPh: ph, stepAmp: amp, stepLift: 0.05 + 0.04 * w.v, twist: 0.1, hopAir: 0.7, turn: w.turn, climb: false, ride: ride || null, swim, rowPh: 0, board: null, draw: 0, fishing: null, kind: null, ft: 0, p: 0, sleeping: false, sad: false, happy: false });
   }
 
   // ---------- each frame ----------
@@ -563,8 +600,12 @@ export class Stage {
     this.t += dt; const t = this.t;
     if (this.walk.keys.has('turnL')) this.yawT += dt * 2.2;
     if (this.walk.keys.has('turnR')) this.yawT -= dt * 2.2;
-    this.stepWalk(dt);
-    if (this.player) this.stepFollow(dt);
+    if (this.rides) this.rides.update(dt);
+    if (this.riding()) { this.marker.visible = false; this.camPiv.lerp(this.player.position, 1 - Math.pow(0.002, dt)); }
+    else {
+      this.stepWalk(dt);
+      if (this.player) this.stepFollow(dt);
+    }
     this.placeCamera(dt);
     for (const a of this.anim) a.update(t, dt);
     this.water.material.uniforms.uTime.value = t;
@@ -707,7 +748,9 @@ export class Stage {
     } else if (ud.legs) ud.legs.forEach(l => { if (l.userData.y0 !== undefined) l.position.y = l.userData.y0; });
     // the head looks into a turn before the body gets there
     if (ud.head && !kind && !this.sleeping) { ud.head.rotation.y += Math.max(-0.35, Math.min(0.35, w.turn * 0.09)); ud.head.rotation.x += hx; }
-    if (this.rig) poseRig(this.rig, { t, dt, walk: ease > 0.01, walkAmt: ease, walkPh: hop ? q * Math.PI : ph, hopAir: AIR, turn: w.turn, climb: false, ride: null, swim: false, rowPh: 0, board: null, draw: 0, fishing: null, kind, ft: fx ? fx.t : 0, p: fx ? fx.t / fx.dur : 0, sleeping: this.sleeping, sad, happy });
+    const rp = this.rides && this.rides.poses(), pride = rp && rp.pet, pswim = !rp && !!this.player && this.swimming(this.pen);
+    if (pswim) { root.rotation.x = 0.5; root.position.y = 0.2; }
+    if (this.rig) poseRig(this.rig, { t, dt, walk: !pride && ease > 0.01, walkAmt: ease, walkPh: hop ? q * Math.PI : ph, hopAir: AIR, turn: w.turn, climb: false, ride: pride || null, swim: pswim, rowPh: 0, board: null, draw: 0, fishing: null, kind, ft: fx ? fx.t : 0, p: fx ? fx.t / fx.dur : 0, sleeping: this.sleeping, sad, happy });
     // a fairy hovers a little above the ground and drifts up and down
     if (this.rig && this.rig.c.hover) root.position.y += this.rig.c.hover * 1.4 + Math.sin(t * 2.2) * 0.12;
     if (!kind && happy && Math.random() < dt * 0.25) this.spawn('heart', new THREE.Vector3(c.x + (Math.random() - 0.5), 3.4 * this.petRoot.scale.y, c.z), new THREE.Vector3(0, 0.6, 0), 1.4, 0.32);
@@ -727,6 +770,7 @@ export class Stage {
 // big things the camera should not sit inside
 import { HOUSE, WINDMILL, GAZEBO, FOUNTAIN, TREES, BEDS } from './island.js';
 const BLOCK_BIG = [{ x: HOUSE.x, z: HOUSE.z, r: 4.2 }, { x: WINDMILL.x, z: WINDMILL.z, r: 2.2 }, { x: GAZEBO.x, z: GAZEBO.z, r: 3.1 }, { x: FOUNTAIN.x, z: FOUNTAIN.z, r: 2.1 }, ...TREES.map(([x, z, k, s]) => ({ x, z, r: (k === 'palm' ? 0.5 : 1.4) * s }))];
+BLOCK_BIG.push({ x: PX + PK.carousel.x, z: PZ + PK.carousel.z, r: 3.3 }, { x: PX + PK.tower.x, z: PZ + PK.tower.z, r: 1.6 }, { x: PX + PK.teacups.x, z: PZ + PK.teacups.z, r: 2 });
 const CHERRIES = TREES.filter(t => t[2] === 'cherry');
 
 // a model's colour picture: a URL in the page, or { rgba, size } in node tools

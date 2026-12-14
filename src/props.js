@@ -5,11 +5,15 @@ import * as THREE from 'three';
 
 // data: the .glb bytes; tex: a picture URL (in the page) or { rgba, size } (in node tools)
 export const PROP_FILES = {};
-export const PROP_KINDS = ['maple', 'oak1', 'oak2', 'cherry', 'hydrangea', 'popcorn', 'fence', 'grass', 'flowerbush', 'bridge1', 'bridge2', 'bench0', 'bench1', 'fountain', 'rock'];
+export const PROP_KINDS = ['maple', 'oak1', 'oak2', 'cherry', 'hydrangea', 'popcorn', 'fence', 'grass', 'flowerbush', 'bridge1', 'bridge2', 'bench0', 'bench1', 'fountain', 'rock',
+  // the amusement island: stalls and things round the rides, and the rides that move (park.js / rides.js)
+  'ticket', 'icecream', 'cotton', 'umbrella', 'plamp', 'palm', 'cupcake', 'lounger', 'carousel', 'train', 'teacup', 'bumper'];
+// kinds that move with a ride: loaded like the rest, placed by rides.js
+export const RIDE_KINDS = new Set(['carousel', 'train', 'teacup', 'bumper']);
 // leaves and petals are thin sheets: draw both sides
-const TWO_SIDED = new Set(['maple', 'oak1', 'oak2', 'cherry', 'hydrangea', 'grass', 'flowerbush', 'fence', 'fountain']);
+const TWO_SIDED = new Set(['maple', 'oak1', 'oak2', 'cherry', 'hydrangea', 'grass', 'flowerbush', 'fence', 'fountain', 'palm', 'umbrella', 'cotton']);
 const NO_SHADOW = new Set(['grass', 'flowerbush']);
-export const PROP_CREDIT = 'Cây, ghế, cầu, đài phun nước, bồn hoa, xe bắp rang và đá tạo bằng Meshy (meshy.ai)';
+export const PROP_CREDIT = 'Cây, ghế, cầu, đài phun nước, bồn hoa, xe bắp rang, đá, ngựa gỗ xoay, tàu lượn, tách trà, xe điện đụng và các quầy hàng tạo bằng Meshy (meshy.ai)';
 
 export function havePropFiles() { return PROP_KINDS.every(k => PROP_FILES[k] && PROP_FILES[k].data); }
 
@@ -104,7 +108,7 @@ export function placeProps(models, spots, standY) {
   for (const s of spots) (by[s.k] ||= []).push(s);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
   for (const [k, list] of Object.entries(by)) {
-    const md = models[k]; if (!md) continue;
+    const md = models[k]; if (!md || RIDE_KINDS.has(k)) continue;
     const im = new THREE.InstancedMesh(md.geo, md.mat, list.length);
     list.forEach((s, i) => {
       // len/wid: stretched to a length (model x) and width (model z), its height kept in step with the width

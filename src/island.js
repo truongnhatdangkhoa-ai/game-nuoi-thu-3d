@@ -10,7 +10,7 @@ export const WATER_Y = -0.55;
 const wob = (a, seed) => 1 + 0.06 * Math.sin(3 * a + 0.4 + seed) + 0.04 * Math.sin(5 * a + 1.3 + seed * 2.1) + 0.025 * Math.sin(7 * a + 2.1 + seed * 3.7);
 export function edgeR(isl, a) { return isl.r * wob(a, isl.seed); }
 export function islandU(isl, x, z) { const dx = x - isl.x, dz = z - isl.z; return Math.hypot(dx, dz) / edgeR(isl, Math.atan2(dz, dx)); }
-const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // ground height from u: flat grass, a soft rounded edge, a sandy beach just above the water, then the sea floor
 export function groundY(u) {
   if (u <= 0.9) return 0;
@@ -20,14 +20,14 @@ export function groundY(u) {
 }
 
 // ---------- small value noise ----------
-function hash(x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
-function vnoise(x, y) {
+export function hash(x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+export function vnoise(x, y) {
   const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
   const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
   const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
-const fbm = (x, y) => vnoise(x, y) * 0.55 + vnoise(x * 2.1 + 5.2, y * 2.1 + 1.3) * 0.3 + vnoise(x * 4.3 + 9.1, y * 4.3 + 7.7) * 0.15;
+export const fbm = (x, y) => vnoise(x, y) * 0.55 + vnoise(x * 2.1 + 5.2, y * 2.1 + 1.3) * 0.3 + vnoise(x * 4.3 + 9.1, y * 4.3 + 7.7) * 0.15;
 
 // ---------- layout (world units; the pet stands about 1.15 tall, a door is about 2) ----------
 export const HOUSE = { x: 0, z: -12, w: 7, d: 5.4 };
@@ -51,6 +51,12 @@ for (const b of BRIDGES) {
   b.x0 = b.dx * r0; b.z0 = b.dz * r0; b.len = BRIDGE_LEN;
   b.gate = { x: b.x0 + b.dx * (BRIDGE_LEN - 0.6), z: b.z0 + b.dz * (BRIDGE_LEN - 0.6) };
 }
+// The amusement island is open: its bridge has no gate and lands on the park's beach (park.js builds it).
+const PB = BRIDGES.find(b => b.id === 'park'); PB.open = true;
+export const PARK = { x: 0, z: 0, r: 33, seed: 3.1 };
+PARK.z = PB.z0 + PB.len + edgeR(PARK, -Math.PI / 2) * 1.05;
+// park.js fills these: the park's own floor heights, where it can't be walked, and its solid things
+export const PARK_HOOK = { stand: null, walk: null, block: [] };
 // paths: polylines of [x, z], half width w
 export const PATHS = [
   { w: 0.85, pts: [[0, DOOR.z - 0.6], [0, -4], [0, PLAZA.z - PLAZA.r + 0.3]] },
@@ -129,20 +135,22 @@ export const PROP_SPOTS = (() => {
 export function onBridge(x, z) {
   for (const b of BRIDGES) {
     const px = x - b.x0, pz = z - b.z0, along = px * b.dx + pz * b.dz, side = -px * b.dz + pz * b.dx;
-    if (along > -2.5 && along < b.len - 1.1 && Math.abs(side) < BRIDGE_W / 2 - 0.25) return { b, along };
+    if (along > -2.5 && along < b.len + (b.open ? 2.5 : -1.1) && Math.abs(side) < BRIDGE_W / 2 - 0.25) return { b, along };
   }
   return null;
 }
 export function bridgeY(along) { const t = Math.min(1, Math.max(0, along / BRIDGE_LEN)); return -0.22 + Math.sin(t * Math.PI) * 0.35 + 0.02; }
 export function standY(x, z) {
   const br = onBridge(x, z);
-  const g = groundY(islandU(HOME, x, z));
-  if (br && br.along > 0) return Math.max(g, bridgeY(br.along));
+  const g = Math.max(groundY(islandU(HOME, x, z)), groundY(islandU(PARK, x, z)));
+  if (br && br.along > 0 && br.along < br.b.len) return Math.max(g, bridgeY(br.along));
   if (Math.hypot(x - GAZEBO.x, z - GAZEBO.z) < GAZEBO.r - 0.2) return 0.24;
+  if (z > 30 && PARK_HOOK.stand) { const h = PARK_HOOK.stand(x, z); if (h != null) return h; }
   return g;
 }
 export function walkable(x, z) {
   if (onBridge(x, z)) return true;
+  if (z > 30) return islandU(PARK, x, z) <= 1.1 && (!PARK_HOOK.walk || PARK_HOOK.walk(x, z));
   if (islandU(HOME, x, z) > 1.1) return false;
   const p = POND, e = ((x - p.x) / (p.rx + 0.25)) ** 2 + ((z - p.z) / (p.rz + 0.25)) ** 2;
   return e > 1;
@@ -162,7 +170,7 @@ export const BLOCK = [
   { x: ARCH.x - 1.55, z: ARCH.z, r: 0.25 }, { x: ARCH.x + 1.55, z: ARCH.z, r: 0.25 },
   // gazebo posts (the floor is open to walk on)
   ...[0, 1, 2, 3, 4].map(i => { const a = Math.PI / 2 + 0.52 + i * (Math.PI * 2 - 1.04) / 4; return { x: GAZEBO.x + Math.cos(a) * 2.45, z: GAZEBO.z + Math.sin(a) * 2.45, r: 0.2 }; }),
-  ...BRIDGES.map(b => ({ x: b.gate.x, z: b.gate.z, r: 0.9 })),
+  ...BRIDGES.filter(b => !b.open).map(b => ({ x: b.gate.x, z: b.gate.z, r: 0.9 })),
 ];
 // the scenery models that stand in the way
 for (const p of PROP_SPOTS) {
@@ -173,7 +181,7 @@ for (const p of PROP_SPOTS) {
   else if (p.k === 'flowerbush' || p.k === 'grass') { if (!BEDS.some(b => Math.hypot(p.x - b.x, p.z - b.z) < 1.2)) BLOCK.push({ x: p.x, z: p.z, r: 0.55 * (p.h / 0.7) }); }
 }
 export function blocked(x, z, pad = 0.35) {
-  for (const o of BLOCK) {
+  for (const o of z > 30 ? PARK_HOOK.block : BLOCK) {
     if (o.r != null) { const dx = x - o.x, dz = z - o.z, rr = o.r + pad; if (dx * dx + dz * dz < rr * rr) return true; }
     else if (Math.abs(x - o.x) < o.hw + pad && Math.abs(z - o.z) < o.hd + pad) return true;
   }
@@ -192,7 +200,7 @@ export function pathDist(x, z) {
   return d;
 }
 // cobbles: distance to the nearest and second nearest stone centre on a jittered grid
-function cobble(x, z, cell) {
+export function cobble(x, z, cell) {
   const gx = Math.floor(x / cell), gz = Math.floor(z / cell); let d1 = 9, d2 = 9, id = 0;
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
     const cx = gx + i, cz = gz + j, px = (cx + 0.15 + hash(cx, cz) * 0.7) * cell, pz = (cz + 0.15 + hash(cz + 31, cx + 7) * 0.7) * cell;
@@ -201,10 +209,10 @@ function cobble(x, z, cell) {
   }
   return { edge: d2 - d1, id };
 }
-const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const C = h => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255];
-const GRASS_A = C(0x63b83f), GRASS_B = C(0x8fd450), GRASS_C = C(0x4fa236), SAND = C(0xf5e0a6), SAND_W = C(0xd9be84), SOIL = C(0x8a5a36), SOIL_D = C(0x6a4228);
-const STONE = C(0xf0e2c2), STONE_B = C(0xe3cfa5), GROUT = C(0xb89c70), PLAZA_C = C(0xf4e9d2);
+export const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+export const C = h => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255];
+export const GRASS_A = C(0x63b83f), GRASS_B = C(0x8fd450), GRASS_C = C(0x4fa236), SAND = C(0xf5e0a6), SAND_W = C(0xd9be84), SOIL = C(0x8a5a36), SOIL_D = C(0x6a4228);
+export const STONE = C(0xf0e2c2), STONE_B = C(0xe3cfa5), GROUT = C(0xb89c70), PLAZA_C = C(0xf4e9d2);
 // One square picture covering [-half, half] around the island, RGBA bytes (in sRGB).
 export function groundPixels(N, half) {
   const out = new Uint8Array(N * N * 4);
@@ -259,10 +267,10 @@ export function groundPixels(N, half) {
 }
 
 // ---------- building blocks ----------
-function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+export function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
 // A disc-like height field around an island: polar rings out to 1.7 x its radius, vertex colours for the far islands.
-function islandGeo(THREE, isl, rings, segs, opt = {}) {
+export function islandGeo(THREE, isl, rings, segs, opt = {}) {
   const pos = [], uv = [], col = [], idx = [];
   const tOf = k => { const t = k / rings; return t < 0.55 ? t / 0.55 * 0.88 : 0.88 + (t - 0.55) / 0.45 * 0.82; };
   for (let k = 0; k <= rings; k++) {
@@ -273,7 +281,8 @@ function islandGeo(THREE, isl, rings, segs, opt = {}) {
       let y = groundY(u) * (opt.yk || 1);
       if (opt.hill) y += opt.hill(u, a, x, z);
       pos.push(x, y, z);
-      uv.push((x - (opt.half ? -opt.half : 0)) / ((opt.half || 1) * 2), (z - (opt.half ? -opt.half : 0)) / ((opt.half || 1) * 2));
+      const cx = opt.cx || 0, cz = opt.cz || 0;
+      uv.push((x - cx - (opt.half ? -opt.half : 0)) / ((opt.half || 1) * 2), (z - cz - (opt.half ? -opt.half : 0)) / ((opt.half || 1) * 2));
       if (opt.colour) { const c = opt.colour(u, a, y); col.push(c[0], c[1], c[2]); }
     }
   }
@@ -640,6 +649,7 @@ export function buildIsland(THREE, opt = {}) {
       }
     }
     });
+    if (b.open) continue;
     // closed gate and a sign
     const ga = BRIDGE_LEN - 0.6, gy = bridgeY(ga);
     for (const s of [-1, 1]) { mk(g, B(0.22, 2.2, 0.22), M.woodD, [s * (BRIDGE_W / 2 + 0.15), gy + 0.9, ga]); mk(g, Co(0.2, 0.3, 4), M.roof, [s * (BRIDGE_W / 2 + 0.15), gy + 2.15, ga], [0, Math.PI / 4, 0]); }
@@ -656,7 +666,6 @@ export function buildIsland(THREE, opt = {}) {
   const FAR = [
     { id: 'farm', x: -88, z: 6, r: 22, seed: 1.3, look: 'farm' },
     { id: 'beach', x: 92, z: -4, r: 20, seed: 2.2, look: 'beach' },
-    { id: 'park', x: 8, z: 96, r: 21, seed: 3.1, look: 'park' },
     { id: 'snow', x: -62, z: -86, r: 24, seed: 4.4, look: 'snow' },
     { id: 'lava', x: 74, z: -80, r: 19, seed: 5.6, look: 'lava' },
     { id: 'forest', x: -78, z: 78, r: 22, seed: 6.8, look: 'forest' },

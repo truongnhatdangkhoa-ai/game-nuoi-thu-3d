@@ -110,6 +110,11 @@ body.no3d .bubble { display: none !important; }
 .need .bar { flex: 1; height: 16u; }
 
 /* care buttons: big round buttons, bottom right */
+.ridebtn { position: absolute; left: 50%; bottom: 330u; transform: translateX(-50%); padding: 22u 54u; border: 6u solid #fff; border-radius: 80u; font: 900 44u/1 Nunito, system-ui, sans-serif; color: #fff; background: linear-gradient(#ff8db8, #ff4f8a); box-shadow: 0 8u 0 #c2306a, 0 14u 26u rgba(0,0,0,.25); animation: ridePulse 1.4s ease-in-out infinite; white-space: nowrap; }
+.ridebtn.off { background: linear-gradient(#7fd3ff, #2f9be0); box-shadow: 0 8u 0 #1f6fa8, 0 14u 26u rgba(0,0,0,.25); animation: none; }
+.ridebtn.hidden { display: none; }
+.ridebtn:active { transform: translateX(-50%) translateY(5u); box-shadow: 0 3u 0 #c2306a; }
+@keyframes ridePulse { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.06); } }
 .actions { position: absolute; right: 168u; bottom: 30u; display: flex; gap: 16u; align-items: flex-end; }
 .abtn { position: relative; width: 128u; display: grid; justify-items: center; transition: transform .1s; }
 .abc { width: 122u; height: 122u; border-radius: 50%; display: grid; place-items: center; border: 6u solid #fff; box-shadow: 0 6u 0 rgba(0,0,0,.2), 0 10u 18u rgba(0,0,0,.22); }
@@ -270,6 +275,7 @@ h4.lose { color: #a83a2a; font-size: 40u; }
   .hbar > svg { width: 17u; height: 17u; margin-right: -6u; } .hbar .bar { height: 11u; } .hbar .bar em { font-size: 8u; }
   .needs { gap: 6u; } .need { gap: 3u; } .need > svg { width: 15u; height: 15u; } .need .bar { height: 8u; }
   .actions { right: 66u; bottom: 8u; gap: 6u; }
+  .ridebtn { bottom: 118u; padding: 9u 24u; border-width: 3u; font-size: 20u; box-shadow: 0 4u 0 #c2306a, 0 6u 12u rgba(0,0,0,.25); }
   .abtn { width: 54u; }
   .abc { width: 52u; height: 52u; border-width: 2.5u; box-shadow: 0 3u 0 rgba(0,0,0,.2), 0 4u 8u rgba(0,0,0,.22); }
   .abc img { width: 38u; height: 38u; }
@@ -358,6 +364,7 @@ h4.lose { color: #a83a2a; font-size: 40u; }
   .hbar > svg { width: 18u; height: 18u; margin-right: -6u; } .hbar .bar { height: 12u; } .hbar .bar em { font-size: 8u; }
   .needs { grid-column: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4u 8u; } .need { gap: 3u; } .need > svg { width: 16u; height: 16u; } .need .bar { height: 8u; }
   .actions { left: 8u; right: 8u; bottom: 10u; gap: 4u; justify-content: space-between; }
+  .ridebtn { bottom: 250u; padding: 10u 26u; border-width: 3u; font-size: 22u; box-shadow: 0 4u 0 #c2306a, 0 6u 12u rgba(0,0,0,.25); }
   .abtn { width: 76u; }
   .abc { width: 66u; height: 66u; border-width: 3u; box-shadow: 0 3u 0 rgba(0,0,0,.2), 0 5u 8u rgba(0,0,0,.22); }
   .abc img { width: 48u; height: 48u; }

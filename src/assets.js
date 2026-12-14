@@ -71,6 +71,30 @@ import prop_fountain from '../assets/props/fountain.glb';
 import ptex_fountain from '../assets/props/fountain.jpg';
 import prop_rock from '../assets/props/rock.glb';
 import ptex_rock from '../assets/props/rock.jpg';
+import prop_ticket from '../assets/props/ticket.glb';
+import ptex_ticket from '../assets/props/ticket.jpg';
+import prop_icecream from '../assets/props/icecream.glb';
+import ptex_icecream from '../assets/props/icecream.jpg';
+import prop_cotton from '../assets/props/cotton.glb';
+import ptex_cotton from '../assets/props/cotton.jpg';
+import prop_umbrella from '../assets/props/umbrella.glb';
+import ptex_umbrella from '../assets/props/umbrella.jpg';
+import prop_plamp from '../assets/props/plamp.glb';
+import ptex_plamp from '../assets/props/plamp.jpg';
+import prop_palm from '../assets/props/palm.glb';
+import ptex_palm from '../assets/props/palm.jpg';
+import prop_cupcake from '../assets/props/cupcake.glb';
+import ptex_cupcake from '../assets/props/cupcake.jpg';
+import prop_lounger from '../assets/props/lounger.glb';
+import ptex_lounger from '../assets/props/lounger.jpg';
+import prop_carousel from '../assets/props/carousel.glb';
+import ptex_carousel from '../assets/props/carousel.jpg';
+import prop_train from '../assets/props/train.glb';
+import ptex_train from '../assets/props/train.jpg';
+import prop_teacup from '../assets/props/teacup.glb';
+import ptex_teacup from '../assets/props/teacup.jpg';
+import prop_bumper from '../assets/props/bumper.glb';
+import ptex_bumper from '../assets/props/bumper.jpg';
 import ic_bath from '../assets/icons/bath.png';
 import ic_apple from '../assets/icons/apple.png';
 import ic_orange from '../assets/icons/orange.png';
@@ -133,6 +157,18 @@ Object.assign(PROP_FILES, {
   bench1: { data: prop_bench1, tex: ptex_bench1 },
   fountain: { data: prop_fountain, tex: ptex_fountain },
   rock: { data: prop_rock, tex: ptex_rock },
+  ticket: { data: prop_ticket, tex: ptex_ticket },
+  icecream: { data: prop_icecream, tex: ptex_icecream },
+  cotton: { data: prop_cotton, tex: ptex_cotton },
+  umbrella: { data: prop_umbrella, tex: ptex_umbrella },
+  plamp: { data: prop_plamp, tex: ptex_plamp },
+  palm: { data: prop_palm, tex: ptex_palm },
+  cupcake: { data: prop_cupcake, tex: ptex_cupcake },
+  lounger: { data: prop_lounger, tex: ptex_lounger },
+  carousel: { data: prop_carousel, tex: ptex_carousel },
+  train: { data: prop_train, tex: ptex_train },
+  teacup: { data: prop_teacup, tex: ptex_teacup },
+  bumper: { data: prop_bumper, tex: ptex_bumper },
 });
 
 // butterflies

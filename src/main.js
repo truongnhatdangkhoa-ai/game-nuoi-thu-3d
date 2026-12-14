@@ -54,6 +54,7 @@ function init3D() {
     renderer = makeRenderer(canvas, low);
     stage = new Stage(renderer, { low });
     stage.onModelError = (id, e) => ui.toast(`Chưa tải được mô hình 3D của bé, đang dùng hình dự phòng (${String(e && e.message || e).slice(0, 80)})`);
+    stage.onRide = (r, on) => { if (on && r.id === 'bumper') ui.toast('Kéo cần điều khiển để lái xe, đụng xe khác cho vui nhé', 'good'); if (on && r.id === 'coaster') ui.toast('Giữ chặt nhé, tàu chạy đây!', 'good'); };
     stage.onGate = b => { ui.toast(`${b.name} sắp mở, bạn chờ nhé`); sfx('click'); };
     stage.setPet(state.active, G.activePet(state));
     bindCanvas();
@@ -105,6 +106,7 @@ addEventListener('keydown', e => {
   if (!stage || ui.modal || typing(e)) return;
   const Z = { Equal: 0.85, NumpadAdd: 0.85, Minus: 1.18, NumpadSubtract: 1.18 }[e.code];
   if (Z) { e.preventDefault(); stage.zoom(Z); return; }
+  if ((e.code === 'Space' || e.code === 'Enter') && stage.rideHint()) { e.preventDefault(); if (!e.repeat) H.ride(); return; }
   const k = KEYS[e.code]; if (!k) return;
   e.preventDefault();
   if (!k.startsWith('turn') && G.isSleeping(state, now())) return;
@@ -219,6 +221,7 @@ function persist() {
 const H = {
   zoom: a => { if (stage) { stage.zoom(a === 'in' ? 0.75 : 1.33); sfx('click'); } },
   turn: a => { if (stage) { stage.turn(a === 'l' ? Math.PI / 4 : -Math.PI / 4); sfx('click'); } },
+  ride: () => { if (!stage) return; if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ, chờ bé dậy rồi đi chơi nhé'); return; } stage.ridePress(); sfx('click'); },
   home: () => { if (!stage) return; if (G.isSleeping(state, now())) { ui.toast('Bé đang ngủ ở đây rồi'); return; } stage.walkHome(); ui.toast('Bé đang về sân trước nhà', 'good'); sfx('click'); },
   open: a => { ui.open(a); sfx('click'); },
   dev: a => { const msg = devRun(state, a, now()); G.tick(state, now()); afterChange(); ui.toast(msg, 'good'); sfx('coin'); ui.renderModal(true); }, // TEST:
@@ -297,6 +300,7 @@ function frame(t) {
   if (!stage) return;
   stage.update(dt);
   stage.render();
+  ui.setRide(ui.modal ? null : stage.rideHint());
   // keep the mood bubble above the pet's head
   stage.headAnchor(head);
   head.project(stage.camera);
