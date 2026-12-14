@@ -1,7 +1,7 @@
 // Live 3D stage: the home island, its sea and sky, the pet, how it walks and the camera that follows it.
 import * as THREE from 'three';
 import { buildIsland, HOME, WATER_Y, BRIDGES, walkable, blocked, standY, onBridge, islandU, PROP_SPOTS } from './island.js';
-import { havePropFiles, loadPropModels, placeProps } from './props.js';
+import { havePropFiles, loadPropModels, placeProps, PROP_FLOW } from './props.js';
 import { FLYER_FILES, loadButterflies, makeFlight, stepFlight } from './butterflies.js';
 import { buildPet, PETS } from './pets.js';
 import { mergeStatic, occPatch, OCC, makeTextures, FALLBACK, buildProps } from './util3d.js';
@@ -184,8 +184,20 @@ export class Stage {
     try {
       if (!this.loader) this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
       const g = placeProps(await loadPropModels(this.loader), PROP_SPOTS, standY);
+      PROP_FLOW.c.value.set(FOUNTAIN.x, FOUNTAIN.z); this.fountainY = standY(FOUNTAIN.x, FOUNTAIN.z);
       ud.live.add(g); occPatch(g, []); this.propGroup = g;
     } catch (e) { console.warn('Không tải được cảnh vật', e); occPatch(ud.fallback(), []); }
+  }
+  // little splashes where the fountain model's falls land: 3 falls into the pool, 6 spouts into the top bowl
+  // (angles in degrees round the middle, read off the model as it stands)
+  splashFountain(dt) {
+    if (Math.random() > dt * (this.low ? 10 : 22)) return;
+    const top = Math.random() < 0.5, list = top ? FALLS_TOP : FALLS_POOL;
+    const a = (list[Math.floor(Math.random() * list.length)] + (Math.random() - 0.5) * 10) * Math.PI / 180;
+    const r = top ? 0.6 + Math.random() * 0.08 : 1.05 + Math.random() * 0.15, y = this.fountainY + (top ? 1.34 : 0.55);
+    const out = 0.25 + Math.random() * 0.35, side = (Math.random() - 0.5) * 0.5;
+    const c = Math.cos(a), s = Math.sin(a);
+    this.spawn('drop', new THREE.Vector3(FOUNTAIN.x + c * r, y, FOUNTAIN.z + s * r), new THREE.Vector3(c * out - s * side, 0.7 + Math.random() * 0.8, s * out + c * side), 0.45, 0.07 + Math.random() * 0.05, true);
   }
   // butterflies that visit the flowers
   async loadFlyers() {
@@ -561,7 +573,9 @@ export class Stage {
     // smoke from the chimney
     if (Math.random() < dt * 2.2) this.spawn('puff', this.chimney.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.2, 0, (Math.random() - 0.5) * 0.2)), new THREE.Vector3(0.25 + Math.random() * 0.15, 0.7, -0.1), 3.2, 0.6 + Math.random() * 0.4, true);
     // the fountain splashes
-    if (Math.random() < dt * 14) { const a = Math.random() * 6.28; this.spawn('drop', new THREE.Vector3(Math.cos(a) * 0.15, 3.3, 1.5 + Math.sin(a) * 0.15), new THREE.Vector3(Math.cos(a) * 0.9, 1.6 + Math.random(), Math.sin(a) * 0.9), 0.9, 0.12, true); }
+    PROP_FLOW.t.value = t;
+    if (this.propGroup) this.splashFountain(dt);
+    else if (Math.random() < dt * 14) { const a = Math.random() * 6.28; this.spawn('drop', new THREE.Vector3(Math.cos(a) * 0.15, 3.3, 1.5 + Math.sin(a) * 0.15), new THREE.Vector3(Math.cos(a) * 0.9, 1.6 + Math.random(), Math.sin(a) * 0.9), 0.9, 0.12, true); }
     this.updateOcc();
     if (this.mixer) this.mixer.update(dt);
     this.animatePet(dt, t);
@@ -726,6 +740,7 @@ async function loadTex(t) {
 
 // the girl walks at a child's pace; the pet keeps up with her
 const PLAYER_SPEED = 2.6, PET_FOLLOW_SPEED = 3.2;
+const FALLS_POOL = [68, 178, 296], FALLS_TOP = [5, 80, 135, 175, 210, 285];
 
 export function makeRenderer(canvas, low) {
   const r = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });

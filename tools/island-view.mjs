@@ -35,6 +35,7 @@ if (want('bridgeE')) look('bridgeE', [26, 3.5, -6], [28, 0, 1]);
 if (want('pond')) look('pond', [5, 5, 4], [11.5, 0, 10.5]);
 if (want('path')) look('path', [4, 3, -1], [0, 0.6, -6]);
 if (want('beach')) look('beach', [6, 3, 26], [-4, 0, 18]);
+if (want('fountain')) { look('fountain', [3.2, 2.6, 6.2], [0, 1.0, 1.5]); run(6); look('fountain2', [3.2, 2.6, 6.2], [0, 1.0, 1.5]); }
 if (want('back')) { st.yawT = st.yaw = Math.PI; run(3); shot('back'); }
 if (want('walk')) {
   st.yawT = st.yaw = 0; st.walkPath(12, 4); let n = 0; while ((st.walk.target || st.walk.path.length) && n < 600) { st.update(1 / 30); n++; }

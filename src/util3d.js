@@ -36,7 +36,10 @@ export const OCC = { uOccCam: { value: new THREE.Vector3() }, uOccPet: { value: 
 function occPatchMat(mat) {
   if (!mat || mat.userData.occ || !(mat.isMeshStandardMaterial || mat.isMeshLambertMaterial || mat.isMeshPhongMaterial || mat.isMeshBasicMaterial || mat.isMeshToonMaterial)) return;
   mat.userData.occ = true;
-  mat.onBeforeCompile = sh => {
+  // a material may already change its shader (the fountain's flowing water): keep that and add to it
+  const before = mat.onBeforeCompile, beforeKey = mat.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? mat.customProgramCacheKey() : '';
+  mat.onBeforeCompile = (sh, r) => {
+    if (before !== THREE.Material.prototype.onBeforeCompile) before(sh, r);
     Object.assign(sh.uniforms, OCC);
     sh.vertexShader = 'varying vec3 vOccWp;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       vec4 occP = vec4(transformed, 1.0);
@@ -57,7 +60,7 @@ function occPatchMat(mat) {
         }
       }`);
   };
-  mat.customProgramCacheKey = () => 'occ';
+  mat.customProgramCacheKey = () => 'occ' + beforeKey;
   mat.needsUpdate = true;
 }
 export function occPatch(root, skip) {

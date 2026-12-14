@@ -61,9 +61,40 @@ export async function loadPropModels(loader) {
     const [gltf, tex] = await Promise.all([parse(loader, f.data), loadTexture(f.tex)]);
     const geo = plainGeometry(gltf.scene);
     const mat = new THREE.MeshStandardMaterial({ map: tex, color: tex ? 0xffffff : 0xb8c8a0, roughness: 0.85, metalness: 0, side: TWO_SIDED.has(k) ? THREE.DoubleSide : THREE.FrontSide });
+    if (k === 'fountain') flowingWater(mat);
     out[k] = { geo, mat, size: geo.boundingBox.getSize(new THREE.Vector3()), deck: k.startsWith('bridge') ? deckTop(geo) : 0 };
   }));
   return out;
+}
+
+// The fountain's water flows: its blue parts get foam streaks running down the falls and rings spreading on the pools.
+// stage.js moves t on and sets c to the fountain's middle.
+export const PROP_FLOW = { t: { value: 0 }, c: { value: new THREE.Vector2() } };
+function flowingWater(mat) {
+  mat.customProgramCacheKey = () => 'fountain-flow';
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uFlowT = PROP_FLOW.t; sh.uniforms.uFlowC = PROP_FLOW.c;
+    sh.vertexShader = 'varying vec3 vFlowW;\nvarying float vFlowNy;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 fwp = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        fwp = instanceMatrix * fwp;
+      #endif
+      vFlowW = (modelMatrix * fwp).xyz; vFlowNy = normalize(objectNormal).y;`);
+    sh.fragmentShader = 'uniform float uFlowT;\nuniform vec2 uFlowC;\nvarying vec3 vFlowW;\nvarying float vFlowNy;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      {
+        float wat = smoothstep(0.12, 0.3, diffuseColor.b - diffuseColor.r) * step(0.3, diffuseColor.b);
+        if (wat > 0.0) {
+          vec2 d = vFlowW.xz - uFlowC; float r = length(d), ang = atan(d.y, d.x);
+          float side = 1.0 - smoothstep(0.45, 0.8, abs(vFlowNy));
+          float fall = pow(0.5 + 0.5 * sin((vFlowW.y + uFlowT * 1.8) * 15.0 + sin(ang * 31.0) * 2.0), 5.0);
+          float threads = 0.5 + 0.5 * sin(ang * 61.0 + vFlowW.y * 2.0);
+          float ring = pow(0.5 + 0.5 * sin(r * 20.0 - uFlowT * 3.0 + sin(ang * 7.0) * 0.7), 9.0);
+          float glint = pow(max(0.0, sin(vFlowW.x * 11.0 + uFlowT * 1.3) * sin(vFlowW.z * 13.0 - uFlowT * 1.1)), 3.0);
+          float foam = side * (fall * 0.6 + threads * 0.1) + (1.0 - side) * (ring * 0.4 + glint * 0.3);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.97, 1.0), clamp(wat * foam, 0.0, 0.85));
+        }
+      }`);
+  };
 }
 
 // Place every spot: one InstancedMesh per kind. standY(x, z) gives the ground height.
