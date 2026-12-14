@@ -290,7 +290,7 @@ export function poseRig(rig, s) {
     tailY = tailY * (1 - a) + Math.sin(ph - 0.8) * 0.3 * a;
   } else if (s.walk || s.climb) {
     const a = s.climb ? 1 : (s.walkAmt ?? 1);
-    step(s.walkPh, (s.climb ? 0.55 : 0.48) * a, (s.climb ? 0.09 : 0.06) * a);
+    step(s.walkPh, (s.climb ? 0.55 : s.stepAmp ?? 0.48) * a, (s.climb ? 0.09 : s.stepLift ?? 0.06) * a);
     // the ears and tail bounce a beat behind the steps
     hx += 0.05 * a; earL += Math.sin(s.walkPh * 2 - 0.6) * 0.1 * a; earR -= Math.sin(s.walkPh * 2 - 0.6) * 0.1 * a;
     tailY = tailY * (1 - a) + Math.sin(s.walkPh - 0.8) * 0.28 * a;
@@ -319,4 +319,6 @@ export function poseRig(rig, s) {
   B.legL.rotation.x = legL; B.legR.rotation.x = legR; B.legL.position.y += liftL; B.legR.position.y += liftR;
   if (quadLift) { B.armL.position.y += quadLift[0]; B.armR.position.y += quadLift[1]; }
   B.tail.rotation.set(0, tailY, 0);
+  // a person's shoulders turn against the hips as the arms swing
+  if (s.twist && s.walk) B.body.rotation.y = -Math.sin(s.walkPh) * s.twist;
 }

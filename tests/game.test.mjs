@@ -214,3 +214,10 @@ test('an old save gets the orchard and the flower garden', () => {
   const m = G.migrate(JSON.parse(JSON.stringify(s)), T0);
   assert.deepEqual(m.garden, { trees: {}, beds: {} });
 });
+
+test('every pet but the starter has a shop price', async () => {
+  const { PETS } = await import('../src/pets.js');
+  const { PET_PRICES } = await import('../src/data.js');
+  const s = G.newState(0);
+  for (const p of PETS) if (!s.pets[p.id]) assert.ok(PET_PRICES[p.id], `${p.id} has no price`);
+});

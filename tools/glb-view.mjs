@@ -18,7 +18,7 @@ export async function loadGlb(file, rawTex, size) {
   if (rawTex) {
     const t = new THREE.DataTexture(new Uint8Array(fs.readFileSync(rawTex)), size, size, THREE.RGBAFormat);
     t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
-    gltf.scene.traverse(o => { if (o.isMesh) { o.material.map = t; o.material.needsUpdate = true; } });
+    gltf.scene.traverse(o => { if (o.isMesh) { o.material.map = t; if (process.env.FLAT) { o.material.metalness = 0; o.material.roughness = 0.85; o.material.side = THREE.DoubleSide; } o.material.needsUpdate = true; } });
   }
   return gltf;
 }

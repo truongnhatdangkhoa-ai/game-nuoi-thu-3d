@@ -162,6 +162,7 @@ export class Stage {
       this.player = new THREE.Group(); this.player.position.set(START.x - 0.8, 0, START.z + 1.2); scene.add(this.player);
       this.playerBody = new THREE.Group(); this.player.add(this.playerBody);
       this.playerReady = this.loadPlayer();
+      this.walk.speed = PLAYER_SPEED; this.pph = 0; this.pdist = 0;
     }
     this.nav = makeNav({ minX: -40, maxX: 40, minZ: -40, maxZ: 40 }, (x, z) => !walkable(x, z) || blocked(x, z, 0.3));
     // camera: turns round the pet (yaw), tilts (pitch) and moves in and out (dist)
@@ -285,6 +286,8 @@ export class Stage {
       box.setFromObject(model); model.position.y -= box.min.y;
       model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       this.playerBody.add(model);
+      // leg length in the world, from the hip to the ground, so each step covers the ground it should
+      const sc = M.height / (size.y || 1); this.pleg = (M.rig.legs.hip[1] - M.rig.ground) * sc;
     } catch (e) { console.warn('Không tải được nhân vật', e); }
   }
   // who the camera follows and the stick moves: the girl when there is one, else the pet
@@ -493,7 +496,7 @@ export class Stage {
     // a long way behind (a gate, a jump of the camera): it catches up at once
     if (!busy && !this.sleeping && d > 9) { pen.x = tx; pen.z = tz; pen.y = standY(tx, tz); f.v = 0; this.camPiv.copy(P); return; }
     if (d > 0.9) f.go = true; else if (d < 0.3 || toGirl < 0.75) f.go = false;
-    const sp = busy || this.sleeping || !f.go ? 0 : Math.min(1.25, d / 1.2);
+    const sp = busy || this.sleeping || !f.go ? 0 : Math.min(1, 0.35 + d / 1.6);
     let want = null, diff = 0;
     if (sp > 0) want = Math.atan2(dx, dz);
     else if (!busy && !this.sleeping && toGirl > 0.4) want = Math.atan2(P.x - pen.x, P.z - pen.z);
@@ -510,7 +513,7 @@ export class Stage {
     if (f.v < 0.004 && goal === 0) f.v = 0;
     f.acc += ((f.v - vOld) / Math.max(dt, 1e-3) - f.acc) * Math.min(1, dt * 6);
     if (f.v > 0.001) {
-      const step = this.walk.speed * f.v * dt, hx = Math.sin(f.face), hz = Math.cos(f.face);
+      const step = PET_FOLLOW_SPEED * f.v * dt, hx = Math.sin(f.face), hz = Math.cos(f.face);
       let nx = pen.x + hx * step, nz = pen.z + hz * step;
       if (!ok(nx, nz)) { if (ok(nx, pen.z)) nz = pen.z; else if (ok(pen.x, nz)) nx = pen.x; else { nx = pen.x; nz = pen.z; } }
       const moved = Math.hypot(nx - pen.x, nz - pen.z);
@@ -527,11 +530,20 @@ export class Stage {
   // the girl's arms and legs swing with the ground she covers
   animatePlayer(dt, t) {
     if (!this.prig) return;
-    const w = this.walk, amt = Math.min(1, w.v * 1.6 + Math.abs(w.turn) * 0.08), ease = amt * amt * (3 - 2 * amt);
-    const ph = w.dist / 1.1 * Math.PI * 2, bob = (1 - Math.cos(ph * 2)) / 2;
-    const b = this.playerBody; b.position.y = bob * 0.035 * ease;
-    b.rotation.set(0.04 * ease, 0, Math.sin(ph) * 0.025 * ease - Math.max(-0.12, Math.min(0.12, w.turn * w.v * 0.04)));
-    poseRig(this.prig, { t, dt, walk: ease > 0.01, walkAmt: ease, walkPh: ph, hopAir: 0.7, turn: w.turn, climb: false, ride: null, swim: false, rowPh: 0, board: null, draw: 0, fishing: null, kind: null, ft: 0, p: 0, sleeping: false, sad: false, happy: false });
+    const w = this.walk, amt = Math.min(1, w.v * 1.8 + Math.abs(w.turn) * 0.08), ease = amt * amt * (3 - 2 * amt);
+    // longer steps the faster she goes; the step length follows the swing of the legs, so the feet don't slide
+    const amp = 0.36 + 0.2 * w.v, stride = Math.max(0.5, 4 * (this.pleg || 0.55) * Math.sin(amp) * 0.92);
+    const moved = w.dist - this.pdist; this.pdist = w.dist;
+    this.pph += Math.max(0, Math.min(1, moved)) / stride * Math.PI * 2;
+    // standing still, the feet come back together on the next step
+    if (ease < 0.02) { const k = Math.round(this.pph / Math.PI) * Math.PI; this.pph += (k - this.pph) * Math.min(1, dt * 6); }
+    const ph = this.pph;
+    // highest as one foot passes the other, lowest with both feet down
+    const up = (1 + Math.cos(ph * 2)) / 2;
+    const b = this.playerBody; b.position.y = (up - 0.5) * 0.045 * ease + 0.02 * ease;
+    b.rotation.set((0.03 + 0.05 * w.v + Math.max(-0.04, Math.min(0.06, w.acc * 0.02))) * ease, 0,
+      Math.sin(ph) * 0.03 * ease - Math.max(-0.12, Math.min(0.12, w.turn * w.v * 0.04)));
+    poseRig(this.prig, { t, dt, walk: ease > 0.01, walkAmt: ease, walkPh: ph, stepAmp: amp, stepLift: 0.05 + 0.04 * w.v, twist: 0.1, hopAir: 0.7, turn: w.turn, climb: false, ride: null, swim: false, rowPh: 0, board: null, draw: 0, fishing: null, kind: null, ft: 0, p: 0, sleeping: false, sad: false, happy: false });
   }
 
   // ---------- each frame ----------
@@ -664,7 +676,7 @@ export class Stage {
         root.scale.set(1 + land * 0.04 * ease, 1 - land * 0.06 * ease + air * 0.03 * ease, 1 + land * 0.04 * ease);
       } else {
         // two small dips per stride, one as each foot takes the weight
-        const bob = (1 - Math.cos(ph * 2)) / 2;
+        const bob = (1 + Math.cos(ph * 2)) / 2; // up as the feet pass, down with both feet planted
         root.position.y += bob * 0.07 * ease;
         root.rotation.z += Math.sin(ph) * 0.035 * ease;
         root.rotation.x += (0.05 + Math.max(-0.05, Math.min(0.08, w.acc * 0.03))) * ease;
@@ -711,6 +723,9 @@ async function loadTex(t) {
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   return tex;
 }
+
+// the girl walks at a child's pace; the pet keeps up with her
+const PLAYER_SPEED = 2.6, PET_FOLLOW_SPEED = 3.2;
 
 export function makeRenderer(canvas, low) {
   const r = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });

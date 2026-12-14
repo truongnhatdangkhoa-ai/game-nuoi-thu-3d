@@ -102,7 +102,7 @@ export const PLAYER_MODEL = {
   data: null, texture: null, height: 1.75,
   credit: 'Mô hình cô bé tạo bằng Meshy (meshy.ai), giấy phép CC BY 4.0',
   rig: {
-    ground: -0.95, body: [0, -0.3, 0], armDrop: 0.22,
+    ground: -0.95, body: [0, -0.3, 0], armDrop: 0.36,
     head: [0, 0.1, 0.0], neck: [0.06, 0.17], headCenter: [0, 0.55, 0.0],
     // no ears or tail: the ear region sits far away so nothing is tied to it
     ears: { at: [4, 4, 4], pivot: [0.1, 0.6, 0], r0: 0.01, r1: 0.02, h0: 0, h1: 0.01 },

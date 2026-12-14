@@ -78,6 +78,7 @@ export const PLOT_COUNT = PLOT_PRICES.length;
 export const PET_PRICES = {
   fire: { gold: 3000 }, leaf: { gold: 3000 }, panda: { gold: 6000 }, bunny: { gold: 6000 },
   sky: { gems: 80 }, dragon: { gems: 150 }, gold: { gems: 300 }, hamster: { gold: 2500 },
+  pinkcat: { gold: 4000 }, blackcat: { gold: 4500 }, fox: { gems: 120 },
 };
 
 export const EXCHANGE = { gold: 1000, gems: 10 };
