@@ -33,7 +33,7 @@ const fbm = (x, y) => vnoise(x, y) * 0.55 + vnoise(x * 2.1 + 5.2, y * 2.1 + 1.3)
 export const HOUSE = { x: 0, z: -12, w: 7, d: 5.4 };
 export const DOOR = { x: 0, z: HOUSE.z + HOUSE.d / 2 + 1.9 };
 export const PLAZA = { x: 0, z: 1.5, r: 4.4 };
-export const FOUNTAIN = { x: 0, z: 1.5, r: 2.0 };
+export const FOUNTAIN = { x: 0, z: 1.5, r: 2.1 };
 export const WINDMILL = { x: 13.5, z: -9.5, r: 2.0 };
 export const GAZEBO = { x: -12.5, z: 7.5, r: 2.9 };
 export const KENNEL = { x: -6.2, z: -9.2, ry: 0.35 };
@@ -80,6 +80,51 @@ export const BENCHES = [0.95, 2.2, 4.1, 5.35].map(a => ({ x: PLAZA.x + Math.cos(
 export const LAMPS = [[-1.5, -5.2], [1.5, -5.2], [-1.6, 8.6], [1.9, 15.2], [-1.4, 19.8], [7, 3.9], [13, 2.2], [-7, -0.8], [-13.5, 3.2], [3.9, -8.9], [9.5, -6.9]];
 export const ARCH = { x: 1.25, z: 16.2, ry: -0.17 };
 
+// bushes round the edge and by the house: [x, z, size, flower colour or null]
+export const BUSHES = [[-4.3, -9.4, 0.9, 0xff6f91], [4.3, -9.4, 0.9, 0xffffff], [-3.6, -14.8, 1, null], [3.6, -14.9, 1, null], [-8.0, -11.5, 0.9, 0xffd23f], [8.0, -11.6, 0.9, null],
+  [-20, 3, 1, null], [20.5, 1.5, 0.9, 0xff6f91], [-9, 19.5, 1, null], [10.5, 18.5, 0.9, 0xffffff], [16, -12.5, 0.9, null], [-17.5, -9.5, 1, 0xff6f91], [2.8, 21.5, 0.8, null],
+  [8.6, 8.5, 0.7, null], [14.6, 12.5, 0.7, 0xff6f91], [-12.5, -3.5, 0.8, null]];
+export const POPCORN = { x: 3.4, z: 9.0, ry: -Math.PI / 2 };
+export const POND_BRIDGE = { x: POND.x, z: POND.z, len: 5.8 };
+export const ROCKS = [[15.9, 7.6, 1.5, 0.4], [-14.6, -4.4, 1.3, 2.1], [10.0, -11.6, 1.6, 4.0], [-10.4, 13.6, 1.4, 1.0], [17.2, 9.0, 0.9, 5.2]];
+// Spots for the hand-made scenery models (see props.js). Each is { k: model, x, z, ry, h or w, y?, rz? }.
+export const PROP_SPOTS = (() => {
+  const out = [], rnd = rng(19), round = ['maple', 'oak1', 'oak2'];
+  let ri = 0;
+  for (const [x, z, k, s] of TREES) {
+    if (k === 'round') out.push({ k: round[ri++ % 3], x, z, ry: rnd() * 6.28, h: 4.9 * s });
+    else if (k === 'cherry') out.push({ k: 'cherry', x, z, ry: rnd() * 6.28, h: 4.0 * s });
+  }
+  BENCHES.forEach((b, i) => out.push({ k: i % 2 ? 'bench1' : 'bench0', x: b.x, z: b.z, ry: b.ry, w: 1.8 }));
+  out.push({ k: 'fountain', x: FOUNTAIN.x, z: FOUNTAIN.z, ry: Math.PI / 2, w: 4.4 });
+  for (const b of BEDS) if (b.fence && !b.veg) {
+    const c = Math.cos(b.ry || 0), sn = Math.sin(b.ry || 0);
+    out.push({ k: 'hydrangea', x: b.x, z: b.z, ry: rnd() * 6.28, h: 1.25 });
+    for (const d of [-0.82, 0.82]) out.push({ k: 'flowerbush', x: b.x + c * d, z: b.z + sn * d, ry: rnd() * 6.28, h: 0.5 });
+  }
+  for (const [x, z, s, f] of BUSHES) out.push(f != null ? { k: 'flowerbush', x, z, ry: rnd() * 6.28, h: 0.85 * s } : { k: 'grass', x, z, ry: rnd() * 6.28, h: 0.62 * s });
+  // flower planters along both sides of the house path and the south path
+  const planter = (x, z, dx, dz) => out.push({ k: 'fence', x, z, ry: Math.atan2(-dz, dx), w: 2.0, planter: true });
+  for (const z of [-7.0, -3.9]) for (const sx of [-1, 1]) planter(sx * 1.75, z, 0, 1);
+  const southX = z => 0.3 + (z - 9) / 6 * 1.1;
+  for (const z of [10.6, 12.9]) for (const sx of [-1, 1]) planter(southX(z) + sx * 1.75, z, 1.1 / 6, 1);
+  out.push({ k: 'popcorn', x: POPCORN.x, z: POPCORN.z, ry: POPCORN.ry, h: 1.9 });
+  out.push({ k: 'bridge1', x: POND_BRIDGE.x, z: POND_BRIDGE.z, ry: Math.PI / 2, w: POND_BRIDGE.len, y: -0.05 });
+  for (const [x, z, w, ry] of ROCKS) out.push({ k: 'rock', x, z, ry, w });
+  // the beach: rocks round the shore
+  for (let i = 0; i < 24; i++) {
+    const a = rnd() * 6.28, u = 1.03 + rnd() * 0.12, r = edgeR(HOME, a) * u;
+    if (BRIDGES.some(b => Math.abs(Math.atan2(Math.sin(a - b.a), Math.cos(a - b.a))) < 0.2)) continue;
+    out.push({ k: 'rock', x: Math.cos(a) * r, z: Math.sin(a) * r, y: groundY(u) - 0.05, ry: rnd() * 6.28, w: 0.6 + rnd() * 0.9, beach: true });
+  }
+  // the three long bridges: one deck stretched along the walk, its middle on the top of the arch
+  for (const b of BRIDGES) {
+    const al = BRIDGE_LEN / 2;
+    out.push({ k: 'bridge2', x: b.x0 + b.dx * al, z: b.z0 + b.dz * al, ry: Math.atan2(-b.dz, b.dx), len: BRIDGE_LEN + 0.3, wid: BRIDGE_W + 0.25, deckY: bridgeY(al) + 0.02 });
+  }
+  return out;
+})();
+
 // Where the pet may stand: the island (grass and beach) or a bridge up to its gate.
 export function onBridge(x, z) {
   for (const b of BRIDGES) {
@@ -119,6 +164,14 @@ export const BLOCK = [
   ...[0, 1, 2, 3, 4].map(i => { const a = Math.PI / 2 + 0.52 + i * (Math.PI * 2 - 1.04) / 4; return { x: GAZEBO.x + Math.cos(a) * 2.45, z: GAZEBO.z + Math.sin(a) * 2.45, r: 0.2 }; }),
   ...BRIDGES.map(b => ({ x: b.gate.x, z: b.gate.z, r: 0.9 })),
 ];
+// the scenery models that stand in the way
+for (const p of PROP_SPOTS) {
+  if (p.planter) { const c = Math.cos(p.ry), sn = -Math.sin(p.ry); for (const d of [-0.55, 0.55]) BLOCK.push({ x: p.x + c * d, z: p.z + sn * d, r: 0.42 }); }
+  else if (p.k === 'rock' && !p.beach) BLOCK.push({ x: p.x, z: p.z, r: p.w * 0.42 });
+  else if (p.k === 'popcorn') BLOCK.push({ x: p.x, z: p.z, r: 0.85 });
+  else if (p.k === 'bridge1') for (const d of [-1, 1]) BLOCK.push({ x: p.x, z: p.z + d * (p.w / 2 - 0.4), r: 0.6 });
+  else if (p.k === 'flowerbush' || p.k === 'grass') { if (!BEDS.some(b => Math.hypot(p.x - b.x, p.z - b.z) < 1.2)) BLOCK.push({ x: p.x, z: p.z, r: 0.55 * (p.h / 0.7) }); }
+}
 export function blocked(x, z, pad = 0.35) {
   for (const o of BLOCK) {
     if (o.r != null) { const dx = x - o.x, dz = z - o.z, rr = o.r + pad; if (dx * dx + dz * dz < rr * rr) return true; }
@@ -237,7 +290,9 @@ function islandGeo(THREE, isl, rings, segs, opt = {}) {
 // ---------- the scene ----------
 export function buildIsland(THREE, opt = {}) {
   const K = kit(THREE), { mat, mk, S, B, Cy, Co, T, G } = K;
-  const low = !!opt.low;
+  const low = !!opt.low, MP = !!opt.modelProps; // MP: the scenery models (props.js) stand in for some of these
+  const later = []; // what the models replace, built only if they fail to load
+  const either = f => { if (MP) later.push(f); else f(root); };
   const root = new THREE.Group(); root.name = 'island';
   const anim = [];            // things that move: { update(t, dt) }
   const live = new THREE.Group(); live.name = 'live'; root.add(live); // kept out of the static merge
@@ -388,7 +443,7 @@ export function buildIsland(THREE, opt = {}) {
 
   // ---- fountain ----
   const waterMat = new THREE.MeshStandardMaterial({ color: 0x6fd5f7, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.88, emissive: 0x2a9fd0, emissiveIntensity: 0.18 });
-  {
+  either(root => {
     const f = G(root, [FOUNTAIN.x, 0, FOUNTAIN.z]);
     mk(f, Cy(2.05, 2.15, 0.6, 32), M.stone, [0, 0.3, 0]);
     mk(f, T(2.0, 0.16), M.white, [0, 0.62, 0], [Math.PI / 2, 0, 0]);
@@ -404,7 +459,7 @@ export function buildIsland(THREE, opt = {}) {
     const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.16, 0.9, 12, 1, true), sheet.material);
     jet.position.set(FOUNTAIN.x, 3.1, FOUNTAIN.z); live.add(jet);
     anim.push({ update: t => { sheet.scale.set(1 + Math.sin(t * 6) * 0.02, 1, 1 + Math.cos(t * 5) * 0.02); jet.scale.y = 1 + Math.sin(t * 9) * 0.12; sheet.material.opacity = 0.3 + Math.sin(t * 4) * 0.05; } });
-  }
+  });
 
   // ---- pet house ----
   {
@@ -426,7 +481,7 @@ export function buildIsland(THREE, opt = {}) {
 
   // ---- trees ----
   const blob = (g, p, r, c, sq = 1) => mk(g, S(r, 18, 14), c, p, null, [1, sq, 1]);
-  function tree(x, z, kind, s) {
+  function tree(x, z, kind, s, root) {
     const t = G(root, [x, 0, z], [0, R() * 6.28, 0], s);
     if (kind === 'round' || kind === 'cherry') {
       const trunk = kind === 'cherry' ? mat(0x8a5a44) : mat(0x9a6a42);
@@ -447,26 +502,23 @@ export function buildIsland(THREE, opt = {}) {
       for (let i = 0; i < 3; i++) mk(t, S(0.16, 10, 8), mat(0x7a5a32), [px + Math.cos(i * 2.1) * 0.2, py - 0.1, Math.sin(i * 2.1) * 0.2]);
     }
   }
-  for (const [x, z, k, s] of TREES) tree(x, z, k, s);
+  for (const [x, z, k, s] of TREES) if (k === 'round' || k === 'cherry') either(r => tree(x, z, k, s, r)); else tree(x, z, k, s, root);
 
   // ---- bushes round the edge and by the house ----
-  const bushAt = (x, z, s, flower) => {
+  const bushAt = (x, z, s, flower, root) => {
     const b = G(root, [x, 0, z], [0, R() * 6, 0], s);
     blob(b, [0, 0.45, 0], 0.62, mat(leafCols[(R() * 4) | 0]), 0.85); blob(b, [0.5, 0.35, 0.15], 0.45, mat(leafCols[(R() * 4) | 0]), 0.85); blob(b, [-0.45, 0.33, -0.1], 0.42, mat(leafCols[(R() * 4) | 0]), 0.85);
     if (flower != null) for (let i = 0; i < 6; i++) { const a = i * 1.1; mk(b, S(0.09, 8, 6), mat(flower), [Math.cos(a) * 0.5, 0.55 + (i % 2) * 0.25, Math.sin(a) * 0.5]); }
   };
-  [[-4.3, -9.4, 0.9, 0xff6f91], [4.3, -9.4, 0.9, 0xffffff], [-3.6, -14.8, 1, null], [3.6, -14.9, 1, null], [-8.0, -11.5, 0.9, 0xffd23f], [8.0, -11.6, 0.9, null],
-    [-20, 3, 1, null], [20.5, 1.5, 0.9, 0xff6f91], [-9, 19.5, 1, null], [10.5, 18.5, 0.9, 0xffffff], [16, -12.5, 0.9, null], [-17.5, -9.5, 1, 0xff6f91], [2.8, 21.5, 0.8, null],
-    [8.6, 8.5, 0.7, null], [14.6, 12.5, 0.7, 0xff6f91], [-12.5, -3.5, 0.8, null]].forEach(([x, z, s, f]) => bushAt(x, z, s, f));
-  BLOCK.push(...[[-4.3, -9.4], [4.3, -9.4], [-8.0, -11.5], [8.0, -11.6], [8.6, 8.5], [14.6, 12.5], [-12.5, -3.5]].map(([x, z]) => ({ x, z, r: 0.6 })));
+  either(r => BUSHES.forEach(([x, z, s, f]) => bushAt(x, z, s, f, r)));
 
   // ---- benches round the plaza ----
-  for (const b of BENCHES) {
+  either(root => { for (const b of BENCHES) {
     const g = G(root, [b.x, 0, b.z], [0, b.ry, 0]);
     for (let i = 0; i < 3; i++) mk(g, B(1.7, 0.08, 0.18), M.woodL, [0, 0.52, -0.2 + i * 0.2]);
     for (let i = 0; i < 2; i++) mk(g, B(1.7, 0.16, 0.06), M.woodL, [0, 0.78 + i * 0.24, -0.35], [-0.15, 0, 0]);
     for (const s of [-1, 1]) { mk(g, B(0.08, 0.52, 0.5), M.green, [s * 0.75, 0.26, -0.02]); mk(g, B(0.08, 0.6, 0.08), M.green, [s * 0.75, 0.85, -0.38]); }
-  }
+  } });
 
   // ---- lamps ----
   const lampMeshes = [];
@@ -504,8 +556,8 @@ export function buildIsland(THREE, opt = {}) {
         if (i === 1) { mk(g, S(0.2, 10, 8), mat(0x7cc85a), [x, 0.25, z], null, [1, 0.7, 1]); mk(g, S(0.14, 8, 6), mat(0x9ad870), [x, 0.38, z]); }
         else { mk(g, Co(0.1, 0.3, 8), mat(0xff8a2e), [x, 0.18, z], [Math.PI, 0, 0]); for (let k = 0; k < 3; k++) mk(g, Co(0.04, 0.3, 6), mat(0x4caf50), [x + (k - 1) * 0.05, 0.42, z], [0, 0, (k - 1) * 0.3]); }
       }
-    } else {
-      const n = Math.round(b.rx * b.rz * 9);
+    } else (b.fence ? either : f => f(root))(root => {
+      const g = G(root, [b.x, 0, b.z], [0, -(b.ry || 0), 0]), n = Math.round(b.rx * b.rz * 9);
       for (let i = 0; i < n; i++) {
         const a = R() * 6.28, r = Math.sqrt(R()) * 0.85, x = Math.cos(a) * r * b.rx, z = Math.sin(a) * r * b.rz, h = 0.25 + R() * 0.25;
         mk(g, Cy(0.02, 0.02, h, 5), mat(0x4caf50), [x, h / 2 + 0.1, z]);
@@ -514,7 +566,7 @@ export function buildIsland(THREE, opt = {}) {
         mk(g, S(0.05, 8, 6), mat(0xffe066), [x, h + 0.17, z]);
         if (i % 3 === 0) mk(g, S(0.13, 8, 6), mat(0x5cb444), [x + 0.1, 0.2, z], null, [1, 0.6, 1]);
       }
-    }
+    });
     if (b.fence) {
       const n = 18;
       for (let i = 0; i < n; i++) {
@@ -539,7 +591,7 @@ export function buildIsland(THREE, opt = {}) {
   BLOCK.push({ x: POND.x, z: POND.z, r: 0.01 }); // the pond's edge is handled by walkable()
 
   // ---- beach: rocks, shells and a starfish ----
-  for (let i = 0; i < 26; i++) {
+  if (!MP) for (let i = 0; i < 26; i++) {
     const a = R() * 6.28, u = 1.03 + R() * 0.12, r = edgeR(HOME, a) * u, x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (BRIDGES.some(b => Math.abs(Math.atan2(Math.sin(a - b.a), Math.cos(a - b.a))) < 0.18)) continue;
     const s = 0.35 + R() * 0.55;
@@ -567,7 +619,8 @@ export function buildIsland(THREE, opt = {}) {
   const signs = [];
   for (const b of BRIDGES) {
     const g = G(root, [b.x0, 0, b.z0], [0, -b.a + Math.PI / 2, 0]); // local +z points out along the bridge
-    const n = 15;
+    either(root => {
+    const g = G(root, [b.x0, 0, b.z0], [0, -b.a + Math.PI / 2, 0]), n = 15;
     for (let i = 0; i < n; i++) {
       const al = (i + 0.5) / n * BRIDGE_LEN, y = bridgeY(al) - 0.07;
       mk(g, B(BRIDGE_W, 0.12, BRIDGE_LEN / n - 0.06), i % 2 ? M.woodL : mat(0xc99257), [0, y, al], [-Math.cos(al / BRIDGE_LEN * Math.PI) * 0.11, 0, 0]);
@@ -586,6 +639,7 @@ export function buildIsland(THREE, opt = {}) {
         mk(g, Cy(0.035, 0.035, len, 6), M.rope, [mid.x, mid.y, mid.z], [Math.PI / 2 - Math.atan2(y2 - y1, a2 - a1), 0, 0]);
       }
     }
+    });
     // closed gate and a sign
     const ga = BRIDGE_LEN - 0.6, gy = bridgeY(ga);
     for (const s of [-1, 1]) { mk(g, B(0.22, 2.2, 0.22), M.woodD, [s * (BRIDGE_W / 2 + 0.15), gy + 0.9, ga]); mk(g, Co(0.2, 0.3, 4), M.roof, [s * (BRIDGE_W / 2 + 0.15), gy + 2.15, ga], [0, Math.PI / 4, 0]); }
@@ -687,6 +741,8 @@ export function buildIsland(THREE, opt = {}) {
   petal.count = heart.count = n; live.add(petal, heart);
 
   // the sign words go on later (main draws them with the page's canvas)
-  root.userData = { anim, live, chimney, lampMeshes, signs, far, ground, FAR };
+  // if the scenery models cannot load, the hand-built pieces they replace go up instead
+  const fallback = () => { const g = new THREE.Group(); g.name = 'fallback'; live.add(g); for (const f of later.splice(0)) f(g); return g; };
+  root.userData = { anim, live, chimney, lampMeshes, signs, far, ground, FAR, fallback };
   return root;
 }

@@ -30,7 +30,7 @@ export function kit(THREE) {
 }
 
 export const PETS = [
-  { id: 'spirit', name: 'Tinh Linh Hồ', fur: 0xf8faff, acc: 0x5d9bff, acc2: 0x2f62d8, inner: 0xffb6c8, eye: 0x2f7bff, ears: 'fox', wings: 'feather', tail: 'fluffy', gem: 0x55d0ff, collar: 0x7b3fb5, bg: ['#9fd3ff', '#5a8fe8'] },
+  { id: 'spirit', name: 'Tinh Linh', fur: 0xf8faff, acc: 0x5d9bff, acc2: 0x2f62d8, inner: 0xffb6c8, eye: 0x2f7bff, ears: 'fox', wings: 'feather', tail: 'fluffy', gem: 0x55d0ff, collar: 0x7b3fb5, bg: ['#9fd3ff', '#5a8fe8'] },
   { id: 'fire', name: 'Hỏa Hồ', fur: 0xff7a2e, acc: 0xffc23d, acc2: 0xd8381e, inner: 0xffd0a0, eye: 0xd9471e, ears: 'fox', wings: null, tail: 'flame', gem: 0xffd23d, collar: 0x8a2a1a, bg: ['#ffb27a', '#e0543a'] },
   { id: 'leaf', name: 'Lộc Diệp', fur: 0x8fd16a, acc: 0xe9f7c9, acc2: 0x4d9a3c, inner: 0xffc6a8, eye: 0x2f8a3a, ears: 'fox', wings: null, tail: 'fluffy', horns: 'antler', gem: 0xffd23d, collar: 0x6a4a2a, bg: ['#c4ec9a', '#5aa84a'] },
   { id: 'dragon', name: 'Tử Long', fur: 0x9b6cf0, acc: 0xd9c8ff, acc2: 0x5b33b8, inner: 0xffb6e0, eye: 0x7a3fe0, ears: 'fox', wings: 'bat', tail: 'dragon', horns: 'dragon', gem: 0xff6bd5, collar: 0x3a2370, bg: ['#c9b3ff', '#6c45d6'] },
@@ -40,6 +40,9 @@ export const PETS = [
   { id: 'gold', name: 'Kim Long', fur: 0xffcc3d, acc: 0xfff0b0, acc2: 0xe08a14, inner: 0xffb27a, eye: 0xc2620c, ears: 'fox', wings: 'bat', tail: 'dragon', horns: 'dragon', gem: 0x3ad1ff, collar: 0x9a4a10, bg: ['#ffe39a', '#f0a43a'] },
   // Its look comes from the player's Meshy model (models.js); this built-in shape is the stand-in.
   { id: 'hamster', name: 'Hamster Má Phính', fur: 0xffa53d, acc: 0xfff4e8, acc2: 0xe07a1e, inner: 0xffb3b3, eye: 0x5a2d14, ears: 'round', wings: null, tail: 'small', gem: null, collar: 0xff7aa0, bg: ['#ffe0b0', '#ff9f45'] },
+  { id: 'pinkcat', name: 'Mèo Hồng', fur: 0xffc6dc, acc: 0xffffff, acc2: 0xff8fb8, inner: 0xff9fc2, eye: 0x3f8fe0, ears: 'fox', wings: null, tail: 'fluffy', gem: 0xffd23d, collar: 0xe0457a, bg: ['#ffd6e8', '#f48fb8'] },
+  { id: 'blackcat', name: 'Mèo Đen', fur: 0x2a2433, acc: 0x8a4fd8, acc2: 0x5b2fa0, inner: 0xb07ae0, eye: 0xb46bff, ears: 'fox', wings: null, tail: 'fluffy', gem: 0xffd23d, collar: 0xd9a63a, bg: ['#cdb8f0', '#6a48b8'] },
+  { id: 'fox', name: 'Cáo Pha Lê', fur: 0xdfe4ff, acc: 0xffffff, acc2: 0x9aa8f0, inner: 0xf0c8f0, eye: 0x4a6ad8, ears: 'fox', wings: null, tail: 'fluffy', gem: 0x9fd8ff, collar: 0x7b8fe0, bg: ['#dde6ff', '#8a9ef0'] },
 ];
 
 export function buildPet(THREE, v) {

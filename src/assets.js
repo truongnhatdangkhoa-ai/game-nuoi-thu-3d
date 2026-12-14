@@ -13,7 +13,64 @@ import mdl_hamster from '../assets/models/hamster.glb';
 import tex_hamster from '../assets/models/hamster.jpg';
 import mdl_bunny from '../assets/models/bunny.glb';
 import tex_bunny from '../assets/models/bunny.jpg';
-import { PET_MODELS } from './models.js';
+import pet_pinkcat from '../assets/pets/pinkcat.png';
+import pet_blackcat from '../assets/pets/blackcat.png';
+import pet_fox from '../assets/pets/fox.png';
+import mdl_pinkcat from '../assets/models/pinkcat.glb';
+import tex_pinkcat from '../assets/models/pinkcat.jpg';
+import mdl_blackcat from '../assets/models/blackcat.glb';
+import tex_blackcat from '../assets/models/blackcat.jpg';
+import mdl_fox from '../assets/models/fox.glb';
+import tex_fox from '../assets/models/fox.jpg';
+import mdl_fire from '../assets/models/fire.glb';
+import tex_fire from '../assets/models/fire.jpg';
+import mdl_spirit from '../assets/models/spirit.glb';
+import tex_spirit from '../assets/models/spirit.jpg';
+import mdl_girl from '../assets/models/girl.glb';
+import tex_girl from '../assets/models/girl.jpg';
+import { PET_MODELS, PLAYER_MODEL } from './models.js';
+import { PROP_FILES } from './props.js';
+import { FLYER_FILES } from './butterflies.js';
+import bf1 from '../assets/flyers/bf1.glb';
+import bft1 from '../assets/flyers/bf1.jpg';
+import bf2 from '../assets/flyers/bf2.glb';
+import bft2 from '../assets/flyers/bf2.jpg';
+import bf3 from '../assets/flyers/bf3.glb';
+import bft3 from '../assets/flyers/bf3.jpg';
+import bf4 from '../assets/flyers/bf4.glb';
+import bft4 from '../assets/flyers/bf4.jpg';
+import bf5 from '../assets/flyers/bf5.glb';
+import bft5 from '../assets/flyers/bf5.jpg';
+import prop_maple from '../assets/props/maple.glb';
+import ptex_maple from '../assets/props/maple.jpg';
+import prop_oak1 from '../assets/props/oak1.glb';
+import ptex_oak1 from '../assets/props/oak1.jpg';
+import prop_oak2 from '../assets/props/oak2.glb';
+import ptex_oak2 from '../assets/props/oak2.jpg';
+import prop_cherry from '../assets/props/cherry.glb';
+import ptex_cherry from '../assets/props/cherry.jpg';
+import prop_hydrangea from '../assets/props/hydrangea.glb';
+import ptex_hydrangea from '../assets/props/hydrangea.jpg';
+import prop_popcorn from '../assets/props/popcorn.glb';
+import ptex_popcorn from '../assets/props/popcorn.jpg';
+import prop_fence from '../assets/props/fence.glb';
+import ptex_fence from '../assets/props/fence.jpg';
+import prop_grass from '../assets/props/grass.glb';
+import ptex_grass from '../assets/props/grass.jpg';
+import prop_flowerbush from '../assets/props/flowerbush.glb';
+import ptex_flowerbush from '../assets/props/flowerbush.jpg';
+import prop_bridge1 from '../assets/props/bridge1.glb';
+import ptex_bridge1 from '../assets/props/bridge1.jpg';
+import prop_bridge2 from '../assets/props/bridge2.glb';
+import ptex_bridge2 from '../assets/props/bridge2.jpg';
+import prop_bench0 from '../assets/props/bench0.glb';
+import ptex_bench0 from '../assets/props/bench0.jpg';
+import prop_bench1 from '../assets/props/bench1.glb';
+import ptex_bench1 from '../assets/props/bench1.jpg';
+import prop_fountain from '../assets/props/fountain.glb';
+import ptex_fountain from '../assets/props/fountain.jpg';
+import prop_rock from '../assets/props/rock.glb';
+import ptex_rock from '../assets/props/rock.jpg';
 import ic_bath from '../assets/icons/bath.png';
 import ic_apple from '../assets/icons/apple.png';
 import ic_orange from '../assets/icons/orange.png';
@@ -43,7 +100,7 @@ import ic_train from '../assets/icons/train.png';
 import ic_fish from '../assets/icons/fish.png';
 import ic_goldfish from '../assets/icons/goldfish.png';
 export const IMG = {
-  pets: { spirit: pet_spirit, fire: pet_fire, leaf: pet_leaf, dragon: pet_dragon, panda: pet_panda, sky: pet_sky, bunny: pet_bunny, gold: pet_gold, hamster: pet_hamster },
+  pets: { spirit: pet_spirit, fire: pet_fire, leaf: pet_leaf, dragon: pet_dragon, panda: pet_panda, sky: pet_sky, bunny: pet_bunny, gold: pet_gold, hamster: pet_hamster, pinkcat: pet_pinkcat, blackcat: pet_blackcat, fox: pet_fox },
   icons: { bath: ic_bath, battle: ic_battle, berry: ic_berry, breed: ic_breed, cake: ic_cake, carrot: ic_carrot, coins: ic_coins, egg: ic_egg, evolve: ic_evolve, feed: ic_feed, gems: ic_gems, gift: ic_gift, kibble: ic_kibble, play: ic_play, plot: ic_plot, potion: ic_potion, pumpkin: ic_pumpkin, sleep: ic_sleep, soap: ic_soap, train: ic_train, fish: ic_fish, goldfish: ic_goldfish, apple: ic_apple, orange: ic_orange, peach: ic_peach, mango: ic_mango, pear: ic_pear, banana: ic_banana },
 };
 
@@ -52,3 +109,37 @@ PET_MODELS.hamster.data = mdl_hamster;
 PET_MODELS.hamster.texture = tex_hamster;
 PET_MODELS.bunny.data = mdl_bunny;
 PET_MODELS.bunny.texture = tex_bunny;
+Object.assign(PET_MODELS.pinkcat, { data: mdl_pinkcat, texture: tex_pinkcat });
+Object.assign(PET_MODELS.blackcat, { data: mdl_blackcat, texture: tex_blackcat });
+Object.assign(PET_MODELS.fox, { data: mdl_fox, texture: tex_fox });
+Object.assign(PET_MODELS.fire, { data: mdl_fire, texture: tex_fire });
+Object.assign(PET_MODELS.spirit, { data: mdl_spirit, texture: tex_spirit });
+Object.assign(PLAYER_MODEL, { data: mdl_girl, texture: tex_girl });
+
+// scenery models (island.js says where they stand)
+Object.assign(PROP_FILES, {
+  maple: { data: prop_maple, tex: ptex_maple },
+  oak1: { data: prop_oak1, tex: ptex_oak1 },
+  oak2: { data: prop_oak2, tex: ptex_oak2 },
+  cherry: { data: prop_cherry, tex: ptex_cherry },
+  hydrangea: { data: prop_hydrangea, tex: ptex_hydrangea },
+  popcorn: { data: prop_popcorn, tex: ptex_popcorn },
+  fence: { data: prop_fence, tex: ptex_fence },
+  grass: { data: prop_grass, tex: ptex_grass },
+  flowerbush: { data: prop_flowerbush, tex: ptex_flowerbush },
+  bridge1: { data: prop_bridge1, tex: ptex_bridge1 },
+  bridge2: { data: prop_bridge2, tex: ptex_bridge2 },
+  bench0: { data: prop_bench0, tex: ptex_bench0 },
+  bench1: { data: prop_bench1, tex: ptex_bench1 },
+  fountain: { data: prop_fountain, tex: ptex_fountain },
+  rock: { data: prop_rock, tex: ptex_rock },
+});
+
+// butterflies
+Object.assign(FLYER_FILES, {
+  bf1: { data: bf1, tex: bft1 },
+  bf2: { data: bf2, tex: bft2 },
+  bf3: { data: bf3, tex: bft3 },
+  bf4: { data: bf4, tex: bft4 },
+  bf5: { data: bf5, tex: bft5 },
+});

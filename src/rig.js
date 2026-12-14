@@ -16,10 +16,55 @@ const dist = (p, c) => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
 const mir = (v, s) => [v[0] * s, v[1], v[2]];
 
 // Bone order. Parents: body <- root; head, armL/R, tail <- body; earL/R <- head; legL/R <- root.
-export const BONES = ['root', 'body', 'head', 'earL', 'earR', 'armL', 'armR', 'legL', 'legR', 'tail'];
+export const BONES = ['root', 'body', 'head', 'earL', 'earR', 'armL', 'armR', 'legL', 'legR', 'tail', 'wingL', 'wingR'];
+
+// Four-legged models (c.quad): each leg is its own tube from its top to its foot, given per side because
+// models made in Meshy often stand mid-step; the front legs use the arm bones, the back legs the leg bones.
+// Ears may be given per side too (ears.L / ears.R), and wings (c.wings) get bones of their own.
+function quadWeights(p, c) {
+  const Q = c.quad;
+  const tube = k => { const [a, b] = Q[k]; return (1 - ss(Q.r0, Q.r1, segDist(p, a, b))) * (1 - ss(a[1] - 0.06, a[1] + 0.04, p[1])); };
+  const legs = [[5, tube('fl')], [6, tube('fr')], [7, tube('bl')], [8, tube('br')]];
+  const T = c.tail;
+  const tail = T ? (1 - ss(T.r0, T.r1, dist(p, T.at))) * (T.zMax !== undefined ? 1 - ss(T.zMax - 0.08, T.zMax, p[2]) : 1) : 0;
+  return finish(p, c, [...legs, [9, tail]]);
+}
+function wingWeight(p, c) {
+  const W = c.wings; if (!W) return [10, 0];
+  const dx = p[0] - W.cx, w = ss(W.x0, W.x1, Math.abs(dx)) * (W.yMin !== undefined ? ss(W.yMin - 0.08, W.yMin, p[1]) : 1) * (W.zMax !== undefined ? 1 - ss(W.zMax - 0.06, W.zMax, p[2]) : 1);
+  return [dx < 0 ? 10 : 11, w];
+}
+// the limbs' weights are given; the rest goes to the ears, head and body
+function finish(p, c, limbs) {
+  limbs = [...limbs, wingWeight(p, c)];
+  let sum = limbs.reduce((a, o) => a + o[1], 0);
+  if (sum > 1) { limbs = limbs.map(o => [o[0], o[1] / sum]); sum = 1; }
+  const rem = 1 - sum, E = c.ears;
+  let ear, earSide;
+  if (E.L) {
+    const l = 1 - ss(E.r0, E.r1, dist(p, E.L)), r = 1 - ss(E.r0, E.r1, dist(p, E.R));
+    ear = Math.max(l, r); earSide = l >= r ? 3 : 4;
+  } else {
+    const sg = p[0] < 0 ? -1 : 1; earSide = sg < 0 ? 3 : 4;
+    ear = E.y0 !== undefined ? ss(E.y0, E.y1, p[1]) * ss(E.x0, E.x1, Math.abs(p[0])) : (1 - ss(E.r0, E.r1, dist(p, mir(E.at, sg)))) * ss(E.h0, E.h1, dist(p, c.headCenter));
+  }
+  const head = ss(c.neck[0], c.neck[1], p[1]) * (c.headZ !== undefined ? ss(c.headZ - 0.1, c.headZ + 0.05, p[2]) : 1);
+  const wEar = ear * rem, wHead = head * (1 - ear) * rem, wBody = rem - wEar - wHead;
+  const out = [[1, wBody], [2, wHead], [earSide, wEar], ...limbs];
+  return out.filter(o => o[1] > 1e-4).sort((a, b) => b[1] - a[1]).slice(0, 4);
+}
 
 // Weights for one vertex, as [boneIndex, weight] pairs.
 export function vertexWeights(p, c) {
+  if (c.quad) return quadWeights(p, c);
+  if (c.wings || c.ears.L) {
+    // the same body parts as below, finished by the shared helper
+    const ax = Math.abs(p[0]), sg = p[0] < 0 ? -1 : 1, L = c.legs, A = c.arms, T = c.tail;
+    const leg = (1 - ss(L.y0, L.y1, p[1])) * ss(L.x0, L.x1, ax) * ss(L.zBack - 0.12, L.zBack, p[2]);
+    const arm = (1 - ss(A.r0, A.r1, segDist(p, mir(A.shoulder, sg), mir(A.paw, sg)))) * ss(A.zMin, A.zMin + 0.1, p[2]) * (1 - ss(A.yMax - 0.08, A.yMax, p[1]));
+    const tail = T ? (1 - ss(T.r0, T.r1, dist(p, T.at))) : 0;
+    return finish(p, c, [[sg < 0 ? 5 : 6, arm], [sg < 0 ? 7 : 8, leg], [9, tail]]);
+  }
   const ax = Math.abs(p[0]), s = p[0] < 0 ? 'L' : 'R', sg = p[0] < 0 ? -1 : 1;
   // legs: the bottom slab on each side, front half of the body
   const L = c.legs;
@@ -46,15 +91,17 @@ export function vertexWeights(p, c) {
 }
 
 function pivots(c) {
+  const Q = c.quad, E = c.ears, W = c.wings;
   return {
     root: [0, c.ground, 0], body: c.body, head: c.head,
-    earL: mir(c.ears.pivot, -1), earR: mir(c.ears.pivot, 1),
-    armL: mir(c.arms.shoulder, -1), armR: mir(c.arms.shoulder, 1),
-    legL: mir(c.legs.hip, -1), legR: mir(c.legs.hip, 1),
+    earL: E.pivotL || mir(E.pivot, -1), earR: E.pivotR || mir(E.pivot, 1),
+    armL: Q ? Q.fl[0] : mir(c.arms.shoulder, -1), armR: Q ? Q.fr[0] : mir(c.arms.shoulder, 1),
+    legL: Q ? Q.bl[0] : mir(c.legs.hip, -1), legR: Q ? Q.br[0] : mir(c.legs.hip, 1),
     tail: c.tail ? c.tail.pivot : c.body,
+    wingL: W ? W.pivotL : c.body, wingR: W ? W.pivotR : c.body,
   };
 }
-const PARENT = { root: null, body: 'root', head: 'body', earL: 'head', earR: 'head', armL: 'body', armR: 'body', legL: 'root', legR: 'root', tail: 'body' };
+const PARENT = { root: null, body: 'root', head: 'body', earL: 'head', earR: 'head', armL: 'body', armR: 'body', legL: 'root', legR: 'root', tail: 'body', wingL: 'body', wingR: 'body' };
 
 // Turns the first mesh in the model into a skinned mesh. Call before the model is scaled.
 export function rigModel(THREE, model, c) {
@@ -126,7 +173,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 // Poses the bones for this frame. s: { t, dt, walk, walkPh, kind, p, sleeping, sad, happy, ride, swim, climb }
 export function poseRig(rig, s) {
   const B = rig.bones, R = rig.rest, t = s.t, dt = Math.min(0.1, s.dt || 0.016);
-  for (const k of ['body', 'head', 'earL', 'earR', 'armL', 'armR', 'legL', 'legR', 'tail']) { B[k].rotation.set(0, 0, 0); B[k].position.copy(R[k]); B[k].scale.set(1, 1, 1); }
+  for (const k of ['body', 'head', 'earL', 'earR', 'armL', 'armR', 'legL', 'legR', 'tail', 'wingL', 'wingR']) { B[k].rotation.set(0, 0, 0); B[k].position.copy(R[k]); B[k].scale.set(1, 1, 1); }
   const breath = s.sleeping ? Math.sin(t * 1.4) : Math.sin(t * 2.4);
   B.body.scale.set(1 + breath * 0.018, 1 + breath * 0.012, 1 + breath * 0.022);
   // head: looks around now and then, follows the walk
@@ -142,7 +189,7 @@ export function poseRig(rig, s) {
   const tw = T.t < 0.32 ? Math.sin((T.t / 0.32) * Math.PI) * Math.sin(T.t * 60) * 0.25 : 0;
   let earL = (T.side < 0 || T.both ? tw : 0), earR = (T.side > 0 || T.both ? tw : 0), earDroop = s.sad ? 0.35 : s.sleeping ? 0.25 : 0, earX = 0;
   let armLx = Math.sin(t * 1.3) * 0.05, armRx = Math.sin(t * 1.3 + 1) * 0.05, armLz = 0, armRz = 0, armLy = 0, armRy = 0;
-  let legL = 0, legR = 0, liftL = 0, liftR = 0, tailY = Math.sin(t * (s.happy ? 9 : 4)) * (s.happy ? 0.5 : 0.25);
+  let quadLift = null, legL = 0, legR = 0, liftL = 0, liftR = 0, tailY = Math.sin(t * (s.happy ? 9 : 4)) * (s.happy ? 0.5 : 0.25);
   const step = (ph, amp, lift) => { legL = Math.sin(ph) * amp; legR = -Math.sin(ph) * amp; liftL = Math.max(0, Math.sin(ph)) * lift; liftR = Math.max(0, -Math.sin(ph)) * lift; armLx = -Math.sin(ph) * amp * 0.6; armRx = Math.sin(ph) * amp * 0.6; };
   const k = s.kind, p = s.p || 0;
   if (s.swim === 'float') {
@@ -233,6 +280,14 @@ export function poseRig(rig, s) {
     armLx = armRx = (q < AIR ? -0.55 * (q / AIR) : -0.55 * (1 - gq)) * a; armLz = 0.08; armRz = -0.08;
     earX = (-0.32 * air + land * 0.14) * a;
     hx += (-0.06 * air + land * 0.06) * a; tailY = Math.sin(t * 9) * 0.3;
+  } else if ((s.walk || s.climb) && rig.c.quad) {
+    // four legs: a trot, each front leg swinging with the back leg on the other side, every foot lifting in turn
+    const a = s.climb ? 1 : (s.walkAmt ?? 1), ph = s.walkPh, amp = 0.45 * a, lift = 0.05 * a;
+    legL = Math.sin(ph) * amp; legR = -legL; armLx = -Math.sin(ph) * amp; armRx = -armLx;
+    liftL = Math.max(0, Math.cos(ph)) * lift; liftR = Math.max(0, -Math.cos(ph)) * lift;
+    quadLift = [liftR, liftL];
+    hx += 0.03 * a; earL += Math.sin(ph * 2 - 0.6) * 0.08 * a; earR -= Math.sin(ph * 2 - 0.6) * 0.08 * a;
+    tailY = tailY * (1 - a) + Math.sin(ph - 0.8) * 0.3 * a;
   } else if (s.walk || s.climb) {
     const a = s.climb ? 1 : (s.walkAmt ?? 1);
     step(s.walkPh, (s.climb ? 0.55 : 0.48) * a, (s.climb ? 0.09 : 0.06) * a);
@@ -243,9 +298,25 @@ export function poseRig(rig, s) {
     hx = 0.32; hy = 0.2; hz = 0.12; armLx = armRx = 0.1;
   }
   if (s.walk && !s.kind) hy = hy * (1 - (s.walkAmt ?? 1) * 0.7) + Math.max(-0.4, Math.min(0.4, (s.turn || 0) * 0.1));
+  const C = rig.c;
+  if (C.quad) {
+    // a four-legged pet can't raise its front legs like arms: keep the poses small
+    const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    armLx = cl(armLx, -1.1, 0.6); armRx = cl(armRx, -1.1, 0.6); armLz = cl(armLz, -0.35, 0.35); armRz = cl(armRz, -0.35, 0.35);
+    armLy = armRy = 0; legL = cl(legL, -0.9, 0.7); legR = cl(legR, -0.9, 0.7);
+  }
+  if (C.tail && C.tail.amp !== undefined) tailY *= C.tail.amp;
+  // a model made in an A-pose lets its arms hang closer to the body
+  if (C.armDrop) { armLz += C.armDrop; armRz -= C.armDrop; }
+  if (C.wings) {
+    // wings beat all the time, faster while moving
+    const W = C.wings, f = Math.sin(t * (s.walk || s.swim || s.ride ? 10 : 4.5)), o = W.amp * f;
+    B.wingL.rotation.set(0, -o, W.tilt ? -o * W.tilt : 0); B.wingR.rotation.set(0, o, W.tilt ? o * W.tilt : 0);
+  }
   B.head.rotation.set(hx, hy, hz);
   B.earL.rotation.set(earX, 0, earDroop + earL); B.earR.rotation.set(earX, 0, -earDroop - earR);
   B.armL.rotation.set(armLx, armLy, armLz); B.armR.rotation.set(armRx, armRy, armRz);
   B.legL.rotation.x = legL; B.legR.rotation.x = legR; B.legL.position.y += liftL; B.legR.position.y += liftR;
+  if (quadLift) { B.armL.position.y += quadLift[0]; B.armR.position.y += quadLift[1]; }
   B.tail.rotation.set(0, tailY, 0);
 }
