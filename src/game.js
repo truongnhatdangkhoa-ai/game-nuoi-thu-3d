@@ -1,6 +1,6 @@
 // Pure game logic: no DOM, no three.js. Every function takes the state and a time in ms.
 import { FOODS, ITEMS, CROPS, PLOT_PRICES, PLOT_COUNT, PET_PRICES, EXCHANGE, QUESTS, LOGIN_REWARDS, WELCOME_GIFT, OPPONENTS, EVOLVE, BREED, FISHING, CATCHES, RIDE_INFO, ORCHARD, GARDEN, FLOWERS } from './data.js';
-import { PETS } from './world.js';
+import { PETS } from './pets.js';
 
 export const SAVE_VERSION = 1;
 export const PET_IDS = PETS.map(p => p.id);

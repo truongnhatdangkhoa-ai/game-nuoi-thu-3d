@@ -33,9 +33,11 @@ for (const k of ['feed', 'play', 'bath', 'train']) {
   if (pick) { pick.click(); log.push(k + ': picked ' + pick.dataset.arg); }
   log.push(k + ' toast: ' + [...d.querySelectorAll('.toast')].map(t => t.textContent).pop());
 }
-const windows = ['profile', 'pets', 'care', 'activities', 'evolve', 'breed', 'battle', 'farm', 'quests', 'events', 'shop', 'shop:pets', 'shop:exchange', 'mail', 'alerts', 'settings', 'travel'];
+const windows = ['profile', 'pets', 'care', 'activities', 'evolve', 'breed', 'battle', 'quests', 'events', 'shop', 'shop:pets', 'shop:exchange', 'bag', 'mail', 'alerts', 'settings'];
+const VIA = { breed: 'activities', battle: 'activities', evolve: 'activities', care: 'activities', 'shop:pets': 'shop:exchange' };
+const openW = w => { if (VIA[w] && !d.querySelector(`#hud [data-act="open"][data-arg="${w}"]`)) { click('open', VIA[w]); if (w.startsWith('shop:')) { d.querySelector(`[data-act="tab"][data-arg="${w}"]`)?.click(); return true; } } return click('open', w); };
 for (const w of windows) {
-  if (!click('open', w)) continue;
+  if (!openW(w)) continue;
   await wait(20);
   const t = d.getElementById('mTitle').textContent;
   const n = d.querySelectorAll('#mBody [data-act]').length;
@@ -44,9 +46,10 @@ for (const w of windows) {
 }
 click('open', 'shop'); await wait(20); d.querySelector('[data-act="tab"][data-arg="shop:items"]').click(); await wait(20);
 log.push('shop items tab: ' + d.querySelectorAll('#mBody [data-act="buy"]').length + ' buy buttons'); click('close');
-// travel window: without 3D the other zones say so
-click('open', 'travel'); await wait(20); click('go-zone', 'archery'); await wait(20); log.push('travel archery: ' + [...d.querySelectorAll('.toast')].map(t => t.textContent).pop());
-click('open', 'activities'); await wait(20); click('go-ride', 'archery'); await wait(20); log.push('ride archery: ' + [...d.querySelectorAll('.toast')].map(t => t.textContent).pop()); click('close');
+// the bag: use a food from it
+click('open', 'bag'); await wait(20); { const f = d.querySelector('#mBody [data-act="feed"]'); if (f) { f.click(); await wait(20); log.push('bag feed: ' + [...d.querySelectorAll('.toast')].map(t => t.textContent).pop()); } } click('close');
+// home island controls exist
+log.push('joystick=' + !!d.getElementById('joy') + ' side buttons=' + d.querySelectorAll('.side .sb').length + ' cam buttons=' + d.querySelectorAll('.cam button').length);
 // test panel: every shortcut runs
 click('open', 'test'); await wait(20);
 const devs = [...d.querySelectorAll('#mBody [data-act="dev"]')].map(b => b.dataset.arg);
@@ -56,12 +59,8 @@ click('close');
 // music on/off and volume
 click('music'); await wait(10); log.push('music toggle: ' + [...d.querySelectorAll('.toast')].map(t => t.textContent).pop() + ' muted=' + d.getElementById('musicbtn').classList.contains('muted-btn'));
 click('open', 'settings'); await wait(10); click('music-vol', '1'); await wait(10); log.push('music vol: ' + d.querySelector('#mBody [data-act="music-vol"].on')?.textContent); click('close');
-// farm: plant, battle: fight
-click('open', 'farm'); await wait(20);
-const seed = d.querySelector('#mBody [data-act="plant"]');
-if (seed) { seed.click(); log.push('planted: ' + [...d.querySelectorAll('.toast')].map(t => t.textContent).pop()); }
-click('close');
-click('open', 'battle'); await wait(20);
+// battle: fight
+openW('battle'); await wait(20);
 const fight = d.querySelector('#mBody [data-act="battle"]');
 if (fight) { fight.click(); await wait(100); log.push('fight toast: ' + ([...d.querySelectorAll('.toast')].map(t => t.textContent).pop() || '')); await wait(9000); log.push('fight end: ' + (d.getElementById('fightEnd')?.textContent || '(none)')); }
 click('close');

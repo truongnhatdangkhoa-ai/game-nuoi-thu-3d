@@ -1,8 +1,7 @@
-// The game's interface: top bar, menus, care buttons, side panels and pop-up windows.
+// The game's interface on the home island: top bar, side buttons, joystick, care buttons and pop-up windows.
 import * as G from './game.js';
-import { FOODS, ITEMS, CROPS, PET_PRICES, OPPONENTS, LOGIN_REWARDS, EVOLVE, BREED, EXCHANGE, WELCOME_GIFT } from './data.js';
-import { PETS } from './world.js';
-import { LIFT_COLORS } from './snow.js';
+import { FOODS, ITEMS, PET_PRICES, OPPONENTS, LOGIN_REWARDS, EVOLVE, BREED, EXCHANGE, WELCOME_GIFT } from './data.js';
+import { PETS } from './pets.js';
 import { MODEL_CREDITS } from './models.js';
 import { IMG } from './assets.js';
 import { ICON } from './icons.js';
@@ -16,10 +15,12 @@ const btn = (act, arg, label, cls = '', dis = false) => `<button class="btn ${cl
 const priceHtml = p => [p.gold ? `<span class="pr">${ICON.coin}${fmt(p.gold)}</span>` : '', p.gems ? `<span class="pr">${ICON.gem}${fmt(p.gems)}</span>` : ''].join('');
 const time = ms => { const s = Math.ceil(ms / 1000); return s >= 60 ? `${Math.floor(s / 60)} phút ${s % 60 ? (s % 60) + ' giây' : ''}` : `${s} giây`; };
 
-const MENU = [['pets', 'pet', 'Thú cưng'], ['farm', 'farm', 'Trang trại'], ['quests', 'quest', 'Nhiệm vụ'], ['events', 'event', 'Sự kiện'], ['shop', 'shop', 'Cửa hàng'], ['activities', 'act', 'Hoạt động']];
-const ACTIONS = [['feed', 'feed', 'Cho ăn'], ['play', 'play', 'Chơi đùa'], ['bath', 'bath', 'Tắm rửa'], ['train', 'train', 'Huấn luyện'], ['rest', 'sleep', 'Nghỉ ngơi']];
+// Quests that can be done on the home island; the rest come back with their islands.
+const HOME_QUESTS = ['feed', 'play', 'bath', 'train', 'battle'];
+const SIDE = [['quests', 'quest', 'Nhiệm vụ'], ['shop', 'shop', 'Cửa hàng'], ['bag', 'bag', 'Túi đồ'], ['pets', 'pet', 'Thú cưng'], ['events', 'event', 'Sự kiện'], ['activities', 'act', 'Hoạt động']];
+const ACTIONS = [['feed', 'feed', 'Cho ăn'], ['play', 'play', 'Chơi'], ['bath', 'bath', 'Tắm'], ['train', 'train', 'Luyện tập'], ['rest', 'sleep', 'Ngủ']];
 const NEEDS = [['hunger', 'food', 'No bụng'], ['happy', 'smile', 'Vui vẻ'], ['clean', 'drop', 'Sạch sẽ'], ['energy', 'bolt', 'Năng lượng']];
-const MODAL_TITLES = { pets: 'Bộ sưu tập thú cưng', farm: 'Trang trại & Chuồng nuôi', quests: 'Nhiệm vụ hằng ngày', events: 'Quà đăng nhập 7 ngày', shop: 'Cửa hàng', activities: 'Hoạt động chính', care: 'Nuôi dưỡng', evolve: 'Tiến hóa', breed: 'Sinh sản', battle: 'Thi đấu', fight: 'Thi đấu', mail: 'Hộp thư', alerts: 'Thông báo', settings: 'Cài đặt', profile: 'Hồ sơ người chơi', pet: 'Thông tin thú', test: 'Thử nghiệm (sẽ xóa sau)', travel: 'Đi tới khu khác', lift: 'Cáp treo: chọn màu ghế' };
+const MODAL_TITLES = { pets: 'Thú cưng của bạn', quests: 'Nhiệm vụ hằng ngày', events: 'Quà đăng nhập 7 ngày', shop: 'Cửa hàng', bag: 'Túi đồ', activities: 'Hoạt động', care: 'Nuôi dưỡng', evolve: 'Tiến hóa', breed: 'Sinh sản', battle: 'Thi đấu', fight: 'Thi đấu', mail: 'Hộp thư', alerts: 'Thông báo', settings: 'Cài đặt', profile: 'Hồ sơ người chơi', test: 'Thử nghiệm (sẽ xóa sau)' };
 
 export class UI {
   constructor(root, ctl) {
@@ -31,48 +32,45 @@ export class UI {
   build() {
     const hud = document.createElement('div'); hud.id = 'hud';
     hud.innerHTML = `
-<button class="panel player" data-act="open" data-arg="profile" aria-label="Hồ sơ">
-  <span class="avatar"><img id="avatarImg" alt=""></span>
-  <span class="pinfo"><b id="pname"></b><span class="plv"><span id="plevel"></span><span class="xpbar"><i id="pxp"></i><em id="pxpt"></em></span></span></span>
+<button class="player" data-act="open" data-arg="profile" aria-label="Hồ sơ">
+  <span class="avatar"><img id="avatarImg" alt=""><em id="plevel"></em></span>
+  <span class="pinfo"><b id="pname"></b><span class="xpbar"><i id="pxp"></i><em id="pxpt"></em></span></span>
 </button>
-<div class="vip">${ICON.crown}<span id="vip">VIP 0</span></div>
 <div class="currencies">
-  <div class="cur panel">${ICON.coin}<b id="gold"></b><button class="plus" data-act="open" data-arg="shop:exchange" aria-label="Thêm vàng">${ICON.plus}</button></div>
-  <div class="cur panel">${ICON.gem}<b id="gems"></b><button class="plus" data-act="open" data-arg="shop:exchange" aria-label="Thêm đá quý">${ICON.plus}</button></div>
-  <div class="cur panel">${ICON.bolt}<b id="energy"></b><button class="plus" data-act="potion" aria-label="Uống nước tăng lực">${ICON.plus}</button></div>
+  <div class="cur">${ICON.coin}<b id="gold"></b><button class="plus" data-act="open" data-arg="shop:exchange" aria-label="Thêm vàng">${ICON.plus}</button></div>
+  <div class="cur">${ICON.gem}<b id="gems"></b><button class="plus" data-act="open" data-arg="shop:exchange" aria-label="Thêm đá quý">${ICON.plus}</button></div>
+  <div class="cur">${ICON.bolt}<b id="energy"></b><button class="plus" data-act="potion" aria-label="Uống nước tăng lực">${ICON.plus}</button></div>
 </div>
 <button class="devbtn" data-act="open" data-arg="test" aria-label="Bảng thử nghiệm">TEST</button><!-- TEST: -->
-<button class="zone-exit panel" id="zoneExit" data-act="go-zone" data-arg="home" aria-label="Rời khu này, về khu vườn">${ICON.home}<span><b id="zoneName"></b><em>Về khu vườn</em></span></button>
-<div class="sys panel">
-  <button data-act="home" aria-label="Gọi bé về nhà" title="Gọi bé về nhà">${ICON.home}</button>
-  <button data-act="open" data-arg="travel" id="travelbtn" aria-label="Đi tới khu khác: khu vườn, núi tuyết, trường bắn cung, sân xe điện đụng" title="Đi tới khu khác">${ICON.snow}</button>
-  <button data-act="open" data-arg="mail" aria-label="Hộp thư">${ICON.mail}<i class="dot" id="dot-mail"></i></button>
-  <button data-act="open" data-arg="alerts" aria-label="Thông báo">${ICON.bell}<i class="dot" id="dot-bell"></i></button>
-  <button data-act="music" id="musicbtn" aria-label="Bật hoặc tắt nhạc nền" title="Nhạc nền">${ICON.music}<i class="off-x"></i></button>
-  <button data-act="open" data-arg="settings" aria-label="Cài đặt">${ICON.gear}</button>
+<div class="sys">
+  <button class="c-blue" data-act="open" data-arg="mail" aria-label="Hộp thư">${ICON.mail}<i class="dot" id="dot-mail"></i></button>
+  <button class="c-orange" data-act="open" data-arg="alerts" aria-label="Thông báo">${ICON.bell}<i class="dot" id="dot-bell"></i></button>
+  <button class="c-pink" data-act="music" id="musicbtn" aria-label="Bật hoặc tắt nhạc nền">${ICON.music}<i class="off-x"></i></button>
+  <button class="c-gray" data-act="open" data-arg="settings" aria-label="Cài đặt">${ICON.gear}</button>
 </div>
-<nav class="menu">${MENU.map(([k, ic, n]) => `<button class="panel mi mi-${k}" data-act="open" data-arg="${k}"><span class="mic">${ICON[ic]}</span><span class="ml">${n}</span><i class="badge" id="badge-${k}">!</i></button>`).join('')}</nav>
+<div class="cam">
+  <button data-act="turn" data-arg="l" aria-label="Xoay góc nhìn sang trái">&#x27F2;</button>
+  <button data-act="turn" data-arg="r" aria-label="Xoay góc nhìn sang phải">&#x27F3;</button>
+  <button data-act="zoom" data-arg="in" aria-label="Phóng to">+</button>
+  <button data-act="zoom" data-arg="out" aria-label="Thu nhỏ">&minus;</button>
+  <button class="home" data-act="home" aria-label="Gọi bé về sân nhà">${ICON.home}</button>
+</div>
+<nav class="side">${SIDE.map(([k, ic, n]) => `<button class="sb sb-${k}" data-act="open" data-arg="${k}"><span class="sbc">${ICON[ic]}</span><span class="sbl">${n}</span><i class="badge" id="badge-${k}">!</i></button>`).join('')}</nav>
+<div class="joy" id="joy" aria-label="Cần điều khiển: kéo để bé đi"><i id="joyKnob"></i></div>
 <div class="bubble" id="bubble"></div>
-<div class="panel nameplate">
-  <button class="np-top" data-act="open" data-arg="care">${ICON.star}<b id="petName"></b><span class="stage" id="petStage"></span><span class="edit">${ICON.pencil}</span></button>
-  <div class="np-aff"><span id="petLv"></span><span class="hbar">${ICON.heart}<span class="bar pink"><i id="affBar"></i><em id="affTxt"></em></span></span></div>
+<div class="nameplate">
+  <button class="np-top" data-act="open" data-arg="care">${ICON.star}<b id="petName"></b><span class="stage" id="petStage"></span><span class="np-lv" id="petLv"></span></button>
+  <div class="np-aff"><span class="hbar">${ICON.heart}<span class="bar pink"><i id="affBar"></i><em id="affTxt"></em></span></span></div>
   <div class="needs">${NEEDS.map(([k, ic, n]) => `<div class="need" title="${n}">${ICON[ic]}<span class="bar"><i id="need-${k}"></i></span></div>`).join('')}</div>
 </div>
-<div class="actions">${ACTIONS.map(([k, ic, n]) => `<button class="abtn" data-act="action" data-arg="${k}" id="act-${k}">${img(IMG.icons[ic])}<span class="al">${n}</span><span class="tag" id="tag-${k}"></span></button>`).join('')}</div>
-<div class="picker hidden" id="picker"></div>
-<aside class="right">
-  <section class="panel rp coll"><h3>${ICON.paw}Bộ sưu tập thú cưng</h3><div class="grid4" id="collGrid"></div></section>
-  <section class="panel rp acts"><h3>${ICON.paw}Hoạt động chính</h3><div class="grid4" id="actGrid"></div></section>
-  <button class="panel rp farmp" data-act="open" data-arg="farm">${img(IMG.farm, 'farmimg')}<h3 class="panel">${ICON.paw}Trang trại &amp; Chuồng nuôi</h3><span class="farmst" id="farmSt"></span></button>
-</aside>`;
+<div class="actions">${ACTIONS.map(([k, ic, n]) => `<button class="abtn ab-${k}" data-act="action" data-arg="${k}" id="act-${k}"><span class="abc">${img(IMG.icons[ic])}</span><span class="al">${n}</span><span class="tag" id="tag-${k}"></span></button>`).join('')}</div>
+<div class="picker hidden" id="picker"></div>`;
     this.root.appendChild(hud);
     const extra = document.createElement('div');
     extra.innerHTML = `<div id="toasts" aria-live="polite"></div><div class="banner" id="banner"></div>
 <div class="modal hidden" id="modal" role="dialog" aria-modal="true"><div class="sheet"><header><h2 id="mTitle"></h2><button class="x" data-act="close" aria-label="Đóng">${ICON.close}</button></header><div class="mbody" id="mBody"></div></div></div>`;
     while (extra.firstChild) this.root.appendChild(extra.firstChild);
     this.$ = id => document.getElementById(id);
-    this.$('actGrid').innerHTML = [['care', 'feed', 'Nuôi dưỡng'], ['evolve', 'evolve', 'Tiến hóa'], ['breed', 'breed', 'Sinh sản'], ['battle', 'battle', 'Thi đấu']]
-      .map(([k, ic, n]) => `<button class="tile" data-act="open" data-arg="${k}">${img(IMG.icons[ic])}<span>${n}</span><i class="badge" id="badge-${k}">!</i></button>`).join('');
     this.$('modal').addEventListener('click', e => { if (e.target.id === 'modal') this.close(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') { this.hidePicker(); this.close(); } });
   }
@@ -83,9 +81,8 @@ export class UI {
     const set = (id, v) => { const e = this.$(id); if (e && e.textContent !== v) e.textContent = v; };
     const mb = this.$('musicbtn'); if (mb) mb.classList.toggle('muted-btn', !s.settings.music);
     const bar = (id, v) => { const e = this.$(id); if (e) e.style.width = v.toFixed(1) + '%'; };
-    set('pname', pl.name); set('plevel', `Lv. ${pl.level}`);
+    set('pname', pl.name); set('plevel', `Lv.${pl.level}`);
     const xp = pct(pl.xp, G.playerXpNeed(pl.level)); bar('pxp', xp); set('pxpt', `${Math.floor(xp)}%`);
-    set('vip', `VIP ${Math.min(10, Math.floor(pl.level / 5))}`);
     set('gold', fmt(pl.gold)); set('gems', fmt(pl.gems)); set('energy', `${Math.floor(pl.energy)}/${pl.energyMax}`);
     const av = this.$('avatarImg'); if (av.dataset.pet !== s.active) { av.src = IMG.pets[s.active]; av.dataset.pet = s.active; }
     set('petName', info.name); set('petStage', '★'.repeat(p.stage)); set('petLv', `Lv.${p.level}`);
@@ -103,25 +100,19 @@ export class UI {
       this.$('act-' + k).classList.toggle('dim', !!off);
     }
     // badges
-    const al = G.alerts(s, now), has = k => al.some(a => a.kind === k);
-    this.$('badge-quests').classList.toggle('on', has('quest'));
+    const al = this.alerts(), has = k => al.some(a => a.kind === k);
+    const questReady = G.questList(s).some(q => HOME_QUESTS.includes(q.id) && !q.claimed && q.have >= q.goal);
+    this.$('badge-quests').classList.toggle('on', questReady);
     this.$('badge-events').classList.toggle('on', has('event'));
-    this.$('badge-farm').classList.toggle('on', has('farm'));
-    this.$('badge-breed').classList.toggle('on', has('egg'));
     this.$('badge-activities').classList.toggle('on', has('egg'));
     this.$('dot-mail').classList.toggle('on', has('mail'));
     this.$('dot-bell').classList.toggle('on', al.length > 0);
-    // collection panel
-    const coll = PETS.map(v => {
-      const own = s.pets[v.id];
-      return `<button class="pcard${own ? '' : ' locked'}${v.id === s.active ? ' sel' : ''}" style="--a:${v.bg[0]};--b:${v.bg[1]}" data-act="${own ? 'select-pet' : 'open'}" data-arg="${own ? v.id : 'shop:pets'}">${img(IMG.pets[v.id])}<span class="pn">${v.name}</span>${own ? `<span class="plv2">Lv.${own.level}</span>` : `<span class="lk">${ICON.lock}</span>`}</button>`;
-    }).join('');
-    if (this._coll !== coll) { this.$('collGrid').innerHTML = coll; this._coll = coll; }
-    // farm status
-    let ready = 0, grow = 0;
-    for (let i = 0; i < s.farm.open; i++) { const st = G.plotState(s, i, now).status; if (st === 'ready') ready++; if (st === 'growing') grow++; }
-    set('farmSt', ready ? `${ready} ô đã chín, thu hoạch ngay` : grow ? `${grow} ô đang lớn` : 'Đất trống, gieo hạt nhé');
     if (this.modal && this.live) this.renderModal();
+  }
+  // Alerts that make sense on the home island (no farm yet).
+  alerts() {
+    const s = this.s;
+    return G.alerts(s, this.ctl.now()).filter(a => a.kind !== 'farm' && (a.kind !== 'quest' || G.questList(s).some(q => HOME_QUESTS.includes(q.id) && !q.claimed && q.have >= q.goal)));
   }
 
   // Emotion bubble over the pet: shows the most urgent need.
@@ -158,35 +149,13 @@ export class UI {
   showPicker() {
     const s = this.s, list = Object.keys(FOODS).filter(k => s.food[k] > 0);
     const el = this.$('picker');
-    delete el.dataset.plot;
     el.innerHTML = `<b>Chọn món cho bé</b><div class="prow">${list.map(k => `<button class="fchip" data-act="feed" data-arg="${k}">${img(IMG.icons[k])}<span>${FOODS[k].name}</span><em>x${s.food[k]}</em></button>`).join('')}</div>`;
     el.classList.remove('hidden');
   }
-  // A small sheet for one farm plot on the map: seeds to sow, or the price to open it.
-  showPlotSheet(i) {
-    const s = this.s, st = G.plotState(s, i, this.ctl.now()), el = this.$('picker');
-    let body;
-    if (st.status === 'empty') {
-      body = `<b>Ô đất ${i + 1} · Chọn hạt để gieo</b><div class="prow">${Object.entries(CROPS).map(([k, c]) => `<button class="fchip" data-act="plant" data-arg="${i}:${k}"${G.canAfford(s, c.seed) ? '' : ' disabled'}>${img(IMG.icons[k])}<span>${c.name}<small>${time(c.time * 1000)}</small></span>${priceHtml(c.seed)}</button>`).join('')}</div>`;
-    } else if (st.status === 'locked') {
-      body = i === s.farm.open
-        ? `<b>Ô đất ${i + 1} chưa mở</b><div class="prow">${btn('open-plot', String(i), `Mở ô này ${priceHtml(st.price)}`, 'buy', !G.canAfford(s, st.price))}</div>`
-        : `<b>Ô đất ${i + 1} chưa mở</b><p class="muted">Bạn mở ô đất ${s.farm.open + 1} trước rồi mới tới ô này nhé.</p>`;
-    } else return this.hidePicker();
-    el.innerHTML = `${body}<div class="psub"><button class="linkbtn" data-act="open" data-arg="farm:list">Xem cả trang trại</button><button class="linkbtn" data-act="close-picker">Đóng</button></div>`;
-    el.dataset.plot = i;
-    el.classList.remove('hidden');
-  }
-  hidePicker() { const el = this.$('picker'); el.classList.add('hidden'); delete el.dataset.plot; }
+  hidePicker() { this.$('picker').classList.add('hidden'); }
   pickerOpen() { return !this.$('picker').classList.contains('hidden'); }
 
   // ---------- windows ----------
-  // Away from the garden: show the big way-back button with the place's name.
-  setZone(z) {
-    const names = { snow: 'Núi tuyết', archery: 'Trường bắn cung', arena: 'Sân xe điện đụng', farm: 'Nông trại lớn' };
-    document.body.classList.toggle('away', z !== 'home');
-    const n = this.$('zoneName'); if (n) n.textContent = names[z] || '';
-  }
   open(name, arg) {
     const [n, a] = String(name).split(':');
     this.modal = n; this.arg = a ?? arg ?? null;
@@ -204,13 +173,29 @@ export class UI {
     const m = this.modal; if (!m) return;
     const r = this['m_' + m];
     if (!r) return;
-    this.live = ['farm', 'breed', 'events', 'quests', 'care', 'alerts', 'pets', 'evolve'].includes(m);
+    this.live = ['breed', 'events', 'quests', 'care', 'alerts', 'pets', 'evolve', 'bag'].includes(m);
     if (!first && m === 'fight') return;
     if (!first && document.activeElement && document.activeElement.tagName === 'INPUT' && this.$('mBody').contains(document.activeElement)) return;
     this.$('mTitle').textContent = MODAL_TITLES[m] || '';
     const html = r.call(this);
     const body = this.$('mBody');
     if (body.dataset.h !== html) { const st = body.scrollTop; body.innerHTML = html; body.dataset.h = html; body.scrollTop = st; }
+  }
+
+  m_activities() {
+    return `<div class="tiles">${[['care', 'feed', 'Nuôi dưỡng', 'Xem chỉ số và cho bé ăn'], ['evolve', 'evolve', 'Tiến hóa', 'Bé to và mạnh hơn'], ['breed', 'breed', 'Sinh sản', 'Ấp trứng ra thú mới'], ['battle', 'battle', 'Thi đấu', 'Đấu để nhận thưởng']]
+      .map(([k, ic, n, d]) => `<button class="tile big" data-act="open" data-arg="${k}">${img(IMG.icons[ic])}<b>${n}</b><span class="muted">${d}</span></button>`).join('')}</div>
+      <p class="muted center">Các đảo Nông Trại, Bãi Biển, Rừng Mộng Mơ, Núi Tuyết và Đảo Dung Nham đang được xây, sẽ mở qua những cây cầu quanh đảo nhà.</p>`;
+  }
+
+  // Everything the player carries: food to feed and items to use.
+  m_bag() {
+    const s = this.s;
+    const food = Object.keys(FOODS).filter(k => s.food[k] > 0);
+    const items = Object.keys(ITEMS).filter(k => s.items[k] > 0);
+    return `<h4>Thức ăn</h4>${food.length ? `<div class="prow">${food.map(k => `<button class="fchip" data-act="feed" data-arg="${k}">${img(IMG.icons[k])}<span>${FOODS[k].name}<small>+${FOODS[k].hunger} no bụng</small></span><em>x${s.food[k]}</em></button>`).join('')}</div>` : '<p class="muted">Túi chưa có thức ăn. Bạn mua ở Cửa hàng nhé.</p>'}
+      <h4>Vật dụng</h4>${items.length ? `<div class="prow">${items.map(k => `<button class="fchip" data-act="${k === 'potion' ? 'potion' : 'action'}" data-arg="${k === 'soap' ? 'bath' : ''}">${img(IMG.icons[k])}<span>${ITEMS[k].name}<small>${ITEMS[k].desc}</small></span><em>x${s.items[k]}</em></button>`).join('')}</div>` : '<p class="muted">Chưa có vật dụng nào.</p>'}
+      <p class="muted">Chạm vào món để dùng ngay. ${btn('open', 'shop:food', 'Mua thêm')}</p>`;
   }
 
   m_profile() {
@@ -250,33 +235,6 @@ export class UI {
       <p class="muted">Mẹo: chạm vào bé để vuốt ve. Bé đói, bẩn hoặc buồn lâu sẽ giảm thân thiết.</p></div></div>`;
   }
 
-  m_activities() {
-    return `<div class="tiles">${[['care', 'feed', 'Nuôi dưỡng', 'Xem chỉ số và cho bé ăn'], ['evolve', 'evolve', 'Tiến hóa', 'Bé to và mạnh hơn'], ['breed', 'breed', 'Sinh sản', 'Ấp trứng ra thú mới'], ['battle', 'battle', 'Thi đấu', 'Đấu để nhận thưởng']]
-      .map(([k, ic, n, d]) => `<button class="tile big" data-act="open" data-arg="${k}">${img(IMG.icons[ic])}<b>${n}</b><span class="muted">${d}</span></button>`).join('')}</div>
-      <div class="center park-go"><p class="muted">Khu vui chơi ở phía nam bản đồ: ngựa gỗ xoay, đu quay và bạt nhún.</p>${btn('go-park', '', 'Đưa bé tới khu vui chơi', 'big')}
-      <p class="muted">Xa hơn về phía nam có tàu lượn siêu tốc, cầu trượt nước và hồ bơi.</p>
-      <div class="row-btns">${btn('go-ride', 'coaster', 'Tàu lượn')}${btn('go-ride', 'slide', 'Trượt nước')}${btn('go-ride', 'pool', 'Hồ bơi')}${btn('go-ride', 'bumper', 'Xe điện đụng')}${btn('go-ride', 'lounger', 'Ghế nằm')}${btn('go-ride', 'boat', 'Chèo thuyền')}</div>
-      <p class="muted">Núi tuyết là một bản đồ riêng rất rộng: đi cáp treo lên đỉnh rồi bé tự lái ván trượt xuống, bay qua các dốc nhảy.</p>
-      <div class="row-btns">${btn('go-snow', '', 'Đi tới núi tuyết')}${btn('go-ride', 'board', 'Trượt ván tuyết')}</div>
-      <p class="muted">Trường bắn cung là một bãi cỏ rộng riêng: 5 tấm bia từ 12 đến 52 mét, bia chạy trên ray và bóng bay.</p>
-      <div class="row-btns">${btn('go-zone', 'archery', 'Đi tới trường bắn cung')}${btn('go-ride', 'archery', 'Bắn cung')}</div>
-      <p class="muted">Sân xe điện đụng lớn rộng 30 x 22 mét, có mái che và khán đài. 9 xe khác tự chạy, có xe đuổi theo đụng bé.</p>
-      <div class="row-btns">${btn('go-zone', 'arena', 'Đi tới sân xe điện đụng')}${btn('go-ride', 'bumper', 'Lái xe điện đụng')}</div></div>`;
-  }
-
-  // The chair lift: pick a chair colour, the pet waits for the next chair of that colour.
-  m_lift() {
-    const cur = this.ctl.liftColor ? this.ctl.liftColor() : -1;
-    return `<div class="center"><p>Bé ngồi ghế cáp treo lên đỉnh dốc, tới nơi bé tự trượt ván xuống. Chọn màu ghế bé thích:</p>
-      <div class="swatches">${LIFT_COLORS.map((c, i) => `<button class="swatch${cur === i ? ' on' : ''}" data-act="lift-pick" data-arg="${i}" style="--c:${c.css}"><i></i><b>${c.name[0].toUpperCase() + c.name.slice(1)}</b></button>`).join('')}</div>
-      ${btn('lift-pick', '-1', 'Ghế nào tới trước cũng được', 'big')}</div>`;
-  }
-
-  m_travel() {
-    const Z = [['home', 'Khu vườn', 'Nhà, ao, khu vui chơi, hồ bơi'], ['farm', 'Nông trại lớn', '12 luống rau của bé, ruộng lúa, đồng lúa mì, chuồng cừu và gà'], ['snow', 'Núi tuyết', 'Cáp treo lên đỉnh, bé tự trượt ván xuống dốc'], ['archery', 'Trường bắn cung', 'Bé cầm cung bắn bia và bóng bay, tính điểm'], ['arena', 'Sân xe điện đụng', 'Sân lớn có mái che, 10 xe chạy và đụng nhau']];
-    return `<div class="list">${Z.map(([k, n, d]) => `<button class="li" data-act="go-zone" data-arg="${k}"><b class="grow1">${n}</b><span class="muted">${d}</span><span class="chip">Đi</span></button>`).join('')}</div>`;
-  }
-
   m_evolve() {
     const s = this.s, p = G.activePet(s), v = G.petInfo(s.active), e = G.evolveInfo(s);
     const stars = n => `<span class="stars">${'★'.repeat(n)}${'☆'.repeat(3 - n)}</span>`;
@@ -292,7 +250,7 @@ export class UI {
     if (s.egg) {
       const left = s.egg.readyAt - now;
       return `<div class="center">${img(IMG.icons.egg, 'big')}<h4>${left > 0 ? 'Trứng đang ấp' : 'Trứng sắp nở!'}</h4>
-        ${left > 0 ? `<p>Còn ${time(left)} nữa. Trứng nằm cạnh bé ở sân nhà.</p>` : '<p>Bấm để xem bé nào chui ra.</p>'}
+        ${left > 0 ? `<p>Còn ${time(left)} nữa. Trứng nằm cạnh bé trên đảo nhà.</p>` : '<p>Bấm để xem bé nào chui ra.</p>'}
         ${btn('hatch', '', 'Cho trứng nở', 'big', left > 0)}</div>`;
     }
     const partners = G.breedPartners(s);
@@ -336,25 +294,9 @@ export class UI {
     this.fightTimer = setInterval(step, 520);
   }
 
-  m_farm() {
-    const s = this.s, now = this.ctl.now();
-    const cells = s.farm.plots.map((_, i) => {
-      const st = G.plotState(s, i, now);
-      if (st.status === 'locked') {
-        const next = i === s.farm.open;
-        return `<div class="plot locked">${ICON.lock}<b>Ô đất ${i + 1}</b>${next ? btn('open-plot', '', `Mở ${priceHtml(st.price)}`, 'buy', !G.canAfford(s, st.price)) : '<span class="muted">Mở ô trước</span>'}</div>`;
-      }
-      if (st.status === 'empty') return `<div class="plot">${img(IMG.icons.plot)}<b>Ô đất ${i + 1}</b><div class="seeds">${Object.entries(CROPS).map(([k, c]) => btn('plant', `${i}:${k}`, `${img(IMG.icons[k], 'mini')}${c.name} ${priceHtml(c.seed)}`, 'seed', !G.canAfford(s, c.seed))).join('')}</div></div>`;
-      const c = CROPS[st.crop];
-      if (st.status === 'growing') return `<div class="plot grow">${img(IMG.icons[st.crop])}<b>${c.name}</b><span class="bar teal"><i style="width:${(st.progress * 100).toFixed(1)}%"></i></span><span class="muted">Còn ${time(st.left)}</span></div>`;
-      return `<div class="plot ready">${img(IMG.icons[st.crop])}<b>${c.name} đã chín!</b>${btn('harvest', i, `Thu hoạch ${c.yield}`, 'buy')}</div>`;
-    }).join('');
-    return `<div class="farmtop">${img(IMG.farm)}<p>Gieo hạt ở 12 luống trong nông trại lớn, chờ cây lớn rồi thu hoạch để có thức ăn cho thú. Cà rốt 1 phút, dâu rừng 3 phút, bí ngô 10 phút.</p></div><div class="plots">${cells}</div>`;
-  }
-
   m_quests() {
     const s = this.s;
-    return `<div class="list">${G.questList(s).map(q => `<div class="li">${img(IMG.icons[q.reward.gems ? 'gems' : 'coins'])}<div class="grow1"><b>${q.name}</b><span class="bar teal"><i style="width:${pct(q.have, q.goal)}%"></i></span><span class="muted">${q.have}/${q.goal} · Thưởng ${priceHtml(q.reward)}</span></div>
+    return `<div class="list">${G.questList(s).filter(q => HOME_QUESTS.includes(q.id)).map(q => `<div class="li">${img(IMG.icons[q.reward.gems ? 'gems' : 'coins'])}<div class="grow1"><b>${q.name}</b><span class="bar teal"><i style="width:${pct(q.have, q.goal)}%"></i></span><span class="muted">${q.have}/${q.goal} · Thưởng ${priceHtml(q.reward)}</span></div>
       ${q.claimed ? '<span class="chip on">Đã nhận</span>' : btn('claim-quest', q.id, 'Nhận', 'buy', q.have < q.goal)}</div>`).join('')}</div><p class="muted">Nhiệm vụ làm mới lúc 0 giờ mỗi ngày.</p>`;
   }
 
@@ -379,7 +321,7 @@ export class UI {
         <span class="muted">${tab === 'food' ? `+${d.hunger} no bụng, +${d.happy} vui vẻ` : d.desc} · Đang có ${(tab === 'food' ? s.food : s.items)[k] || 0}</span>
         <div class="row">${btn('buy', `${tab}:${k}:1`, `Mua 1 ${priceHtml(d.price)}`, 'buy', !G.canAfford(s, d.price))}${btn('buy', `${tab}:${k}:5`, 'Mua 5', '', !G.canAfford(s, { gold: (d.price.gold || 0) * 5, gems: (d.price.gems || 0) * 5 }))}</div></div>`).join('')}
         ${tab === 'items' ? `<div class="card shop">${img(IMG.icons.potion)}<b>Uống nước tăng lực</b><span class="muted">Bạn đang có ${s.items.potion || 0} chai</span>${btn('potion', '', 'Uống ngay', '', !s.items.potion)}</div>` : ''}</div>
-        ${tab === 'food' ? '<p class="muted">Cà rốt, dâu rừng và bí ngô không bán, bạn tự trồng ở Trang trại. Cá thì cho bé ra ao câu.</p>' : ''}`;
+        ${tab === 'food' ? '<p class="muted">Cà rốt, dâu rừng, bí ngô, trái cây và cá sẽ có ở các đảo khác khi những cây cầu mở.</p>' : ''}`;
     } else if (tab === 'pets') {
       body = this.m_pets();
     } else {
@@ -391,14 +333,14 @@ export class UI {
 
   m_mail() {
     const s = this.s;
-    return `<div class="letter">${img(IMG.icons.gift, 'big')}<div><h4>Chào mừng bạn đến khu vườn!</h4>
+    return `<div class="letter">${img(IMG.icons.gift, 'big')}<div><h4>Chào mừng bạn đến đảo nhà!</h4>
       <p>Bé Tinh Linh Hồ đã chờ bạn. Hãy cho bé ăn, chơi đùa, tắm rửa và cho bé nghỉ khi mệt. Đây là quà làm quen: ${G.rewardText(WELCOME_GIFT)}.</p>
       ${s.mail.welcome ? '<span class="chip on">Đã nhận quà</span>' : btn('claim-welcome', '', 'Nhận quà', 'big buy')}</div></div>`;
   }
 
   m_alerts() {
-    const al = G.alerts(this.s, this.ctl.now());
-    const go = { pet: 'care', farm: 'farm', egg: 'breed', quest: 'quests', event: 'events', mail: 'mail' };
+    const al = this.alerts();
+    const go = { pet: 'care', egg: 'breed', quest: 'quests', event: 'events', mail: 'mail' };
     if (!al.length) return '<p class="center">Mọi thứ đều ổn, bé đang vui.</p>';
     return `<div class="list">${al.map(a => `<button class="li" data-act="open" data-arg="${go[a.kind]}">${ICON.bell}<b class="grow1">${esc(a.text)}</b><span class="chip">Xem</span></button>`).join('')}</div>`;
   }
@@ -418,7 +360,7 @@ export class UI {
       <p class="muted">Chọn "Nhẹ" nếu máy bị nóng hoặc giật. Đổi đồ họa sẽ tải lại khung cảnh.</p>
       <div class="li"><b class="grow1">Lưu tiến trình</b><span class="muted">${info}</span></div>
       <div class="li"><b class="grow1">Chơi lại từ đầu</b>${this.confirmReset ? btn('reset-yes', '', 'Xóa hết và chơi lại', 'danger') + btn('reset-no', '', 'Thôi') : btn('reset', '', 'Chơi lại')}</div>
-      <p class="muted">Phiên bản 1.0 · Thú và cảnh vật dựng bằng 3D trong trình duyệt.</p>
+      <p class="muted">Phiên bản 2.0 · Đảo nhà · Thú và cảnh vật dựng bằng 3D trong trình duyệt.</p>
       ${MODEL_CREDITS.map(c => `<p class="muted">${esc(c)}</p>`).join('')}</div>`;
   }
 }

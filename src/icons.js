@@ -4,6 +4,7 @@ const paw = (k = 1, c = '#fff') => `<g transform="scale(${k})" fill="${c}"><elli
 const GOLD = `<defs><linearGradient id="ig" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe17a"/><stop offset="1" stop-color="#f0a020"/></linearGradient></defs>`;
 
 export const ICON = {
+  bag: wrap(`<path d="M-8 -12 q8 -14 16 0" fill="none" stroke="#8a4f24" stroke-width="4" stroke-linecap="round"/><path d="M-18 -10 h36 l3 26 q0 6 -6 6 h-30 q-6 0 -6 -6z" fill="#e8a24a" stroke="#8a4f24" stroke-width="3" stroke-linejoin="round"/><rect x="-10" y="-2" width="20" height="12" rx="3" fill="#ffd98a" stroke="#8a4f24" stroke-width="2.5"/><circle cy="4" r="2.5" fill="#8a4f24"/>`),
   snow: wrap(`<path d="M-22 16 -7 -10 0 0 6 -6 22 16z" fill="#fff"/><path d="M-7 -10 -12 -2 -7 -4 -3 -1 0 0z M6 -6 2 0 6 -1 10 1z" fill="#bcd8ff"/><g stroke="#bcd8ff" stroke-width="2.6" stroke-linecap="round"><path d="M14 -20v12M8 -17l12 6M8 -11l12 -6"/></g>`),
   home: wrap(`<path d="M-20 -1 0 -19 20 -1" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M-14 -4v20h28v-20" fill="#fff"/><rect x="-4" y="5" width="8" height="11" rx="2" fill="#4f6fb0"/>`),
   pet: wrap(paw(1.6, '#ff8fab')),
