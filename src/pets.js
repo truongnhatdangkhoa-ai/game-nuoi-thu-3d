@@ -55,12 +55,17 @@ export function buildPet(THREE, v) {
   [[0, 1.0, 0.42, 0.42, [1, 1.05, 0.75]], [-0.22, 0.78, 0.5, 0.26, [1, 1, 0.8]], [0.22, 0.78, 0.5, 0.26, [1, 1, 0.8]]].forEach(f =>
     mk(body, S(f[3], 24, 16), chestC, [f[0], f[1], f[2]], null, f[4]));
   // legs
+  // each leg hangs from a pivot at its hip or shoulder, so the walk can swing it
+  const legs = [];
   for (const s of [-1, 1]) {
-    const leg = mk(body, Cy(0.17, 0.19, 0.62), v.patches ? acc : fur, [s * 0.3, 0.42, 0.5]);
-    mk(body, S(0.21), v.patches ? acc : fur, [s * 0.31, 0.13, 0.62], null, [1, 0.62, 1.3]);
-    if (!v.patches) mk(body, S(0.13), acc, [s * 0.31, 0.12, 0.82], null, [1.2, 0.45, 0.6]);
-    mk(body, S(0.4), v.patches ? acc : fur, [s * 0.56, 0.4, 0.05], null, [0.85, 0.9, 1.05]);
-    mk(body, S(0.22), v.patches ? acc : fur, [s * 0.62, 0.12, 0.42], null, [1, 0.6, 1.35]);
+    const front = G(body, [s * 0.3, 0.72, 0.5]);
+    mk(front, Cy(0.17, 0.19, 0.62), v.patches ? acc : fur, [0, -0.3, 0]);
+    mk(front, S(0.21), v.patches ? acc : fur, [s * 0.01, -0.59, 0.12], null, [1, 0.62, 1.3]);
+    if (!v.patches) mk(front, S(0.13), acc, [s * 0.01, -0.6, 0.32], null, [1.2, 0.45, 0.6]);
+    const back = G(body, [s * 0.56, 0.48, 0.05]);
+    mk(back, S(0.4), v.patches ? acc : fur, [0, -0.08, 0], null, [0.85, 0.9, 1.05]);
+    mk(back, S(0.22), v.patches ? acc : fur, [s * 0.06, -0.36, 0.37], null, [1, 0.6, 1.35]);
+    legs.push(front, back);
   }
   // head
   const head = G(body, [0, 2.0, 0.12]);
@@ -176,7 +181,7 @@ export function buildPet(THREE, v) {
   } else {
     mk(tail, S(0.22), v.patches ? fur : acc, [-0.25, 0.1, -0.05]);
   }
-  pet.userData = { body, head, eyes, wings, tail };
+  pet.userData = { body, head, eyes, wings, tail, legs }; // legs: front L, back L, front R, back R
   return pet;
 }
 

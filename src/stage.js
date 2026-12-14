@@ -150,7 +150,7 @@ export class Stage {
     this.nextBlink = 2; this.blinkT = -1; this.mixer = null; this.loader = null; this.rig = null;
     this.raycaster = new THREE.Raycaster();
     // walking: the stick, held keys, or a tapped spot reached by a path
-    this.walk = { move: new THREE.Vector2(), keys: new Set(), target: null, path: [], arrive: null, speed: 3.4, moving: false, face: 0, idle: 0, stuck: 0, run: 0 };
+    this.walk = { move: new THREE.Vector2(), keys: new Set(), target: null, path: [], arrive: null, speed: 3.4, moving: false, face: 0, idle: 0, stuck: 0, run: 0, v: 0, acc: 0, turn: 0, dist: 0 };
     this.nav = makeNav({ minX: -40, maxX: 40, minZ: -40, maxZ: 40 }, (x, z) => !walkable(x, z) || blocked(x, z, 0.3));
     // camera: turns round the pet (yaw), tilts (pitch) and moves in and out (dist)
     this.yaw = 0; this.yawT = 0; this.pitch = 0.64; this.pitchT = 0.64; this.dist = 9.5; this.distT = 9.5;
@@ -218,7 +218,7 @@ export class Stage {
       box.setFromObject(model); model.position.y -= box.min.y;
       model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       const holder = new THREE.Group(); holder.add(model);
-      holder.userData = { body: holder, head: null, eyes: [], wings: [], tail: null, model: true };
+      holder.userData = { body: holder, head: null, eyes: [], wings: [], tail: null, legs: [], model: true };
       this.petRoot.remove(this.pet); this.pet = holder; this.petRoot.add(holder);
       this.rig = rig;
       if (gltf.animations && gltf.animations.length) {
@@ -235,7 +235,7 @@ export class Stage {
   play(kind) {
     const dur = { eat: 2.4, play: 2.6, bath: 2.6, train: 2.3, sleep: 1.0, pat: 0.8, evolve: 3.2, hatch: 2.2, level: 1.6, win: 2, lose: 1.5, egg: 1.5 }[kind] || 1.5;
     this.fx = { kind, t: 0, dur, emitted: 0 };
-    if (kind !== 'pat') { this.stopWalk(); this.petRoot.rotation.y = 0; this.pen.rotation.y = this.yaw; this.walk.face = this.yaw; this.pen.updateMatrixWorld(); }
+    if (kind !== 'pat') { this.stopWalk(); this.petRoot.rotation.y = 0; this.pen.rotation.y = this.yaw; this.walk.face = this.yaw; this.walk.v = 0; this.walk.turn = 0; this.pen.updateMatrixWorld(); }
     const P = this.props, f = this.petRoot.position;
     P.bowl.visible = kind === 'eat'; P.ball.visible = kind === 'play'; P.tub.visible = kind === 'bath'; P.dumb.visible = kind === 'train';
     if (kind === 'eat') { P.bowl.position.set(f.x, 0, f.z + 1.35); P.bowl.userData.food.scale.setScalar(1); }
@@ -343,7 +343,7 @@ export class Stage {
 
   stepWalk(dt) {
     const w = this.walk, pen = this.pen.position;
-    let dx = 0, dz = 0, sp = 1;
+    let dx = 0, dz = 0, sp = 0;
     const busy = this.busy();
     const k = w.keys, kf = (k.has('up') ? 1 : 0) - (k.has('down') ? 1 : 0), kr = (k.has('right') ? 1 : 0) - (k.has('left') ? 1 : 0);
     const fx = w.move.y + kf, rx = w.move.x + kr;
@@ -352,41 +352,60 @@ export class Stage {
       const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
       dx = -fx * sy + rx * cy; dz = -fx * cy - rx * sy;
       sp = Math.min(1, Math.hypot(fx, rx));
+      if (sp < 0.12) sp = 0;
     } else if (w.target) {
       dx = w.target[0] - pen.x; dz = w.target[1] - pen.z;
-      if (Math.hypot(dx, dz) < 0.12) {
-        dx = dz = 0;
-        if (w.path.length) w.target = w.path.shift();
-        else { w.target = null; this.marker.visible = false; if (w.arrive) { const a = w.arrive; w.arrive = null; a(); } }
-      }
+      const d = Math.hypot(dx, dz), last = !w.path.length;
+      if (d < (last ? 0.15 : 0.45)) {
+        if (!last) { w.target = w.path.shift(); dx = w.target[0] - pen.x; dz = w.target[1] - pen.z; sp = 1; }
+        else { dx = dz = 0; w.target = null; this.marker.visible = false; if (w.arrive) { const a = w.arrive; w.arrive = null; a(); } }
+      } else sp = last ? Math.min(1, 0.25 + d / 1.6) : 1; // eases in to the spot where it stops
     }
-    const len = Math.hypot(dx, dz);
-    if (len > 0.001 && sp > 0.08) {
-      const step = Math.min(w.speed * sp * dt, w.target ? len : Infinity);
-      let nx = pen.x + dx / len * step, nz = pen.z + dz / len * step;
+    // The pet turns toward where it wants to go at a natural rate, slows while it turns sharply,
+    // and speeds up and slows down smoothly, so it never slides or spins on the spot.
+    const want = Math.hypot(dx, dz) > 0.001 && sp > 0 ? Math.atan2(dx, dz) : null;
+    let diff = 0;
+    if (want !== null) {
+      diff = Math.atan2(Math.sin(want - w.face), Math.cos(want - w.face));
+      const rate = 7.5 - 2.5 * w.v, turn = Math.max(-rate * dt, Math.min(rate * dt, diff));
+      w.face += turn; diff -= turn;
+      w.dist += Math.abs(turn) * 0.32 * (1 - w.v); // turning on the spot takes little steps too
+      w.turn += (turn / Math.max(dt, 1e-3) - w.turn) * Math.min(1, dt * 8);
+    } else w.turn += (0 - w.turn) * Math.min(1, dt * 6);
+    const align = want === null ? 0 : Math.max(0, Math.cos(diff)), goal = sp * align * align;
+    const vOld = w.v;
+    w.v += (goal - w.v) * (1 - Math.exp(-dt * (goal > w.v ? 5 : 8)));
+    if (w.v < 0.004 && goal === 0) w.v = 0;
+    w.acc += ((w.v - vOld) / Math.max(dt, 1e-3) - w.acc) * Math.min(1, dt * 6);
+    if (w.v > 0.001) {
+      const step = w.speed * w.v * dt, hx = Math.sin(w.face), hz = Math.cos(w.face);
+      let nx = pen.x + hx * step, nz = pen.z + hz * step;
       const ok = (x, z) => walkable(x, z) && !blocked(x, z, 0.28);
       if (!ok(nx, nz)) {
         // slide along whatever is in the way
         if (ok(nx, pen.z)) nz = pen.z; else if (ok(pen.x, nz)) nx = pen.x;
         else {
           let best = null;
-          for (const a of [0.6, -0.6, 1.1, -1.1]) { const c = Math.cos(a), s = Math.sin(a), ddx = (dx * c - dz * s) / len, ddz = (dx * s + dz * c) / len, tx = pen.x + ddx * step * 0.8, tz = pen.z + ddz * step * 0.8; if (ok(tx, tz)) { best = [tx, tz]; break; } }
+          for (const a of [0.6, -0.6, 1.1, -1.1]) { const c = Math.cos(a), s = Math.sin(a), ddx = hx * c - hz * s, ddz = hx * s + hz * c, tx = pen.x + ddx * step * 0.8, tz = pen.z + ddz * step * 0.8; if (ok(tx, tz)) { best = [tx, tz]; break; } }
           if (best) { nx = best[0]; nz = best[1]; } else { nx = pen.x; nz = pen.z; }
         }
       }
       const moved = Math.hypot(nx - pen.x, nz - pen.z);
-      if (w.target && moved < step * 0.2) { w.stuck += dt; if (w.stuck > 0.6) this.stopWalk(); } else w.stuck = 0;
-      pen.x = nx; pen.z = nz;
-      w.moving = moved > step * 0.2; w.face = Math.atan2(dx, dz); w.idle = 0; w.run = sp;
+      if (w.target && w.v > 0.3 && Math.abs(diff) < 0.4 && moved < step * 0.2) { w.stuck += dt; if (w.stuck > 0.6) this.stopWalk(); } else w.stuck = 0;
+      // a wall stops the feet as well as the body
+      if (moved < step * 0.3) w.v *= Math.exp(-dt * 10);
+      pen.x = nx; pen.z = nz; w.dist += moved;
       // reaching the closed gate of a bridge
       const br = onBridge(pen.x, pen.z);
       if (br && br.along > br.b.len - 2.2 && !this.gateTold.has(br.b.id)) { this.gateTold.add(br.b.id); if (this.onGate) this.onGate(br.b); }
       if (!br || br.along < br.b.len - 4) this.gateTold.clear();
-    } else { w.moving = false; w.idle += dt; }
+    }
+    w.moving = w.v > 0.04; w.run = w.v;
+    if (w.moving || want !== null) w.idle = 0; else w.idle += dt;
     pen.y += (standY(pen.x, pen.z) - pen.y) * Math.min(1, dt * 12);
-    const want = w.face - this.pen.rotation.y;
-    const diff = Math.atan2(Math.sin(want - this.petRoot.rotation.y), Math.cos(want - this.petRoot.rotation.y));
-    this.petRoot.rotation.y += diff * Math.min(1, dt * (w.moving ? 10 : 4));
+    const face = w.face - this.pen.rotation.y;
+    const fd = Math.atan2(Math.sin(face - this.petRoot.rotation.y), Math.cos(face - this.petRoot.rotation.y));
+    this.petRoot.rotation.y += want !== null || w.moving ? fd : fd * Math.min(1, dt * 4);
     this.pen.updateMatrixWorld();
     this.camPiv.lerp(pen, 1 - Math.pow(0.02, dt));
     if (this.marker.visible) { const m = this.marker; m.userData.t = (m.userData.t || 0) + dt; const s = 1 + Math.sin(m.userData.t * 6) * 0.12; m.scale.set(s, s, s); }
@@ -500,16 +519,42 @@ export class Stage {
     } else if (kind === 'lose') {
       if (ud.head) ud.head.rotation.x = 0.4; root.rotation.y = Math.sin(fx.t * 3) * 0.2;
     }
-    const w = this.walk;
-    if (!kind && w.moving && this.rig && this.rig.c.gait === 'hop') {
-      const q = ((t * 7) % Math.PI) / Math.PI;
-      root.position.y += Math.sin(q * Math.PI) * 0.5; root.rotation.x = 0.1 - Math.cos(q * Math.PI) * 0.12;
-    } else if (!kind && w.moving) {
-      const ph = t * (8 + 4 * w.run);
-      root.position.y += Math.abs(Math.sin(ph)) * (this.rig ? 0.2 : 0.32); root.rotation.z = Math.sin(ph) * 0.07; root.rotation.x = 0.1;
-      ud.wings.forEach((wg, i) => { wg.rotation.z = wg.userData.rz + Math.sin(ph * 1.6) * 0.35 * (i % 2 ? -1 : 1); });
-    }
-    if (this.rig) poseRig(this.rig, { t, dt, walk: !kind && w.moving, walkPh: t * (this.rig.c.gait === 'hop' ? 7 : 11), climb: false, ride: null, swim: false, rowPh: 0, board: null, draw: 0, fishing: null, kind, ft: fx ? fx.t : 0, p: fx ? fx.t / fx.dur : 0, sleeping: this.sleeping, sad, happy });
+    // walking: the steps follow the ground actually covered, so the feet never slide;
+    // the body shifts its weight from foot to foot, leans into turns and tips forward as it sets off
+    const w = this.walk, hop = this.rig ? this.rig.c.gait === 'hop' : false;
+    const amt = kind ? 0 : Math.min(1, w.v * 1.6 + Math.abs(w.turn) * 0.08), ease = amt * amt * (3 - 2 * amt);
+    const STRIDE = 1.45, HOP = 1.75, AIR = 0.7;
+    const ph = w.dist / STRIDE * Math.PI * 2, q = (w.dist / HOP) % 1;
+    const lean = Math.max(-0.16, Math.min(0.16, w.turn * w.v * 0.045));
+    let hx = 0;
+    (ud.legs || []).forEach(l => l.rotation.set(0, 0, 0));
+    if (ease > 0.01) {
+      if (hop) {
+        // a bunny hop: up and forward nose first, down front paws first, a soft squash on landing
+        const air = q < AIR ? Math.sin(q / AIR * Math.PI) : 0, gq = q < AIR ? 0 : (q - AIR) / (1 - AIR), land = Math.sin(gq * Math.PI);
+        root.position.y += air * 0.42 * ease;
+        root.rotation.x += (q < AIR ? -0.16 + 0.34 * (q / AIR) : 0.18 * (1 - gq)) * ease;
+        root.scale.set(1 + land * 0.04 * ease, 1 - land * 0.06 * ease + air * 0.03 * ease, 1 + land * 0.04 * ease);
+      } else {
+        // two small dips per stride, one as each foot takes the weight
+        const bob = (1 - Math.cos(ph * 2)) / 2;
+        root.position.y += bob * 0.07 * ease;
+        root.rotation.z += Math.sin(ph) * 0.035 * ease;
+        root.rotation.x += (0.05 + Math.max(-0.05, Math.min(0.08, w.acc * 0.03))) * ease;
+        hx = -bob * 0.05 * ease; // the head stays steadier than the body
+        const sw = Math.sin(ph) * 0.55 * ease, lift = l => Math.max(0, l);
+        if (ud.legs && ud.legs.length === 4) {
+          ud.legs[0].rotation.x = sw; ud.legs[3].rotation.x = sw;      // one diagonal pair
+          ud.legs[2].rotation.x = -sw; ud.legs[1].rotation.x = -sw;    // and the other
+          ud.legs.forEach((l, i) => { l.userData.y0 ??= l.position.y; l.position.y = l.userData.y0 + lift((i === 0 || i === 3 ? 1 : -1) * Math.cos(ph)) * 0.06 * ease; });
+        }
+      }
+      root.rotation.z -= lean;
+      ud.wings.forEach((wg, i) => { wg.rotation.z = wg.userData.rz + Math.sin(ph * 2) * 0.12 * ease * (i % 2 ? -1 : 1); });
+    } else if (ud.legs) ud.legs.forEach(l => { if (l.userData.y0 !== undefined) l.position.y = l.userData.y0; });
+    // the head looks into a turn before the body gets there
+    if (ud.head && !kind && !this.sleeping) { ud.head.rotation.y += Math.max(-0.35, Math.min(0.35, w.turn * 0.09)); ud.head.rotation.x += hx; }
+    if (this.rig) poseRig(this.rig, { t, dt, walk: ease > 0.01, walkAmt: ease, walkPh: hop ? q * Math.PI : ph, hopAir: AIR, turn: w.turn, climb: false, ride: null, swim: false, rowPh: 0, board: null, draw: 0, fishing: null, kind, ft: fx ? fx.t : 0, p: fx ? fx.t / fx.dur : 0, sleeping: this.sleeping, sad, happy });
     if (!kind && happy && Math.random() < dt * 0.25) this.spawn('heart', new THREE.Vector3(c.x + (Math.random() - 0.5), 3.4 * this.petRoot.scale.y, c.z), new THREE.Vector3(0, 0.6, 0), 1.4, 0.32);
   }
 

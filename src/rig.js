@@ -225,17 +225,24 @@ export function poseRig(rig, s) {
     const ph = s.ft * 16; armLx = -0.3 + Math.sin(ph) * 0.3; armRx = -0.3 - Math.sin(ph) * 0.3; hx = 0.3;
   } else if (s.walk && rig.c.gait === 'hop') {
     // bunny hop: both back feet kick together, paws tuck in, long ears sweep back in the air
-    const q = (s.walkPh % Math.PI) / Math.PI, air = Math.sin(q * Math.PI);
-    legL = legR = air * 0.45; liftL = liftR = air * 0.03;
-    armLx = armRx = -0.25 * air; armLz = 0.08; armRz = -0.08;
-    earX = -0.32 * air + (q > 0.85 ? Math.sin((q - 0.85) / 0.15 * Math.PI) * 0.12 : 0);
-    hx += -0.06 * air; tailY = Math.sin(t * 9) * 0.3;
+    // the back feet push off and trail behind in the air, the front paws reach forward to land first
+    const a = s.walkAmt ?? 1, AIR = s.hopAir || 1, q = (s.walkPh % Math.PI) / Math.PI;
+    const air = q < AIR ? Math.sin(q / AIR * Math.PI) : 0, gq = q < AIR ? 0 : (q - AIR) / (1 - AIR), land = Math.sin(gq * Math.PI);
+    const push = q < AIR ? Math.sin(Math.min(1, q / AIR * 1.6) * Math.PI * 0.5) : 1 - gq;
+    legL = legR = (push * 0.55 - land * 0.15) * a; liftL = liftR = air * 0.03 * a;
+    armLx = armRx = (q < AIR ? -0.55 * (q / AIR) : -0.55 * (1 - gq)) * a; armLz = 0.08; armRz = -0.08;
+    earX = (-0.32 * air + land * 0.14) * a;
+    hx += (-0.06 * air + land * 0.06) * a; tailY = Math.sin(t * 9) * 0.3;
   } else if (s.walk || s.climb) {
-    step(s.walkPh, s.climb ? 0.55 : 0.42, s.climb ? 0.09 : 0.06);
-    hx += 0.05; earL += Math.sin(s.walkPh * 2) * 0.12; earR -= Math.sin(s.walkPh * 2) * 0.12;
+    const a = s.climb ? 1 : (s.walkAmt ?? 1);
+    step(s.walkPh, (s.climb ? 0.55 : 0.48) * a, (s.climb ? 0.09 : 0.06) * a);
+    // the ears and tail bounce a beat behind the steps
+    hx += 0.05 * a; earL += Math.sin(s.walkPh * 2 - 0.6) * 0.1 * a; earR -= Math.sin(s.walkPh * 2 - 0.6) * 0.1 * a;
+    tailY = tailY * (1 - a) + Math.sin(s.walkPh - 0.8) * 0.28 * a;
   } else if (s.sleeping) {
     hx = 0.32; hy = 0.2; hz = 0.12; armLx = armRx = 0.1;
   }
+  if (s.walk && !s.kind) hy = hy * (1 - (s.walkAmt ?? 1) * 0.7) + Math.max(-0.4, Math.min(0.4, (s.turn || 0) * 0.1));
   B.head.rotation.set(hx, hy, hz);
   B.earL.rotation.set(earX, 0, earDroop + earL); B.earR.rotation.set(earX, 0, -earDroop - earR);
   B.armL.rotation.set(armLx, armLy, armLz); B.armR.rotation.set(armRx, armRy, armRz);
