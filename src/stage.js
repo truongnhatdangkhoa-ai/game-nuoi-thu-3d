@@ -6,6 +6,7 @@ import { buildSnowIsle, SK, SX, SZ } from './snowisle.js';
 import { FishMod, SnowMod } from './islerides.js';
 import { buildPark, fitRideModels, PARK_SPOTS, PK, PX, PZ } from './park.js';
 import { Rides } from './rides.js';
+import { buildTrainLine, TrainMod } from './train.js';
 import { havePropFiles, loadPropModels, placeProps, PROP_FLOW } from './props.js';
 import { FLYER_FILES, loadButterflies, makeFlight, stepFlight } from './butterflies.js';
 import { buildPet, PETS } from './pets.js';
@@ -147,13 +148,15 @@ export class Stage {
     this.snowIsle = buildSnowIsle(THREE, { low: this.low }); scene.add(this.snowIsle);
     this.anim = this.anim.concat(this.fishIsle.userData.anim, this.snowIsle.userData.anim);
     this.isles = [this.park, this.fishIsle, this.snowIsle];
+    // the shuttle train that goes round all the islands (train.js); not in isles, as it has no ground to walk on
+    this.trainLine = buildTrainLine({ low: this.low }); scene.add(this.trainLine);
     this.sky = buildSky(); scene.add(this.sky);
     this.clouds = buildClouds(this.low); scene.add(this.clouds);
     this.water = buildWater([HOME, PARK, FISH, SNOW, ...ud.FAR], [[FX + FK.lake.x, FZ + FK.lake.z, FK.lake.rx * 1.02, FK.lake.rz * 1.02]]); scene.add(this.water);
     const flyModels = !opts.noProps && !!FLYER_FILES.bf1;
     this.flyers = buildFlyers(scene, this.low, flyModels);
     this.bflies = [];
-    this.drawGroups = mergeStatic(this.island, [ud.live]) + this.isles.reduce((n, g) => n + mergeStatic(g, [g.userData.live]), 0);
+    this.drawGroups = mergeStatic(this.island, [ud.live]) + this.isles.reduce((n, g) => n + mergeStatic(g, [g.userData.live]), 0) + mergeStatic(this.trainLine, [this.trainLine.userData.live]);
     // the pet and its things
     this.tex = makeTextures();
     this.props = buildProps();
@@ -188,7 +191,9 @@ export class Stage {
     occPatch(this.park, [this.park.userData.ground, this.park.userData.pool.water]);
     occPatch(this.fishIsle, [this.fishIsle.userData.ground, this.fishIsle.userData.water]);
     occPatch(this.snowIsle, [this.snowIsle.userData.ground]);
-    if (this.player) this.rides = new Rides(this, this.park, [new FishMod(this, this.fishIsle), new SnowMod(this, this.snowIsle)]);
+    occPatch(this.trainLine, []);
+    this.trainMod = new TrainMod(this, this.trainLine);
+    if (this.player) this.rides = new Rides(this, this.park, [new FishMod(this, this.fishIsle), new SnowMod(this, this.snowIsle), this.trainMod]);
     const fw = this.island.getObjectByName('fountainWater'); if (fw) occPatch(fw, []);
     this.occSkip = [this.pen, this.marker, this.props.egg];
     if (this.player) this.occSkip.push(this.player);
@@ -239,7 +244,7 @@ export class Stage {
   // words on the bridge signs (needs a page; skipped elsewhere)
   makeSignText() {
     if (typeof document === 'undefined') return;
-    for (const s of this.isles.flatMap(g => g.userData.signs.map(s => ({ ...s, g })))) {
+    for (const s of [...this.isles, this.trainLine].flatMap(g => g.userData.signs.map(s => ({ ...s, g })))) {
       const c = document.createElement('canvas'), H = Math.round(512 * s.h / s.w); c.width = 512; c.height = Math.max(64, H);
       const x = c.getContext('2d'); if (!x) continue;
       x.textAlign = 'center'; x.textBaseline = 'middle';
@@ -618,7 +623,7 @@ export class Stage {
     if (this.walk.keys.has('turnR')) this.yawT -= dt * 2.2;
     // fishing: moving the stick puts the rod away
     if (this.riding() && this.rides.on.walkAway && this.rides.on.t > 0.6) { const w = this.walk, k = w.keys; if (w.move.length() > 0.3 || k.has('up') || k.has('down') || k.has('left') || k.has('right')) this.rides.leave(); }
-    if (this.rides) this.rides.update(dt);
+    if (this.rides) this.rides.update(dt); else this.trainMod.update(dt, null);
     if (this.riding()) { this.marker.visible = false; this.camPiv.lerp(this.player.position, 1 - Math.pow(0.002, dt)); }
     else {
       this.stepWalk(dt);
