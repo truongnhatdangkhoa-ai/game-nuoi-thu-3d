@@ -54,7 +54,19 @@ function init3D() {
     renderer = makeRenderer(canvas, low);
     stage = new Stage(renderer, { low });
     stage.onModelError = (id, e) => ui.toast(`Chưa tải được mô hình 3D của bé, đang dùng hình dự phòng (${String(e && e.message || e).slice(0, 80)})`);
-    stage.onRide = (r, on) => { if (on && r.id === 'bumper') ui.toast('Kéo cần điều khiển để lái xe, đụng xe khác cho vui nhé', 'good'); if (on && r.id === 'coaster') ui.toast('Giữ chặt nhé, tàu chạy đây!', 'good'); };
+    const RIDE_TIPS = {
+      bumper: 'Kéo cần điều khiển để lái xe, đụng xe khác cho vui nhé', coaster: 'Giữ chặt nhé, tàu chạy đây!',
+      fish: 'Bấm "Thả câu", chờ cá đớp phao rồi bấm "Kéo cá!" thật nhanh. Đi đi chỗ khác là cất cần',
+      boat: 'Kéo cần điều khiển để chèo thuyền quanh hồ, bấm "Xuống" để về cầu tàu',
+      lift: 'Ghế tới là bé ngồi lên. Muốn ghế màu nào thì chạm vào ghế màu đó nhé',
+      ski: 'Kéo cần điều khiển để rẽ, đi qua giữa các cổng cờ và bay qua dốc nhảy nhé!',
+    };
+    stage.onRide = (r, on) => { if (on && RIDE_TIPS[r.id]) ui.toast(RIDE_TIPS[r.id], 'good'); };
+    stage.onSay = m => ui.toast(m, 'good');
+    stage.onFish = (ev, g) => {
+      if (ev === 'cast') { const res = run(G.castLine(state, now()), { quiet: true }); return !!(res && res.ok); }
+      return run(G.landFish(state, g, now()));
+    };
     stage.onGate = b => { ui.toast(`${b.name} sắp mở, bạn chờ nhé`); sfx('click'); };
     stage.setPet(state.active, G.activePet(state));
     bindCanvas();

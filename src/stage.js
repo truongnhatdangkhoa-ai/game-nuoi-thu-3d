@@ -1,6 +1,9 @@
 // Live 3D stage: the home island, its sea and sky, the pet, how it walks and the camera that follows it.
 import * as THREE from 'three';
-import { buildIsland, HOME, WATER_Y, BRIDGES, walkable, blocked, standY, onBridge, islandU, PROP_SPOTS, PARK, PARK_HOOK } from './island.js';
+import { buildIsland, HOME, WATER_Y, BRIDGES, walkable, blocked, standY, onBridge, islandU, PROP_SPOTS, PARK, FISH, SNOW, zoneAt } from './island.js';
+import { buildFishIsle, FISH_SPOTS, FK, FX, FZ } from './fishisle.js';
+import { buildSnowIsle, SK, SX, SZ } from './snowisle.js';
+import { FishMod, SnowMod } from './islerides.js';
 import { buildPark, fitRideModels, PARK_SPOTS, PK, PX, PZ } from './park.js';
 import { Rides } from './rides.js';
 import { havePropFiles, loadPropModels, placeProps, PROP_FLOW } from './props.js';
@@ -48,10 +51,10 @@ function buildClouds(low) {
 }
 
 // ---------- the sea: shallow turquoise round each island, foam on the beach line, deep blue further out ----------
-function buildWater(islands) {
+function buildWater(islands, holes = []) {
   const N = 8, isl = islands.slice(0, N);
   const uni = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-    uTime: { value: 0 }, uCount: { value: isl.length },
+    uTime: { value: 0 }, uCount: { value: isl.length }, uHole: { value: [0, 1].map(i => holes[i] ? new THREE.Vector4(...holes[i]) : new THREE.Vector4(0, 0, 0, 0)) },
     uIsl: { value: isl.map(i => new THREE.Vector4(i.x, i.z, i.r, i.seed)).concat(Array.from({ length: N - isl.length }, () => new THREE.Vector4(0, 0, 0, 0))) },
     deep: { value: new THREE.Color(0x2d8fd6) }, mid: { value: new THREE.Color(0x3fc0e8) }, shallow: { value: new THREE.Color(0x8ff0e6) },
   }]);
@@ -62,13 +65,14 @@ function buildWater(islands) {
       void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
 #include <fog_vertex>
 }`,
-    fragmentShader: `uniform float uTime; uniform int uCount; uniform vec4 uIsl[${N}]; uniform vec3 deep; uniform vec3 mid; uniform vec3 shallow; varying vec3 vW;
+    fragmentShader: `uniform float uTime; uniform int uCount; uniform vec4 uIsl[${N}]; uniform vec3 deep; uniform vec3 mid; uniform vec3 shallow; uniform vec4 uHole[2]; varying vec3 vW;
 
 #include <fog_pars_fragment>
       float wob(float a, float s){ return 1.0 + 0.06*sin(3.0*a+0.4+s) + 0.04*sin(5.0*a+1.3+s*2.1) + 0.025*sin(7.0*a+2.1+s*3.7); }
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
       float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
       void main(){
+        for (int i = 0; i < 2; i++) { vec4 H = uHole[i]; if (H.z > 0.0) { vec2 q = (vW.xz - H.xy) / H.zw; if (dot(q, q) < 1.0) discard; } }
         float u = 99.0;
         for (int i = 0; i < ${N}; i++) { if (i >= uCount) break; vec4 I = uIsl[i]; vec2 d = vW.xz - I.xy; float a = atan(d.y, d.x); u = min(u, length(d) / (I.z * wob(a, I.w))); }
         float n = noise(vW.xz * 0.35 + vec2(uTime*0.15, uTime*0.1)) * 0.6 + noise(vW.xz * 1.1 - vec2(uTime*0.2, 0.0)) * 0.4;
@@ -138,13 +142,18 @@ export class Stage {
     // the amusement island across the south bridge
     this.park = buildPark(THREE, { low: this.low }); scene.add(this.park);
     this.anim = this.anim.concat(this.park.userData.anim);
+    // the fishing island (west) and the snow island (east)
+    this.fishIsle = buildFishIsle(THREE, { low: this.low }); scene.add(this.fishIsle);
+    this.snowIsle = buildSnowIsle(THREE, { low: this.low }); scene.add(this.snowIsle);
+    this.anim = this.anim.concat(this.fishIsle.userData.anim, this.snowIsle.userData.anim);
+    this.isles = [this.park, this.fishIsle, this.snowIsle];
     this.sky = buildSky(); scene.add(this.sky);
     this.clouds = buildClouds(this.low); scene.add(this.clouds);
-    this.water = buildWater([HOME, PARK, ...ud.FAR]); scene.add(this.water);
+    this.water = buildWater([HOME, PARK, FISH, SNOW, ...ud.FAR], [[FX + FK.lake.x, FZ + FK.lake.z, FK.lake.rx * 1.02, FK.lake.rz * 1.02]]); scene.add(this.water);
     const flyModels = !opts.noProps && !!FLYER_FILES.bf1;
     this.flyers = buildFlyers(scene, this.low, flyModels);
     this.bflies = [];
-    this.drawGroups = mergeStatic(this.island, [ud.live]) + mergeStatic(this.park, [this.park.userData.live]);
+    this.drawGroups = mergeStatic(this.island, [ud.live]) + this.isles.reduce((n, g) => n + mergeStatic(g, [g.userData.live]), 0);
     // the pet and its things
     this.tex = makeTextures();
     this.props = buildProps();
@@ -169,7 +178,7 @@ export class Stage {
       this.playerReady = this.loadPlayer();
       this.walk.speed = PLAYER_SPEED; this.pph = 0; this.pdist = 0;
     }
-    this.nav = makeNav({ minX: -40, maxX: 40, minZ: -40, maxZ: PZ + 36 }, (x, z) => !walkable(x, z) || blocked(x, z, 0.3));
+    this.nav = makeNav({ minX: FX - 36, maxX: SX + 48, minZ: -48, maxZ: PZ + 36 }, (x, z) => !walkable(x, z) || blocked(x, z, 0.3));
     // camera: turns round the pet (yaw), tilts (pitch) and moves in and out (dist)
     this.yaw = 0; this.yawT = 0; this.pitch = 0.64; this.pitchT = 0.64; this.dist = 9.5; this.distT = 9.5;
     this.camPiv = START.clone(); this.shadowE = 18;
@@ -177,7 +186,9 @@ export class Stage {
     this.t = 0;
     occPatch(this.island, [ud.live]);
     occPatch(this.park, [this.park.userData.ground, this.park.userData.pool.water]);
-    if (this.player) this.rides = new Rides(this, this.park);
+    occPatch(this.fishIsle, [this.fishIsle.userData.ground, this.fishIsle.userData.water]);
+    occPatch(this.snowIsle, [this.snowIsle.userData.ground]);
+    if (this.player) this.rides = new Rides(this, this.park, [new FishMod(this, this.fishIsle), new SnowMod(this, this.snowIsle)]);
     const fw = this.island.getObjectByName('fountainWater'); if (fw) occPatch(fw, []);
     this.occSkip = [this.pen, this.marker, this.props.egg];
     if (this.player) this.occSkip.push(this.player);
@@ -191,7 +202,7 @@ export class Stage {
     try {
       if (!this.loader) this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
       const models = await loadPropModels(this.loader);
-      const g = placeProps(models, PROP_SPOTS.concat(PARK_SPOTS), standY);
+      const g = placeProps(models, PROP_SPOTS.concat(PARK_SPOTS, FISH_SPOTS), standY);
       fitRideModels(this.park, models); occPatch(this.park.userData.live, [this.park.userData.ground, this.park.userData.pool.water]);
       PROP_FLOW.c.value.set(FOUNTAIN.x, FOUNTAIN.z); this.fountainY = standY(FOUNTAIN.x, FOUNTAIN.z);
       ud.live.add(g); occPatch(g, []); this.propGroup = g;
@@ -228,16 +239,16 @@ export class Stage {
   // words on the bridge signs (needs a page; skipped elsewhere)
   makeSignText() {
     if (typeof document === 'undefined') return;
-    for (const s of this.park.userData.signs) {
+    for (const s of this.isles.flatMap(g => g.userData.signs.map(s => ({ ...s, g })))) {
       const c = document.createElement('canvas'), H = Math.round(512 * s.h / s.w); c.width = 512; c.height = Math.max(64, H);
       const x = c.getContext('2d'); if (!x) continue;
       x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.fillStyle = s.sub ? '#e0457b' : '#ffffff'; x.font = `900 ${Math.round(c.height * (s.sub ? 0.5 : 0.62))}px Nunito, system-ui, sans-serif`;
+      x.fillStyle = s.dark ? '#6a3a1a' : s.sub ? '#e0457b' : '#ffffff'; x.font = `900 ${Math.round(c.height * (s.sub ? 0.5 : 0.62))}px Nunito, system-ui, sans-serif`;
       x.fillText(s.text, 256, c.height * (s.sub ? 0.36 : 0.52), 490);
       if (s.sub) { x.fillStyle = '#3a8fd0'; x.font = `800 ${Math.round(c.height * 0.26)}px Nunito, system-ui, sans-serif`; x.fillText(s.sub, 256, c.height * 0.78, 490); }
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
-      m.position.set(s.x, s.y, s.z); m.rotation.y = s.ry; this.park.add(m);
+      m.position.set(s.x, s.y, s.z); m.rotation.y = s.ry; s.g.add(m);
     }
     for (const s of this.signs) {
       const c = document.createElement('canvas'); c.width = 512; c.height = 168;
@@ -328,7 +339,7 @@ export class Stage {
   riding() { return !!(this.rides && this.rides.on); }
   rideHint() { return this.rides ? this.rides.hint() : null; }
   ridePress() { if (this.rides) this.rides.press(); }
-  swimming(o) { return !!(PARK_HOOK.swim && PARK_HOOK.swim(o.position.x, o.position.z)); }
+  swimming(o) { const zn = zoneAt(o.position.x, o.position.z); return !!(zn && zn.hook.swim && zn.hook.swim(o.position.x, o.position.z)); }
   walkBusy() { return this.player ? !!(this.fx && this.fx.kind !== 'pat') : this.busy(); }
   setMood(m) { this.mood = m; this.sleeping = m === 'sleep'; }
   setEgg(egg, ready) { this.props.egg.visible = !!egg; this.eggReady = !!ready; if (egg) { const p = this.pen.position; this.props.egg.position.set(p.x + 0.9, standY(p.x + 0.9, p.z + 0.3), p.z + 0.3); } }
@@ -402,7 +413,7 @@ export class Stage {
     off.multiplyScalar(this.room);
     const cam = this.camera;
     cam.position.copy(this.camPiv).add(off);
-    if (cam.position.y < 0.6) cam.position.y = 0.6;
+    const gy = standY(cam.position.x, cam.position.z) + 0.8; if (cam.position.y < Math.max(0.6, gy)) cam.position.y = Math.max(0.6, gy);
     cam.lookAt(this.camPiv.x, this.camPiv.y + 0.75, this.camPiv.z);
     // the sun's shadow box grows with the view
     const e = THREE.MathUtils.clamp(d * 1.25, 15, 48);
@@ -431,9 +442,14 @@ export class Stage {
     const gates = this.signs.map(s => s.group);
     const gh = this.raycaster.intersectObjects(gates, true)[0];
     if (gh) { const s = this.signs.find(s => { let o = gh.object; while (o) { if (o === s.group) return true; o = o.parent; } return false; }); if (s && this.onGate) { this.onGate(s.b); return 'gate'; } }
-    if (this.riding()) return false;
+    if (this.riding()) {
+      const r = this.rides.tapRiding(this.raycaster); if (r) return r;
+      // fishing: a tap on the ground puts the rod away and walks there
+      if (!this.rides.on.walkAway) return false;
+      this.rides.leave();
+    }
     if (this.rides && !this.walkBusy()) { const r = this.rides.tapHit(this.raycaster); if (r) return r; }
-    const hit = this.raycaster.intersectObjects([this.island.userData.ground, this.park.userData.ground], false)[0];
+    const hit = this.raycaster.intersectObjects([this.island.userData.ground, ...this.isles.map(g => g.userData.ground)], false)[0];
     let pt = hit && hit.point;
     if (!pt) { pt = new THREE.Vector3(); if (!this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), pt)) return false; }
     if (this.walkBusy()) return false;
@@ -592,7 +608,7 @@ export class Stage {
       b.rotation.set((0.03 + 0.05 * w.v + Math.max(-0.04, Math.min(0.06, w.acc * 0.02))) * ease, 0,
         Math.sin(ph) * 0.03 * ease - Math.max(-0.12, Math.min(0.12, w.turn * w.v * 0.04)));
     }
-    poseRig(this.prig, { t, dt, walk: !ride && !swim && ease > 0.01, walkAmt: ease, walkPh: ph, stepAmp: amp, stepLift: 0.05 + 0.04 * w.v, twist: 0.1, hopAir: 0.7, turn: w.turn, climb: false, ride: ride || null, swim, rowPh: 0, board: null, draw: 0, fishing: null, kind: null, ft: 0, p: 0, sleeping: false, sad: false, happy: false });
+    poseRig(this.prig, { t, dt, walk: !ride && !swim && ease > 0.01, walkAmt: ease, walkPh: ph, stepAmp: amp, stepLift: 0.05 + 0.04 * w.v, twist: 0.1, hopAir: 0.7, turn: w.turn, climb: false, ride: ride || null, swim, rowPh: rp ? rp.rowPh : 0, board: rp ? rp.board : null, draw: 0, fishing: rp && !ride ? rp.fishing : null, kind: null, ft: 0, p: 0, sleeping: false, sad: false, happy: false });
   }
 
   // ---------- each frame ----------
@@ -600,6 +616,8 @@ export class Stage {
     this.t += dt; const t = this.t;
     if (this.walk.keys.has('turnL')) this.yawT += dt * 2.2;
     if (this.walk.keys.has('turnR')) this.yawT -= dt * 2.2;
+    // fishing: moving the stick puts the rod away
+    if (this.riding() && this.rides.on.walkAway && this.rides.on.t > 0.6) { const w = this.walk, k = w.keys; if (w.move.length() > 0.3 || k.has('up') || k.has('down') || k.has('left') || k.has('right')) this.rides.leave(); }
     if (this.rides) this.rides.update(dt);
     if (this.riding()) { this.marker.visible = false; this.camPiv.lerp(this.player.position, 1 - Math.pow(0.002, dt)); }
     else {
@@ -770,6 +788,7 @@ export class Stage {
 // big things the camera should not sit inside
 import { HOUSE, WINDMILL, GAZEBO, FOUNTAIN, TREES, BEDS } from './island.js';
 const BLOCK_BIG = [{ x: HOUSE.x, z: HOUSE.z, r: 4.2 }, { x: WINDMILL.x, z: WINDMILL.z, r: 2.2 }, { x: GAZEBO.x, z: GAZEBO.z, r: 3.1 }, { x: FOUNTAIN.x, z: FOUNTAIN.z, r: 2.1 }, ...TREES.map(([x, z, k, s]) => ({ x, z, r: (k === 'palm' ? 0.5 : 1.4) * s }))];
+BLOCK_BIG.push({ x: FX + FK.hut.x, z: FZ + FK.hut.z, r: 2.8 }, { x: SX + SK.lodge.x, z: SZ + SK.lodge.z, r: 4.2 }, { x: SX + SK.igloo.x, z: SZ + SK.igloo.z, r: 2.4 });
 BLOCK_BIG.push({ x: PX + PK.carousel.x, z: PZ + PK.carousel.z, r: 3.3 }, { x: PX + PK.tower.x, z: PZ + PK.tower.z, r: 1.6 }, { x: PX + PK.teacups.x, z: PZ + PK.teacups.z, r: 2 });
 const CHERRIES = TREES.filter(t => t[2] === 'cherry');
 

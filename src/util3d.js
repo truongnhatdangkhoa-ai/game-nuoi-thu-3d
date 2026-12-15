@@ -29,6 +29,29 @@ export function mergeStatic(scene, skip) {
   return groups.size;
 }
 
+// Fuse one moving thing (a lift chair, a boat, a fish) into one mesh per material, in its own space, so it still
+// moves as one piece; parts under `skip` (an oar that swings, a tail that wags) and markers stay as they are.
+export function fuseGroup(g, skip = []) {
+  g.updateMatrixWorld(true);
+  const inv = g.matrixWorld.clone().invert(), groups = new Map(), old = [];
+  g.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh) return;
+    for (let p = o; p && p !== g; p = p.parent) if (skip.includes(p)) return;
+    const geo = o.geometry, key = [o.material.uuid, geo.index ? 1 : 0, Object.keys(geo.attributes).sort().join(','), o.castShadow, o.receiveShadow].join('|');
+    if (!groups.has(key)) groups.set(key, { mat: o.material, cast: o.castShadow, recv: o.receiveShadow, geos: [] });
+    const c = geo.clone(); c.clearGroups(); c.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    groups.get(key).geos.push(c); old.push(o);
+  });
+  if (old.length < 2) return g;
+  for (const o of old) o.parent.remove(o);
+  for (const { mat, cast, recv, geos } of groups.values()) {
+    const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+    if (!merged) continue;
+    const m = new THREE.Mesh(merged, mat); m.castShadow = cast; m.receiveShadow = recv; g.add(m);
+  }
+  return g;
+}
+
 // See-through hole: anything between the camera and the pet (trees, roofs, walls) is cut away
 // in a soft dithered tube around the line of sight, so the pet never disappears behind it.
 // Shadows keep their own depth material, so they stay whole.

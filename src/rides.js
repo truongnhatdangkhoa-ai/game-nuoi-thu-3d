@@ -16,8 +16,8 @@ const DROP = { girl: 0.5, pet: 0.3 };
 const LOUNGE_HEAD = 1;
 
 export class Rides {
-  constructor(stage, park) {
-    this.st = stage; this.park = park; const ud = park.userData;
+  constructor(stage, park, mods = []) {
+    this.st = stage; this.park = park; const ud = park.userData; this.mods = mods;
     this.on = null; this.t = 0;
     this.coast = { d: TRAIN.park, v: 0, run: false };
     this.ferris = ud.ferris; this.cups = ud.cups; this.carousel = ud.carousel; this.arena = ud.arena; this.train = ud.train;
@@ -32,6 +32,8 @@ export class Rides {
       { id: 'bumper', name: 'xe điện đụng', entry: [wx(A.gate), wz(A.z - A.hd) - 1.0], r: 2.3, hit: ud.arena.cars, face: 0 },
       ...LOUNGERS.map((l, i) => ({ id: 'lounger', i, name: 'ghế nằm', entry: [l.x, l.z + 1.1], r: 1.3, lounger: l, face: PI })),
     ];
+    // the rides of the other islands (islerides.js)
+    for (const m of mods) for (const r of m.rides()) { r.mod = m; this.list.push(r); }
     // bumper cars: all but the first drive about by themselves
     for (const c of this.arena.cars) { const s = c.userData.st; s.tx = s.x; s.tz = s.z; s.wander = Math.random() * 3; c.position.set(s.x, 0.08, s.z); c.rotation.y = s.h; }
     this.ferris.place();
@@ -47,23 +49,29 @@ export class Rides {
     return best;
   }
   hint() {
-    if (this.on) return this.on.canLeave ? 'Xuống' : null;
+    const on = this.on;
+    if (on) { const m = on.r.mod, h = m && m.hint ? m.hint(on) : undefined; if (h !== undefined) return h; return on.canLeave ? 'Xuống' : null; }
     const r = this.near();
-    return r ? (r.lounger ? 'Nằm ghế' : 'Chơi ' + r.name) : null;
+    return r ? (r.label || (r.lounger ? 'Nằm ghế' : 'Chơi ' + r.name)) : null;
   }
   press() {
-    if (this.on) { if (this.on.canLeave) this.leave(); return; }
+    const on = this.on;
+    if (on) { const m = on.r.mod; if (m && m.press && m.press(on)) return; if (on.canLeave) this.leave(); return; }
     const r = this.near(); if (r) this.board(r);
   }
   // a tap on a ride walks there and gets on
   tapHit(ray) {
     if (this.on) return false;
     for (const r of this.list) {
-      if (!r.hit || !ray.intersectObjects(r.hit, true).length) continue;
+      if (!r.hit) continue;
+      const h = ray.intersectObjects(r.hit, true)[0]; if (!h) continue;
+      if (r.mod && r.mod.picked) r.mod.picked(r, h.object);
       return this.walkTo(r);
     }
     return false;
   }
+  // a tap while on a ride (picking a chair's colour while waiting for it)
+  tapRiding(ray) { const on = this.on, m = on && on.r.mod; return m && m.tap ? m.tap(on, ray) : false; }
   tapGround(x, z) {
     if (this.on) return false;
     for (const r of this.list) if (Math.hypot(x - r.entry[0], z - r.entry[1]) < 1.2) return this.walkTo(r);
@@ -106,6 +114,7 @@ export class Rides {
       pm.position.set(l.x - hz * 1.0 - hx * 0.3, l.y, l.z + hx * 1.0 - hz * 0.3); pm.rotation.y = Math.atan2(hz, -hx); this.park.add(pm);
       on.girl = m; on.pet = pm; on.pose = 'lounge'; on.petPose = 'sit'; on.lie = true; on.temp = [m, pm]; on.petDrop = 0;
     }
+    if (r.mod) r.mod.board(on, r);
     on.lerp ??= 0.6;
     S.walk.v = 0; S.pwalk.v = 0; S.walk.turn = 0; S.pwalk.turn = 0;
     if (S.onRide) S.onRide(r, true);
@@ -118,6 +127,12 @@ export class Rides {
     if (r.id === 'ferris') { x = wx(F.x - 2.4); z = wz(F.z); face = -PI / 2; }
     if (r.id === 'slide') { const e = SLIDE.P.at(-1); x = e.x - 0.6; z = e.z; face = PI / 2; }
     if (r.id === 'bumper') { const A = PK.arena; x = wx(A.gate); z = wz(A.z - A.hd) + 1.2; face = PI; }
+    if (r.mod) {
+      const e = r.mod.exit(on, r);
+      if (e) { x = e.x; z = e.z; face = e.face; }
+      else { x = S.player.position.x; z = S.player.position.z; _v.set(0, 0, 1).applyQuaternion(S.player.quaternion); face = Math.atan2(_v.x, _v.z); if (on.k) face = on.k.h; }
+      if (r.mod.left) r.mod.left(on);
+    }
     if (on.temp) for (const o of on.temp) o.parent.remove(o);
     this.on = null;
     const P = S.player, w = S.walk, f = S.pwalk;
@@ -142,8 +157,11 @@ export class Rides {
     this.cups.list.forEach((c, i) => { c.rotation.y += dt * (0.9 + i * 0.25) * (i % 2 ? -1 : 1); });
     this.stepCoaster(dt);
     this.stepBumpers(dt);
+    for (const m of this.mods) if (m.update) m.update(dt, this.on && this.on.r.mod === m ? this.on : null);
     const on = this.on; if (!on) return;
     on.t += dt;
+    if (on.r.mod && on.r.mod.step(dt, on)) return;
+    if (this.on !== on) return;
     if (on.r.id === 'slide') return this.stepSlide(dt);
     if (on.r.id === 'ferris') { on.turned += dt * 0.2; if (on.turned > PI * 2 + 0.05) return this.leave(); }
     if (on.r.id === 'coaster' && !this.coast.run && on.t > 2) return this.leave();
@@ -312,6 +330,6 @@ export class Rides {
   // the poses for this frame: { girl: ride pose or null, pet, lie }
   poses() {
     const on = this.on; if (!on) return null;
-    return { girl: on.pose, pet: on.petPose, lie: !!on.lie, slide: on.r.id === 'slide' ? on.phase : null };
+    return { girl: on.pose, pet: on.petPose, lie: !!on.lie, slide: on.r.id === 'slide' ? on.phase : null, rowPh: on.rowPh || 0, board: on.board || null, fishing: on.fishing || null, walkAway: !!on.walkAway };
   }
 }
