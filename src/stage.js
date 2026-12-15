@@ -4,6 +4,7 @@ import { buildIsland, HOME, WATER_Y, BRIDGES, walkable, blocked, standY, onBridg
 import { buildFishIsle, FISH_SPOTS, FK, FX, FZ } from './fishisle.js';
 import { buildSnowIsle, SK, SX, SZ } from './snowisle.js';
 import { FishMod, SnowMod } from './islerides.js';
+import { SnowKids } from './snowkids.js';
 import { buildPark, fitRideModels, PARK_SPOTS, PK, PX, PZ } from './park.js';
 import { Rides } from './rides.js';
 import { buildTrainLine, TrainMod } from './train.js';
@@ -182,6 +183,8 @@ export class Stage {
       this.walk.speed = PLAYER_SPEED; this.pph = 0; this.pdist = 0;
     }
     this.nav = makeNav({ minX: FX - 36, maxX: SX + 48, minZ: -48, maxZ: PZ + 36 }, (x, z) => !walkable(x, z) || blocked(x, z, 0.3));
+    // the children who play on the snow island (snowball fights, the lift and the run)
+    this.kids = new SnowKids(this, this.nav); scene.add(this.kids.group); this.throwT = 0;
     // camera: turns round the pet (yaw), tilts (pitch) and moves in and out (dist)
     this.yaw = 0; this.yawT = 0; this.pitch = 0.64; this.pitchT = 0.64; this.dist = 9.5; this.distT = 9.5;
     this.camPiv = START.clone(); this.shadowE = 18;
@@ -342,8 +345,15 @@ export class Stage {
   leadObj() { return this.player || this.pen; }
   standAt(x, z) { return standY(x, z); }
   riding() { return !!(this.rides && this.rides.on); }
-  rideHint() { return this.rides ? this.rides.hint() : null; }
-  ridePress() { if (this.rides) this.rides.press(); }
+  rideHint() {
+    const h = this.rides ? this.rides.hint() : null;
+    if (h == null && this.kids && this.kids.canThrow()) return 'Ném tuyết';
+    return h;
+  }
+  ridePress() {
+    if (this.rides && this.rides.hint() != null) this.rides.press();
+    else if (this.kids && this.kids.canThrow()) this.kids.girlThrow();
+  }
   swimming(o) { const zn = zoneAt(o.position.x, o.position.z); return !!(zn && zn.hook.swim && zn.hook.swim(o.position.x, o.position.z)); }
   walkBusy() { return this.player ? !!(this.fx && this.fx.kind !== 'pat') : this.busy(); }
   setMood(m) { this.mood = m; this.sleeping = m === 'sleep'; }
@@ -453,6 +463,8 @@ export class Stage {
       if (!this.rides.on.walkAway) return false;
       this.rides.leave();
     }
+    // a tap on one of the children on the snow island throws a snowball at them
+    if (this.kids && !this.walkBusy() && this.kids.tap(this.raycaster)) return 'throw';
     if (this.rides && !this.walkBusy()) { const r = this.rides.tapHit(this.raycaster); if (r) return r; }
     const hit = this.raycaster.intersectObjects([this.island.userData.ground, ...this.isles.map(g => g.userData.ground)], false)[0];
     let pt = hit && hit.point;
@@ -613,7 +625,8 @@ export class Stage {
       b.rotation.set((0.03 + 0.05 * w.v + Math.max(-0.04, Math.min(0.06, w.acc * 0.02))) * ease, 0,
         Math.sin(ph) * 0.03 * ease - Math.max(-0.12, Math.min(0.12, w.turn * w.v * 0.04)));
     }
-    poseRig(this.prig, { t, dt, walk: !ride && !swim && ease > 0.01, walkAmt: ease, walkPh: ph, stepAmp: amp, stepLift: 0.05 + 0.04 * w.v, twist: 0.1, hopAir: 0.7, turn: w.turn, climb: false, ride: ride || null, swim, rowPh: rp ? rp.rowPh : 0, board: rp ? rp.board : null, draw: 0, fishing: rp && !ride ? rp.fishing : null, kind: null, ft: 0, p: 0, sleeping: false, sad: false, happy: false });
+    const throwK = !ride && !swim && this.throwT > 0 ? Math.min(1, this.throwT / 0.5) : null;
+    poseRig(this.prig, { t, dt, throwK, walk: !ride && !swim && throwK == null && ease > 0.01, walkAmt: ease, walkPh: ph, stepAmp: amp, stepLift: 0.05 + 0.04 * w.v, twist: 0.1, hopAir: 0.7, turn: w.turn, climb: false, ride: ride || null, swim, rowPh: rp ? rp.rowPh : 0, board: rp ? rp.board : null, draw: 0, fishing: rp && !ride ? rp.fishing : null, kind: null, ft: 0, p: 0, sleeping: false, sad: false, happy: false });
   }
 
   // ---------- each frame ----------
@@ -644,6 +657,7 @@ export class Stage {
     if (this.mixer) this.mixer.update(dt);
     this.animatePet(dt, t);
     if (this.player) this.animatePlayer(dt, t);
+    if (this.kids) this.kids.update(dt);
     if (this.props.aura.visible) { this.props.aura.rotation.y += dt * 0.8; this.props.aura.userData.mat.opacity = 0.55 + Math.sin(t * 3) * 0.25; }
     if (this.props.egg.visible) {
       const e = this.props.egg;

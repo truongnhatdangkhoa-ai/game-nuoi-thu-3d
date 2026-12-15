@@ -288,6 +288,7 @@ export class SnowMod {
         for (const c of this.chairs) {
           const s = c.userData.s; if (s < 0.4 || s > 1.4) continue;
           if (on.want != null && c.userData.color !== on.want) continue;
+          if (c.userData.kids) continue; // a chair the children already sit on
           on.phase = 'ride'; on.chair = c; on.girl = c.userData.girl; on.pet = c.userData.pet; on.pose = 'chair'; on.petPose = 'sit'; on.petDrop = undefined;
           on.from = { g: S.player.position.clone(), gq: S.player.quaternion.clone(), p: S.pen.position.clone(), pq: S.pen.quaternion.clone() };
           on.t = 0; on.lerp = 0.55; on.canLeave = false;

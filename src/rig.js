@@ -203,6 +203,12 @@ export function poseRig(rig, s) {
     armLx = -1.3 + Math.sin(ph) * 1.1; armRx = -1.3 + Math.sin(ph + Math.PI) * 1.1;
     armLz = -0.15 - Math.max(0, Math.cos(ph)) * 0.3; armRz = 0.15 + Math.max(0, -Math.cos(ph)) * 0.3;
     legL = Math.sin(ph * 2) * 0.35; legR = -legL; hx = -0.85; earDroop = -0.1; tailY = Math.sin(ph * 2) * 0.3;
+  } else if (s.throwK != null) {
+    // throwing a snowball: the arm swings up behind the head, then over and forward; the other arm points at the target
+    const k = s.throwK, up = k < 0.4 ? Math.sin((k / 0.4) * Math.PI / 2) : 1, over = k < 0.4 ? 0 : Math.sin(Math.min(1, (k - 0.4) / 0.35) * Math.PI / 2);
+    armRx = -2.9 * up + 2.3 * over; armRz = -0.25 * up; armRy = 0.2 * up;
+    armLx = -1.1 * up + 0.5 * over; armLz = 0.15;
+    legL = -0.25 * up + 0.1 * over; legR = 0.2 * up; hx = 0.1 * over; hy = 0; hz = 0.12 * up - 0.12 * over; tailY = 0;
   } else if (s.ride === 'lie') {
     // lying back on the lounger: paws behind the head, feet out, a slow look around
     armLx = armRx = -2.5; armLz = -0.35; armRz = 0.35; legL = legR = -0.15;
