@@ -40,6 +40,7 @@ export const PETS = [
   { id: 'gold', name: 'Kim Long', fur: 0xffcc3d, acc: 0xfff0b0, acc2: 0xe08a14, inner: 0xffb27a, eye: 0xc2620c, ears: 'fox', wings: 'bat', tail: 'dragon', horns: 'dragon', gem: 0x3ad1ff, collar: 0x9a4a10, bg: ['#ffe39a', '#f0a43a'] },
   // Its look comes from the player's Meshy model (models.js); this built-in shape is the stand-in.
   { id: 'hamster', name: 'Hamster Má Phính', fur: 0xffa53d, acc: 0xfff4e8, acc2: 0xe07a1e, inner: 0xffb3b3, eye: 0x5a2d14, ears: 'round', wings: null, tail: 'small', gem: null, collar: 0xff7aa0, bg: ['#ffe0b0', '#ff9f45'] },
+  { id: 'corgi', name: 'Corgi Khăn Đỏ', fur: 0xf2a23a, acc: 0xffffff, acc2: 0xd9581e, inner: 0xffb6c1, eye: 0x2a1a10, ears: 'fox', wings: null, tail: 'small', gem: null, collar: 0xe0302a, bg: ['#ffe3b8', '#f0a64a'] },
   { id: 'pinkcat', name: 'Mèo Hồng', fur: 0xffc6dc, acc: 0xffffff, acc2: 0xff8fb8, inner: 0xff9fc2, eye: 0x3f8fe0, ears: 'fox', wings: null, tail: 'fluffy', gem: 0xffd23d, collar: 0xe0457a, bg: ['#ffd6e8', '#f48fb8'] },
   { id: 'blackcat', name: 'Mèo Đen', fur: 0x2a2433, acc: 0x8a4fd8, acc2: 0x5b2fa0, inner: 0xb07ae0, eye: 0xb46bff, ears: 'fox', wings: null, tail: 'fluffy', gem: 0xffd23d, collar: 0xd9a63a, bg: ['#cdb8f0', '#6a48b8'] },
   { id: 'fox', name: 'Cáo Pha Lê', fur: 0xdfe4ff, acc: 0xffffff, acc2: 0x9aa8f0, inner: 0xf0c8f0, eye: 0x4a6ad8, ears: 'fox', wings: null, tail: 'fluffy', gem: 0x9fd8ff, collar: 0x7b8fe0, bg: ['#dde6ff', '#8a9ef0'] },

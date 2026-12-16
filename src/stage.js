@@ -17,6 +17,7 @@ import { makeNav } from './nav.js';
 import { PET_MODELS, PLAYER_MODELS } from './models.js';
 import { rigModel, poseRig } from './rig.js';
 import { CharAnim } from './char.js';
+import { DogAnim } from './dog.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
@@ -310,8 +311,8 @@ export class Stage {
         if (this.petId !== id) return;
       }
       // a model rigged in Meshy walks and runs with its own clips (char.js)
-      const skinned = !!(gltf.animations && gltf.animations.some(a => /^walk/i.test(a.name)));
-      const rig = rigCfg && !(gltf.animations && gltf.animations.length) ? rigModel(THREE, model, rigCfg) : null;
+      const skinned = !!(gltf.animations && gltf.animations.some(a => /^walk/i.test(a.name))), quad = !!(m.quad && gltf.animations && gltf.animations.length);
+      const rig = rigCfg && !quad && !(gltf.animations && gltf.animations.length) ? rigModel(THREE, model, rigCfg) : null;
       const box = modelBox(model), size = box.getSize(new THREE.Vector3());
       model.scale.setScalar(3.2 / (size.y || 1));
       model.position.y -= modelBox(model).min.y;
@@ -321,6 +322,7 @@ export class Stage {
       this.petRoot.remove(this.pet); this.pet = holder; this.petRoot.add(holder);
       this.rig = rig;
       if (skinned) this.petAnim = new CharAnim(model, gltf.animations, { pet: true });
+      else if (quad) this.petAnim = new DogAnim(model, gltf.animations);
       else if (gltf.animations && gltf.animations.length) {
         this.mixer = new THREE.AnimationMixer(model);
         const clip = gltf.animations.find(a => /idle/i.test(a.name)) || gltf.animations[0];

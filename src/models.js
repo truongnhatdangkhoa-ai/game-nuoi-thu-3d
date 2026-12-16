@@ -10,6 +10,12 @@ export const PET_MODELS = {
     data: null, texture: null, normal: null, // filled in by assets.js: the .glb bytes and its pictures
     credit: 'Mô hình Hamster tạo bằng Meshy (meshy.ai), giấy phép CC BY 4.0',
   },
+  // Made by the player in Meshy (meshy.ai), CC BY 4.0, rigged there on Meshy's four-legged dog skeleton with
+  // one clip, dog_run (src/dog.js moves it; reduced to about 20k triangles with tools/meshy-prep.py and a simplify).
+  corgi: {
+    data: null, texture: null, normal: null, quad: true,
+    credit: 'Mô hình Corgi tạo bằng Meshy (meshy.ai), giấy phép CC BY 4.0',
+  },
   // Made by the player in Meshy (meshy.ai), CC BY 4.0. Reduced to about 15k triangles for phones.
   bunny: {
     data: null, texture: null,
