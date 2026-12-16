@@ -97,4 +97,9 @@ export const PLAYER_MODELS = {
 };
 export const PLAYER_MODEL = PLAYER_MODELS.girl;
 
-export const MODEL_CREDITS = [...Object.values(PLAYER_MODELS).map(m => m.credit), ...Object.values(PET_MODELS).map(m => m.credit)].filter(Boolean);
+// other models the player made in Meshy: the rocking horse in the play corner (horse.js)
+export const SCENE_MODELS = {
+  horse: { data: null, texture: null, credit: 'Mô hình ngựa bập bênh tạo bằng Meshy (meshy.ai)' },
+};
+
+export const MODEL_CREDITS = [...Object.values(PLAYER_MODELS).map(m => m.credit), ...Object.values(PET_MODELS).map(m => m.credit), ...Object.values(SCENE_MODELS).map(m => m.credit)].filter(Boolean);

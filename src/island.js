@@ -105,6 +105,9 @@ export const POPCORN = { x: 3.4, z: 9.0, ry: -Math.PI / 2 };
 export const POND_BRIDGE = { x: POND.x, z: POND.z, len: 5.8 };
 export const ROCKS = [[15.9, 7.6, 1.5, 0.4], [-14.6, -4.4, 1.3, 2.1], [10.0, -11.6, 1.6, 4.0], [-10.4, 13.6, 1.4, 1.0], [17.2, 9.0, 0.9, 5.2]];
 // Spots for the hand-made scenery models (see props.js). Each is { k: model, x, z, ry, h or w, y?, rz? }.
+// the rocking horses in the little play corner south-west of the plaza (horse.js): the child's, and a small one
+// beside it for the pet; h is the way the head points (0 is +z), s the size (the model is 1.9 tall)
+export const HORSES = [{ x: -5.8, z: 8.9, h: Math.PI / 2, s: 0.92 }, { x: -5.8, z: 7.2, h: Math.PI / 2, s: 0.72, pet: true }];
 export const PROP_SPOTS = (() => {
   const out = [], rnd = rng(19), round = ['maple', 'oak1', 'oak2'];
   let ri = 0;
@@ -187,6 +190,7 @@ export const BLOCK = [
   // gazebo posts (the floor is open to walk on)
   ...[0, 1, 2, 3, 4].map(i => { const a = Math.PI / 2 + 0.52 + i * (Math.PI * 2 - 1.04) / 4; return { x: GAZEBO.x + Math.cos(a) * 2.45, z: GAZEBO.z + Math.sin(a) * 2.45, r: 0.2 }; }),
   ...BRIDGES.filter(b => !b.open).map(b => ({ x: b.gate.x, z: b.gate.z, r: 0.9 })),
+  ...HORSES.flatMap(h => [-1, 1].map(d => ({ x: h.x + Math.sin(h.h) * d * 0.55 * h.s, z: h.z + Math.cos(h.h) * d * 0.55 * h.s, r: 0.65 * h.s }))),
 ];
 // the scenery models that stand in the way
 for (const p of PROP_SPOTS) {

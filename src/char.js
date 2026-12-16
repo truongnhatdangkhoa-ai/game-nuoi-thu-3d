@@ -154,10 +154,17 @@ export class CharAnim {
         this.arm(1, 1.2, 1.6 + Math.sin(ph) * 1.25, 0.3, 0, -0.5); this.arm(-1, 1.2, 1.6 + Math.sin(ph + Math.PI) * 1.25, 0.3, 0, -0.5);
         this.leg(1, Math.sin(ph * 2) * 0.35, 0.25); this.leg(-1, -Math.sin(ph * 2) * 0.35, 0.25);
         hx = -0.9; hy = 0;
-    } else if (p === 'chair' || p === 'drive' || p === 'row' || p === 'coaster' || p === 'fast' || p === 'lounge') {
+    } else if (p === 'chair' || p === 'drive' || p === 'row' || p === 'coaster' || p === 'fast' || p === 'lounge' || p === 'horse') {
       sit = 1;
       const swing = Math.sin(t * 2.2) * 0.12;
-      if (p === 'lounge') { this.spine(-0.05, 0); this.leg(1, 1.5, 0.05, 0.05); this.leg(-1, 1.5, 0.05, 0.05); this.arm(1, 1.25, 2.7, 2.1); this.arm(-1, 1.25, 2.7, 2.1); hx = 0.3; hy = Math.sin(t * 0.5) * 0.3; }
+      if (p === 'horse') {
+        // astride the rocking horse: legs either side, hands on its neck, leaning with the rock
+        const r = s.rock || 0;
+        this.spine(0.1 + r * 0.5, 0);
+        this.leg(1, 0.95, 1.0, 0.38); this.leg(-1, 0.95, 1.0, 0.38);
+        this.arm(1, 1.2, 0.95 + r * 0.6, 0.75); this.arm(-1, 1.2, 0.95 + r * 0.6, 0.75);
+        hx = -0.05 - r * 0.3; hy = 0;
+      } else if (p === 'lounge') { this.spine(-0.05, 0); this.leg(1, 1.5, 0.05, 0.05); this.leg(-1, 1.5, 0.05, 0.05); this.arm(1, 1.25, 2.7, 2.1); this.arm(-1, 1.25, 2.7, 2.1); hx = 0.3; hy = Math.sin(t * 0.5) * 0.3; }
       else if (p === 'fast') { const wv = Math.sin(t * 14) * 0.15; this.spine(-0.05, 0); this.leg(1, 1.35, 0.35, 0.1); this.leg(-1, 1.35, 0.35, 0.1); this.arm(1, 1.0, 1.0 + wv, 0.2); this.arm(-1, 1.0, 1.0 - wv, 0.2); hx = -0.1; }
       else {
         const k = p === 'row' ? 0.9 : 1.35;

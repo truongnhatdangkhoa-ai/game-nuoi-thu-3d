@@ -4,6 +4,7 @@
 #   assets/models/NAME-n.jpg  the normal map (2048 px)
 # The metal/roughness picture is left out (the game uses one roughness). Animation tracks that never
 # change (scale, and the bones' fixed offsets) are dropped, so the file stays small.
+# A plain model with no skeleton (the rocking horse) works too: just the mesh and its pictures.
 # Run: python3 tools/meshy-prep.py path/to/Meshy_..._animate.glb girl-anim   (add --double-sided for thin parts seen from both sides, as the hamster's ears)
 import json, struct, io, sys, os
 import numpy as np
@@ -49,9 +50,10 @@ def copy(i, target=None): return put(acc(i), j['accessors'][i], target)
 
 prim = j['meshes'][0]['primitives'][0]
 nprim = {'attributes': {k: copy(v, 34962) for k, v in prim['attributes'].items()}, 'indices': copy(prim['indices'], 34963), 'material': 0, 'mode': prim.get('mode', 4)}
-skin = dict(j['skins'][0]); skin['inverseBindMatrices'] = copy(skin['inverseBindMatrices'])
+skins = []
+if j.get('skins'): skin = dict(j['skins'][0]); skin['inverseBindMatrices'] = copy(skin['inverseBindMatrices']); skins = [skin]
 anims = []
-for an in j['animations']:
+for an in j.get('animations', []):
     samplers, channels = [], []
     for c in an['channels']:
         s = an['samplers'][c['sampler']]; nd = j['nodes'][c['target']['node']]; p = c['target']['path']
@@ -71,7 +73,7 @@ for an in j['animations']:
 nj = {
     'asset': {'version': '2.0', 'generator': 'meshy-prep.py'},
     'scene': 0, 'scenes': j['scenes'], 'nodes': j['nodes'],
-    'meshes': [{'name': name, 'primitives': [nprim]}], 'skins': [skin], 'animations': anims,
+    'meshes': [{'name': name, 'primitives': [nprim]}], **({'skins': skins, 'animations': anims} if skins else {}),
     'materials': [{'name': name, 'doubleSided': '--double-sided' in sys.argv, 'pbrMetallicRoughness': {'metallicFactor': 0, 'roughnessFactor': 0.62}}],
     'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(blob)}],
 }
@@ -80,4 +82,5 @@ while len(js) % 4: js += b' '
 while len(blob) % 4: blob.append(0)
 glb = struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(blob)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(blob), 0x004E4942) + bytes(blob)
 open(os.path.join(out, name + '.glb'), 'wb').write(glb)
-for f in (name + '.glb', name + '.jpg', name + '-n.jpg'): print(f, os.path.getsize(os.path.join(out, f)) // 1024, 'KB')
+for f in (name + '.glb', name + '.jpg', name + '-n.jpg'):
+  if os.path.exists(os.path.join(out, f)): print(f, os.path.getsize(os.path.join(out, f)) // 1024, 'KB')

@@ -8,6 +8,7 @@ import { SnowKids } from './snowkids.js';
 import { buildPark, fitRideModels, PARK_SPOTS, PK, PX, PZ } from './park.js';
 import { Rides } from './rides.js';
 import { buildTrainLine, TrainMod } from './train.js';
+import { HorseMod } from './horse.js';
 import { havePropFiles, loadPropModels, placeProps, PROP_FLOW } from './props.js';
 import { FLYER_FILES, loadButterflies, makeFlight, stepFlight } from './butterflies.js';
 import { buildPet, PETS } from './pets.js';
@@ -198,7 +199,9 @@ export class Stage {
     occPatch(this.snowIsle, [this.snowIsle.userData.ground]);
     occPatch(this.trainLine, []);
     this.trainMod = new TrainMod(this, this.trainLine);
-    if (this.player) this.rides = new Rides(this, this.park, [new FishMod(this, this.fishIsle), new SnowMod(this, this.snowIsle), this.trainMod]);
+    // the rocking horses in the play corner by the plaza (horse.js)
+    this.horses = new HorseMod(this, this.island);
+    if (this.player) this.rides = new Rides(this, this.park, [new FishMod(this, this.fishIsle), new SnowMod(this, this.snowIsle), this.trainMod, this.horses]);
     const fw = this.island.getObjectByName('fountainWater'); if (fw) occPatch(fw, []);
     this.occSkip = [this.pen, this.marker, this.props.egg];
     if (this.player) this.occSkip.push(this.player);
@@ -653,7 +656,7 @@ export class Stage {
       // the Meshy skeleton: the walk and run clips carry her own bob and sway, so the body stays still under them
       if (!ride && !(this.swimK > 0.01)) { b.position.set(0, 0, 0); b.rotation.set(0, 0, 0); }
       const walking = !ride && !swim && throwK == null && !(rp && rp.fishing);
-      this.heroAnim.update({ t, dt, moved, speed: w.speed * w.v * (swim ? 0.6 : 1), walk: walking ? ease : 0, pose: ride || null, swim, fishing: rp && !ride ? rp.fishing : null, board: rp ? rp.board : null, rowPh: rp ? rp.rowPh : 0, throwK });
+      this.heroAnim.update({ t, dt, moved, speed: w.speed * w.v * (swim ? 0.6 : 1), walk: walking ? ease : 0, pose: ride || null, swim, fishing: rp && !ride ? rp.fishing : null, board: rp ? rp.board : null, rowPh: rp ? rp.rowPh : 0, rock: rp ? rp.rock : 0, throwK });
       return;
     }
     if (this.prig) poseRig(this.prig, { t, dt, throwK, walk: !ride && !swim && throwK == null && ease > 0.01, walkAmt: ease, walkPh: ph, stepAmp: amp, stepLift: 0.05 + 0.04 * w.v, twist: 0.1, hopAir: 0.7, turn: w.turn, climb: false, ride: ride || null, swim, rowPh: rp ? rp.rowPh : 0, board: rp ? rp.board : null, draw: 0, fishing: rp && !ride ? rp.fishing : null, kind: null, ft: 0, p: 0, sleeping: false, sad: false, happy: false });

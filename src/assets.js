@@ -33,7 +33,9 @@ import nrm_girl from '../assets/models/girl-anim-n.jpg';
 import mdl_boy from '../assets/models/boy-anim.glb';
 import tex_boy from '../assets/models/boy-anim.jpg';
 import nrm_boy from '../assets/models/boy-anim-n.jpg';
-import { PET_MODELS, PLAYER_MODELS } from './models.js';
+import mdl_horse from '../assets/models/rocking-horse.glb';
+import tex_horse from '../assets/models/rocking-horse.jpg';
+import { PET_MODELS, PLAYER_MODELS, SCENE_MODELS } from './models.js';
 import { PROP_FILES } from './props.js';
 import { FLYER_FILES } from './butterflies.js';
 import bf1 from '../assets/flyers/bf1.glb';
@@ -144,6 +146,7 @@ Object.assign(PET_MODELS.fire, { data: mdl_fire, texture: tex_fire });
 Object.assign(PET_MODELS.spirit, { data: mdl_spirit, texture: tex_spirit });
 Object.assign(PLAYER_MODELS.girl, { data: mdl_girl, texture: tex_girl, normal: nrm_girl });
 Object.assign(PLAYER_MODELS.boy, { data: mdl_boy, texture: tex_boy, normal: nrm_boy });
+Object.assign(SCENE_MODELS.horse, { data: mdl_horse, texture: tex_horse });
 
 // scenery models (island.js says where they stand)
 Object.assign(PROP_FILES, {
