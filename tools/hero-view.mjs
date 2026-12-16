@@ -1,11 +1,13 @@
 // Pictures of the girl or the boy on the Meshy skeleton in the game: standing, walking, running, on the rides, swimming, throwing.
-// Run: xvfb-run -a -s "-screen 0 4096x2400x24" node tools/hero-view.mjs [out.png] [girl|boy]
+// Run: xvfb-run -a -s "-screen 0 4096x2400x24" node tools/hero-view.mjs [out.png] [girl|boy] [distance] [close]
+// (close: nearer, at chest height, the head held straight, to check the hands and the face)
 import fs from 'fs';
 import * as THREE from 'three';
 import { PNG } from 'pngjs';
 import { makeRenderer } from './glr.mjs';
 globalThis.self ??= globalThis;
-const [out = '/tmp/girl-sheet.png', hero = 'girl'] = process.argv.slice(2);
+const [out = '/tmp/girl-sheet.png', hero = 'girl', distA = '3.6', closeA = ''] = process.argv.slice(2);
+const DIST = +distA, CLOSE = !!closeA;
 const { Stage } = await import('../src/stage.js');
 (await import('./props-node.mjs')).fillPropFiles();
 const W = 360, H = 460;
@@ -14,13 +16,13 @@ const st = new Stage(R.r, { hero });
 await st.propsReady; st.setPet('pinkcat', { stage: 1 }); st.resize(W, H);
 await st.modelReady; await st.playerReady;
 const { bake } = await import('./rig-bake.mjs');
-const G = st.heroAnim; console.log('girl anim', !!G, G && Object.keys(G.act));
+const G = st.heroAnim; if (CLOSE) { G.look.next = 1e9; G.look.tx = G.look.ty = G.look.x = G.look.y = 0; } console.log('girl anim', !!G, G && Object.keys(G.act));
 const P = st.player, cam = new THREE.PerspectiveCamera(32, W / H, 0.05, 400);
 const shots = [];
-const snap = (name, side = 0.5) => {
+const snap = (name, side = 0.5) => { if (process.env.FRONT) side = 0.3;
   G.model.updateMatrixWorld(true); bake(THREE, G);
-  const a = P.rotation.y + side, c = P.position.clone().add(new THREE.Vector3(0, 0.85, 0));
-  cam.position.set(c.x + Math.sin(a) * 3.6, c.y + 0.5, c.z + Math.cos(a) * 3.6); cam.lookAt(c); st.sky.position.copy(cam.position);
+  const a = P.rotation.y + side, c = P.position.clone().add(new THREE.Vector3(0, CLOSE ? 0.72 : 0.85, 0));
+  cam.position.set(c.x + Math.sin(a) * DIST, c.y + (CLOSE ? 0.15 : 0.5), c.z + Math.cos(a) * DIST); cam.lookAt(c); st.sky.position.copy(cam.position);
   shots.push([name, PNG.sync.read(R.png(st.scene, cam))]); console.log(name);
 };
 // a fake pose source, so each ride pose can be pictured standing where she is

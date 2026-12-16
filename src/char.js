@@ -56,6 +56,29 @@ export class CharAnim {
       const c = clips.find(c => re.test(c.name)); if (!c) continue;
       const a = this.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); this.act[k] = a;
     }
+    // the arms and hands as they hang in the walk clip, averaged over a whole step: the made poses start the
+    // hands and fingers from here (relaxed, palms in) rather than from the T-pose (flat, fingers spread),
+    // and standing still uses the whole hanging arm
+    this.relax = new Map();
+    if (!this.pet && this.act.walk) {
+      const w = this.act.walk, dur = w.getClip().duration, N = 24, acc = new Map();
+      const pick = [...this.restQ.keys()].filter(b => /Shoulder|Arm|Hand/.test(b.name));
+      w.setEffectiveWeight(1);
+      for (let i = 0; i < N; i++) {
+        w.time = (i / N) * dur; this.mixer.update(0);
+        for (const b of pick) {
+          const q = b.quaternion, a = acc.get(b);
+          if (!a) { acc.set(b, new THREE.Vector4(q.x, q.y, q.z, q.w)); continue; }
+          const sg = a.x * q.x + a.y * q.y + a.z * q.z + a.w * q.w < 0 ? -1 : 1;
+          a.x += sg * q.x; a.y += sg * q.y; a.z += sg * q.z; a.w += sg * q.w;
+        }
+      }
+      w.setEffectiveWeight(0); this.mixer.update(0);
+      for (const [b, a] of acc) { a.normalize(); this.relax.set(b, new THREE.Quaternion(a.x, a.y, a.z, a.w)); }
+      for (const [b, q] of this.restQ) b.quaternion.copy(q);
+      this.b.hips.position.copy(this.restP);
+    }
+    this.hands = [...this.relax.keys()].filter(b => /Hand/.test(b.name));
     this.phase = 0; this.move = 0; this.run = 0; this.sit = 0;
     this.look = { x: 0, y: 0, tx: 0, ty: 0, next: 1 };
     this.clipQ = new Map(); this.clipP = new THREE.Vector3();
@@ -76,12 +99,23 @@ export class CharAnim {
     bone.updateMatrixWorld(true);
   }
   // an arm from the T-pose: down (0 level, π/2 hanging), raised forward, bent at the elbow
-  arm(side, down, fwd, elbow = 0, twist = 0) {
+  // roll: the forearm turned about its own length (palm down when the arm is held out in front)
+  arm(side, down, fwd, elbow = 0, twist = 0, roll = 0) {
     const up = side > 0 ? this.b.lArm : this.b.rArm, fo = side > 0 ? this.b.lFore : this.b.rFore;
     this.turn(up, Z, -side * (down + this.armUp[side]));
     this.turn(up, X, -fwd);
     if (twist) this.turn(up, Y, side * twist);
     this.turn(fo, X, -elbow);
+    if (roll) this.spin(fo, side * roll);
+  }
+  // a bone turned about its own length (towards its first child bone)
+  spin(bone, angle) {
+    const end = bone && bone.children.find(c => c.isBone); if (!end) return;
+    const a = end.getWorldPosition(new THREE.Vector3()).sub(bone.getWorldPosition(this._a)).normalize();
+    bone.parent.getWorldQuaternion(this._pq);
+    const qw = this._q.setFromAxisAngle(a, angle);
+    bone.quaternion.premultiply(this._pq.clone().invert().multiply(qw).multiply(this._pq));
+    bone.updateMatrixWorld(true);
   }
   // a leg: lifted forward at the hip, bent at the knee, turned out
   leg(side, flex, knee = 0, out = 0) {
@@ -97,11 +131,18 @@ export class CharAnim {
   // s: { t, dt, pose, swim, fishing, board, rowPh, throwK }
   makePose(s) {
     for (const b of this.all) b.quaternion.copy(this.restQ.get(b));
+    for (const b of this.hands) b.quaternion.copy(this.relax.get(b));
     this.b.hips.position.copy(this.restP);
     this.model.updateMatrixWorld(true);
     const t = s.t, L = this.look, br = Math.sin(t * 2.4);
     // a look round now and then
-    L.next -= s.dt; if (L.next <= 0) { L.ty = (Math.random() - 0.5) * 0.9; L.tx = (Math.random() - 0.5) * 0.2; L.next = 1.5 + Math.random() * 3; }
+    // (a child mostly looks straight ahead; a short glance to one side now and then)
+    L.next -= s.dt;
+    if (L.next <= 0) {
+      const glance = this.pet ? true : Math.random() < 0.35;
+      L.ty = glance ? (Math.random() - 0.5) * (this.pet ? 0.9 : 0.5) : 0; L.tx = this.pet ? (Math.random() - 0.5) * 0.2 : 0;
+      L.next = glance && !this.pet ? 1 + Math.random() * 1.2 : 2 + Math.random() * 3;
+    }
     L.y += (L.ty - L.y) * Math.min(1, s.dt * 3); L.x += (L.tx - L.x) * Math.min(1, s.dt * 3);
     let hx = L.x, hy = L.y, lean = 0.02 + br * 0.01, twist = 0, sit = 0;
     const p = s.pose;
@@ -110,7 +151,7 @@ export class CharAnim {
         // swimming belly down (the stage tips her whole body): overarm strokes, quick kicks, head up
         const ph = t * 6;
         this.spine(lean, 0);
-        this.arm(1, 1.2, 1.6 + Math.sin(ph) * 1.25, 0.3); this.arm(-1, 1.2, 1.6 + Math.sin(ph + Math.PI) * 1.25, 0.3);
+        this.arm(1, 1.2, 1.6 + Math.sin(ph) * 1.25, 0.3, 0, -0.5); this.arm(-1, 1.2, 1.6 + Math.sin(ph + Math.PI) * 1.25, 0.3, 0, -0.5);
         this.leg(1, Math.sin(ph * 2) * 0.35, 0.25); this.leg(-1, -Math.sin(ph * 2) * 0.35, 0.25);
         hx = -0.9; hy = 0;
     } else if (p === 'chair' || p === 'drive' || p === 'row' || p === 'coaster' || p === 'fast' || p === 'lounge') {
@@ -122,9 +163,9 @@ export class CharAnim {
         const k = p === 'row' ? 0.9 : 1.35;
         this.spine(p === 'row' ? 0.05 - Math.sin(s.rowPh || 0) * 0.12 : 0.04, 0);
         this.leg(1, 1.45, k + (p === 'chair' ? swing : 0), 0.08); this.leg(-1, 1.45, k - (p === 'chair' ? swing : 0), 0.08);
-        if (p === 'chair') { this.arm(1, 1.35, 0.45, 0.75); this.arm(-1, 1.35, 0.45, 0.75); hy = Math.sin(t * 0.7) * 0.5; }
+        if (p === 'chair') { this.arm(1, 1.35, 0.45, 0.75); this.arm(-1, 1.35, 0.45, 0.75); hy = Math.sin(t * 0.5) * 0.2; }
         else if (p === 'drive') { const j = Math.sin(t * 9) * 0.05; this.arm(1, 1.4, 1.05 + j, 0.55); this.arm(-1, 1.4, 1.05 - j, 0.55); hx = -0.05; hy = 0; }
-        else if (p === 'row') { const pull = Math.sin(s.rowPh || 0); this.arm(1, 1.3, 1.1 + pull * 0.35, 0.5 - pull * 0.4); this.arm(-1, 1.3, 1.1 + pull * 0.35, 0.5 - pull * 0.4); hx = -0.05; hy = 0; }
+        else if (p === 'row') { const pull = Math.sin(s.rowPh || 0); this.arm(1, 1.3, 1.1 + pull * 0.35, 0.5 - pull * 0.4, 0, -0.4); this.arm(-1, 1.3, 1.1 + pull * 0.35, 0.5 - pull * 0.4, 0, -0.4); hx = -0.05; hy = 0; }
         else { const wv = Math.sin(t * 14) * 0.15; this.arm(1, 1.3, 2.75 + wv, 0.25); this.arm(-1, 1.3, 2.75 - wv, 0.25); hx = -0.1; }
       }
     } else if (p === 'board') {
@@ -132,7 +173,7 @@ export class CharAnim {
       const b = s.board || {}, ln = b.lean || 0, air = b.air ? 1 : 0, wob = Math.sin(t * 3.1) * 0.06;
       this.spine(0.12 + air * 0.1, 0.15);
       this.leg(1, 0.45 + air * 0.6, 0.75 + air * 0.6, 0.22); this.leg(-1, 0.45 + air * 0.6, 0.75 + air * 0.6, 0.22);
-      this.arm(1, 0.45 - ln * 0.4 + wob - air * 0.3, 0.25, 0.25); this.arm(-1, 0.45 + ln * 0.4 - wob - air * 0.3, 0.25, 0.25);
+      this.arm(1, 0.45 - ln * 0.4 + wob - air * 0.3, 0.25, 0.25, 0, -0.8); this.arm(-1, 0.45 + ln * 0.4 - wob - air * 0.3, 0.25, 0.25, 0, -0.8);
       hx = 0.05; hy = 0.95; this.sitDrop = 0.06 + air * 0.08;
     } else if (s.fishing) {
       // holding the rod out in front with both hands; a twitch on a bite, fast turns of the reel
@@ -153,7 +194,12 @@ export class CharAnim {
       this.spine(lean, 0);
       this.b.hips.position.x += sway * 0.4;
       this.leg(1, 0.02, 0.04, 0.04 - sway); this.leg(-1, -0.02, 0.04, 0.04 + sway);
-      this.arm(1, 1.3 + br * 0.02, 0.08, 0.2); this.arm(-1, 1.3 - br * 0.02, 0.08, 0.2);
+      if (this.relax.size) {
+        // the arms hang as they do between steps of the walk, breathing a little
+        for (const [b, q] of this.relax) b.quaternion.copy(q);
+        this.model.updateMatrixWorld(true);
+        this.turn(this.b.lArm, Z, -br * 0.02); this.turn(this.b.rArm, Z, br * 0.02);
+      } else { this.arm(1, 1.3 + br * 0.02, 0.08, 0.2); this.arm(-1, 1.3 - br * 0.02, 0.08, 0.2); }
     }
     this.head(hx, hy);
     return sit;
