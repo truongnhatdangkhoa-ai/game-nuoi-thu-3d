@@ -4,7 +4,8 @@
 // (standing still, sitting on the rides, swimming, fishing, snowboarding, throwing a snowball, and for the
 // pet eating, playing, bathing, waving, sleeping) is a pose made here by turning the same bones, and the
 // clips and the poses fade into each other.
-// The clips the code looks for are in CLIP_NAMES; only Walking and Running are in the files so far.
+// The clips the code looks for are in CLIP_NAMES: Walking and Running, and for the girl and the boy a
+// swimming clip, played in a loop in the water (see SWIM_LOOP).
 import * as THREE from 'three';
 
 // bone names as GLTFLoader leaves them (it drops the ':' of "mixamorig:Hips")
@@ -15,7 +16,12 @@ const B = {
   lUp: 'LeftUpLeg', lLeg: 'LeftLeg', lFoot: 'LeftFoot', rUp: 'RightUpLeg', rLeg: 'RightLeg', rFoot: 'RightFoot',
 };
 // clips the code looks for, by name (any case)
-export const CLIP_NAMES = { walk: /^walk/i, run: /^run/i };
+export const CLIP_NAMES = { walk: /^walk/i, run: /^run/i, swim: /swim/i };
+// The part of each swimming clip that loops, in seconds: one whole stroke, chosen with the bones closest
+// at the two ends (the girl's "swimming_to_edge" swims for the first two seconds, then she stands up to hold
+// the edge, so only its first stroke is used). The last SWIM_FADE seconds of each round fade into the next.
+const SWIM_LOOP = [[/to_edge/i, 0.267, 1.4], [/swim_forward/i, 0.7, 2.767]];
+const SWIM_FADE = 0.3;
 // How far the body travels in one whole cycle of each clip (two steps), in the file's own size, measured
 // from the planted foot with tools/clip-stride.mjs (the three files agree within a few centimetres).
 const CYCLE = { walk: 1.23, run: 2.64 };
@@ -41,6 +47,8 @@ export class CharAnim {
     // the pet right down onto its seat or the ground (in the units of the model's parent)
     const hipsH = this.restP.y * model.scale.y;
     this.sitDropBy = this.pet ? hipsH * 0.6 : Math.max(0, hipsH - 0.6);
+    // swimming, the hips come down near the water line
+    this.swimDropBy = Math.max(0, hipsH - 0.2);
     model.traverse(o => { if (o.isBone) this.restQ.set(o, o.quaternion.clone()); });
     this.all = [...this.restQ.keys()];
     // how far each arm is raised above level in the rest pose (a T-pose has 0; the hamster holds its arms up),
@@ -56,6 +64,14 @@ export class CharAnim {
       const c = clips.find(c => re.test(c.name)); if (!c) continue;
       const a = this.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); this.act[k] = a;
     }
+    // the swim: the stroke part of the clip, and a second copy of it to fade one round into the next
+    if (this.act.swim) {
+      const c = this.act.swim.getClip(), r = SWIM_LOOP.find(([re]) => re.test(c.name));
+      const a0 = r ? r[1] : 0, a1 = r ? r[2] : c.duration;
+      this.swimLoop = { a0, len: a1 - a0 - SWIM_FADE };
+      const b = this.mixer.clipAction(c.clone()); b.play(); b.setEffectiveWeight(0); this.act.swim2 = b;
+    }
+    this.swimT = 0; this.swimW = 0; this.swimQ = new Map(); this.swimP = new THREE.Vector3();
     // the arms and hands as they hang in the walk clip, averaged over a whole step: the made poses start the
     // hands and fingers from here (relaxed, palms in) rather than from the T-pose (flat, fingers spread),
     // and standing still uses the whole hanging arm
@@ -278,6 +294,22 @@ export class CharAnim {
     const cyc = (CYCLE.walk * (1 - this.run) + CYCLE.run * this.run) * ws;
     this.phase = (this.phase + Math.max(0, Math.min(0.5, s.moved || 0)) / cyc) % 1;
     let sit = 0; this.sitDrop = 0;
+    // the swimming clip, in a loop: sampled first, mixed over the rest at the end
+    const swimming = !!(s.swim && this.swimLoop);
+    this.swimW += ((swimming ? 1 : 0) - this.swimW) * Math.min(1, dt * 5);
+    if (this.swimW > 0.001) {
+      const L = this.swimLoop, a = this.act.swim, b = this.act.swim2;
+      this.swimT = (this.swimT + dt * (0.85 + 0.3 * Math.min(1, (s.speed || 0) / Math.max(0.1, bodyH)))) % L.len;
+      const tau = this.swimT, k = tau < SWIM_FADE ? tau / SWIM_FADE : 1;
+      for (const n in this.act) this.act[n].setEffectiveWeight(0);
+      a.setEffectiveWeight(k); a.time = L.a0 + tau;
+      b.setEffectiveWeight(1 - k); b.time = L.a0 + L.len + tau;
+      this.mixer.update(0);
+      for (const bn of this.all) { const q = this.swimQ.get(bn); if (q) q.copy(bn.quaternion); else this.swimQ.set(bn, bn.quaternion.clone()); }
+      // the clip swims forward through the file; here she stays where the stage puts her, bobbing a little
+      this.swimP.copy(this.restP); this.swimP.y += Math.sin(s.t * 3) * 0.02 * this.restP.y;
+      a.setEffectiveWeight(0); b.setEffectiveWeight(0);
+    }
     if (this.move > 0.001 && this.act.walk) {
       const w = this.act.walk, r = this.act.run;
       w.setEffectiveWeight(r ? 1 - this.run : 1); w.time = this.phase * w.getClip().duration;
@@ -288,7 +320,7 @@ export class CharAnim {
       this.clipP.copy(this.b.hips.position);
     }
     if (this.move < 0.999) {
-      sit = this.makePose({ ...s, dt });
+      sit = this.makePose({ ...s, dt, swim: s.swim && !this.swimLoop });
       if (this.move > 0.001) {
         // the made pose and the walk, mixed
         for (const b of this.all) b.quaternion.slerp(this.clipQ.get(b), this.move);
@@ -297,6 +329,13 @@ export class CharAnim {
     } else {
       for (const b of this.all) b.quaternion.copy(this.clipQ.get(b));
       this.b.hips.position.copy(this.clipP);
+    }
+    if (this.swimW > 0.001) {
+      // the swim over whatever else she was doing, and the body let down to lie in the water
+      const w = this.swimW;
+      for (const b of this.all) b.quaternion.slerp(this.swimQ.get(b), w);
+      this.b.hips.position.lerp(this.swimP, w);
+      sit *= 1 - w; this.sitDrop = (this.sitDrop || 0) * (1 - w) + this.swimDropBy * w;
     }
     this.sit += (sit - this.sit) * Math.min(1, dt * 8);
     this.model.position.y = this.baseY - this.sitDropBy * this.sit - (this.sitDrop || 0);

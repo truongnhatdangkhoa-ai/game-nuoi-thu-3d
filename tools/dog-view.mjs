@@ -12,7 +12,7 @@ const scene = lightScene(); scene.add(gltf.scene);
 let mesh; gltf.scene.traverse(o => { if (o.isSkinnedMesh) mesh = o; });
 gltf.scene.updateMatrixWorld(true);
 if (process.env.BONES) for (const b of mesh.skeleton.bones) { const p = b.getWorldPosition(new THREE.Vector3()); console.log(b.name.padEnd(16), p.toArray().map(v => v.toFixed(3)).join(' '), '<-', b.parent && b.parent.name); }
-const mixer = new THREE.AnimationMixer(gltf.scene), clip = gltf.animations[0];
+const mixer = new THREE.AnimationMixer(gltf.scene), clip = gltf.animations.find(a => new RegExp(process.env.CLIP || '.').test(a.name)) || gltf.animations[0];
 console.log('clip', clip && clip.name, clip && clip.duration.toFixed(3));
 const act = clip && !process.env.REST && mixer.clipAction(clip); if (act) act.play();
 const R = makeRenderer(THREE, 300, 300, 2), cam = new THREE.PerspectiveCamera(30, 1, 0.01, 100);

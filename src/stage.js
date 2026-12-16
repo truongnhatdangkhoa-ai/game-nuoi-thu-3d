@@ -654,7 +654,12 @@ export class Stage {
     this.swimK = (this.swimK || 0) + ((swim ? 1 : 0) - (this.swimK || 0)) * Math.min(1, dt * 5);
     // leaning back against the lounger, turned about the hips
     if (ride) { const a = rp.lie ? -0.85 : 0; b.position.set(0, 0.5 - 0.5 * Math.cos(a), -0.5 * Math.sin(a)); b.rotation.set(a, 0, 0); }
-    else if (this.swimK > 0.01) { const k = this.swimK; b.position.set(0, 0.1 * k + Math.sin(t * 3) * 0.02 * k, -0.75 * k); b.rotation.set(1.35 * k, 0, Math.sin(t * 3.5) * 0.08 * k); }
+    else if (this.swimK > 0.01) {
+      const k = this.swimK;
+      // the swimming clip already lies her down in the water; the made swim pose needs her tipped over
+      if (this.heroAnim && this.heroAnim.has('swim')) { b.position.set(0, 0, 0); b.rotation.set(0, 0, Math.sin(t * 3.5) * 0.04 * k); }
+      else { b.position.set(0, 0.1 * k + Math.sin(t * 3) * 0.02 * k, -0.75 * k); b.rotation.set(1.35 * k, 0, Math.sin(t * 3.5) * 0.08 * k); }
+    }
     else {
       b.position.set(0, (up - 0.5) * 0.045 * ease + 0.02 * ease, 0);
       b.rotation.set((0.03 + 0.05 * w.v + Math.max(-0.04, Math.min(0.06, w.acc * 0.02))) * ease, 0,
