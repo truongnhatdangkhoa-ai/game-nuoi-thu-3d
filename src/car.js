@@ -16,7 +16,7 @@ export const CAR_HOME = { x: 11.5, z: -0.5, h: PI / 2 };
 export const CAR_SCALE = 1.0;
 // the file: wheel radius and axles, the length between the axles, the seats (top of the cushion) and the wheel
 export const CAR_FILE = {
-  R: 0.425, base: 2.19, half: [1.95, 1.2],
+  R: 0.425, base: 2.19, half: [1.9, 1.08],
   axles: { wheelFL: [-1.096, 0.425, 0.981], wheelFR: [-1.096, 0.425, -0.983], wheelRL: [1.096, 0.425, 0.981], wheelRR: [1.096, 0.425, -0.983] },
   driver: [0.6, 0.86, 0.4], pet: [0.45, 0.8, -0.4],
   wheel: { at: [0.17, 1.06, 0.4], tilt: 0.35, r: 0.14 },
@@ -105,9 +105,12 @@ export class CarMod {
   fits(x, z, h) {
     const c = Math.cos(h), sn = Math.sin(h), [hl, hw] = CAR_FILE.half, L = hl * CAR_SCALE, Wd = hw * CAR_SCALE;
     this.away(true); let ok = true;
-    for (const a of [-L, 0, L]) for (const b of [-Wd, Wd]) {
+    // the outline: corners, the middles of the sides and the ends (what it bumps into: trees, lamps, walls, benches;
+    // it drives over grass tufts and little bushes)
+    for (const a of [-L, -L / 2, 0, L / 2, L]) for (const b of [-Wd, 0, Wd]) {
+      if (b === 0 && Math.abs(a) < L) continue;
       const px = x + a * sn + b * c, pz = z + a * c - b * sn;
-      if (!walkable(px, pz) || swimAt(px, pz) || islandU(HOME, px, pz) > 1.0 || blocked(px, pz, 0.08)) { ok = false; break; }
+      if (!walkable(px, pz) || swimAt(px, pz) || islandU(HOME, px, pz) > 1.0 || blocked(px, pz, 0.04, true)) { ok = false; break; }
     }
     this.away(false);
     return ok;

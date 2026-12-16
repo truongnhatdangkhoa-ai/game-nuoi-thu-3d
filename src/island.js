@@ -214,11 +214,13 @@ for (const p of PROP_SPOTS) {
   else if (p.k === 'rock' && !p.beach) BLOCK.push({ x: p.x, z: p.z, r: p.w * 0.42 });
   else if (p.k === 'popcorn') BLOCK.push({ x: p.x, z: p.z, r: 0.85 });
   else if (p.k === 'bridge1') for (const d of [-1, 1]) BLOCK.push({ x: p.x, z: p.z + d * (p.w / 2 - 0.4), r: 0.6 });
-  else if (p.k === 'flowerbush' || p.k === 'grass') { if (!BEDS.some(b => Math.hypot(p.x - b.x, p.z - b.z) < 1.2)) BLOCK.push({ x: p.x, z: p.z, r: 0.55 * (p.h / 0.7) }); }
+  else if (p.k === 'flowerbush' || p.k === 'grass') { if (!BEDS.some(b => Math.hypot(p.x - b.x, p.z - b.z) < 1.2)) BLOCK.push({ x: p.x, z: p.z, r: 0.55 * (p.h / 0.7), soft: true }); }
 }
-export function blocked(x, z, pad = 0.35) {
+// soft: things a car drives through (tufts of grass and little flowering bushes); people walk round them
+export function blocked(x, z, pad = 0.35, hard = false) {
   const zn = zoneAt(x, z);
   for (const o of zn ? zn.hook.block : BLOCK) {
+    if (hard && o.soft) continue;
     if (o.r != null) { const dx = x - o.x, dz = z - o.z, rr = o.r + pad; if (dx * dx + dz * dz < rr * rr) return true; }
     else if (Math.abs(x - o.x) < o.hw + pad && Math.abs(z - o.z) < o.hd + pad) return true;
   }
