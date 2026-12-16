@@ -52,7 +52,7 @@ function init3D() {
   try {
     const low = isLow();
     renderer = makeRenderer(canvas, low);
-    stage = new Stage(renderer, { low });
+    stage = new Stage(renderer, { low, hero: state.settings.hero });
     stage.onModelError = (id, e) => ui.toast(`Chưa tải được mô hình 3D của bé, đang dùng hình dự phòng (${String(e && e.message || e).slice(0, 80)})`);
     const RIDE_TIPS = {
       bumper: 'Kéo cần điều khiển để lái xe, đụng xe khác cho vui nhé', coaster: 'Giữ chặt nhé, tàu chạy đây!',
@@ -281,6 +281,7 @@ const H = {
   sound: () => { state.settings.sound = !state.settings.sound; setSound(state.settings.sound); afterChange(); ui.renderModal(true); },
   music: () => { const on = state.settings.music = !state.settings.music; music.set(on, state.settings.musicVol); ui.toast(on ? 'Đã bật nhạc nền' : 'Đã tắt nhạc nền'); afterChange(); ui.renderModal(true); },
   'music-vol': a => { state.settings.musicVol = +a; if (!state.settings.music) state.settings.music = true; music.set(true, +a); afterChange(); ui.renderModal(true); },
+  hero: a => { if (state.settings.hero === a) return; state.settings.hero = a; if (stage) stage.setHero(a); ui.toast(a === 'boy' ? 'Cậu bé sẽ cùng thú cưng đi chơi' : 'Cô bé sẽ cùng thú cưng đi chơi'); afterChange(); ui.renderModal(true); },
   quality: a => { if (state.settings.quality === a) return; state.settings.quality = a; persist(); rebuild3D(); ui.renderModal(true); },
   reset: () => { ui.confirmReset = true; ui.renderModal(true); },
   'reset-no': () => { ui.confirmReset = false; ui.renderModal(true); },

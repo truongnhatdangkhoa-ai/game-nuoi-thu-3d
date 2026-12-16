@@ -364,6 +364,7 @@ export class UI {
       <div class="li"><b class="grow1">Âm thanh</b>${btn('sound', '', s.settings.sound ? 'Đang bật' : 'Đang tắt', s.settings.sound ? 'on' : '')}</div>
       <div class="li"><b class="grow1">Nhạc nền</b>${btn('music', '', s.settings.music ? 'Đang bật' : 'Đang tắt', s.settings.music ? 'on' : '')}</div>
       <div class="li"><b class="grow1">Âm lượng nhạc</b><div class="row">${[[0.35, 'Nhỏ'], [0.65, 'Vừa'], [1, 'To']].map(([k, n]) => btn('music-vol', String(k), n, Math.abs((s.settings.musicVol ?? 0.65) - k) < 0.01 ? 'on' : '')).join('')}</div></div>
+      <div class="li"><b class="grow1">Nhân vật</b><div class="row">${[['girl', 'Cô bé'], ['boy', 'Cậu bé']].map(([k, n]) => btn('hero', k, n, (s.settings.hero || 'girl') === k ? 'on' : '')).join('')}</div></div>
       <div class="li"><b class="grow1">Đồ họa</b><div class="row">${[['auto', 'Tự động'], ['high', 'Đẹp'], ['low', 'Nhẹ']].map(([k, n]) => btn('quality', k, n, q === k ? 'on' : '')).join('')}</div></div>
       <p class="muted">Chọn "Nhẹ" nếu máy bị nóng hoặc giật. Đổi đồ họa sẽ tải lại khung cảnh.</p>
       <div class="li"><b class="grow1">Lưu tiến trình</b><span class="muted">${info}</span></div>

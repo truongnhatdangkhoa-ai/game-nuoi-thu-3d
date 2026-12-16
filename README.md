@@ -51,6 +51,14 @@ Mỗi con thú hiện được dựng bằng khối hình trong `src/world.js`. 
 - Kiểm tra: `tools/rig-check.mjs` (tô màu từng vùng và chụp các tư thế), `tools/pet-model-check.mjs id` (chạy trong game), `tools/model-portrait.mjs` (ảnh trong bộ sưu tập).
 - Mô hình từ gói miễn phí của Meshy theo giấy phép CC BY 4.0, cần ghi công. Dòng ghi công nằm trong mục Cài đặt của game.
 
+### Nhân vật có xương từ Meshy (cô bé, cậu bé, hamster)
+
+- Tải từ Meshy với: định dạng glb, mẫu xương Mixamo, mọi hoạt cảnh gộp trong một file.
+- Chuẩn bị file: `python3 tools/meshy-prep.py <file.glb> <tên> [--double-sided]` ghi ra `assets/models/<tên>.glb` (lưới, xương, hoạt cảnh), `<tên>.jpg` (ảnh màu 2048 px) và `<tên>-n.jpg` (ảnh pháp tuyến cho nét sắc). Gán ba file trong `src/assets.js`.
+- `src/char.js` (`CharAnim`): phát hoạt cảnh `Walking` và `Running` bằng `AnimationMixer`, chuyển dần giữa đứng, đi, chạy theo tốc độ; nhịp bước khớp với quãng đường thật để chân không trượt. Các tư thế file chưa có (đứng yên, ngồi trên trò chơi và tàu, bơi, câu cá, trượt tuyết, ném tuyết; với thú: ăn, chơi, tắm, vẫy, ngủ) được dựng bằng code trên chính các xương đó.
+- Chọn nhân vật chính trong Cài đặt > Nhân vật (Cô bé hoặc Cậu bé). Danh sách ở `PLAYER_MODELS` trong `src/models.js`.
+- Kiểm tra: `tools/hero-view.mjs [ảnh] [girl|boy]`, `tools/pet-anim-view.mjs`, `tools/clip-stride.mjs` (đo độ dài bước của hoạt cảnh), `tests/char.test.mjs`.
+
 ### Cảnh vật từ thư viện miễn phí của Meshy (cây, nấm...)
 
 - Khai báo trong `PROP_MODELS` (`src/models.js`), gắn file trong `src/assets.js`. Mỗi mô hình thay cho khối hình cùng loại ở mọi chỗ trên bản đồ (danh sách chỗ đứng là `spots` trong `src/world.js`). Nếu mô hình không tải được, khối hình cũ vẫn hiện.

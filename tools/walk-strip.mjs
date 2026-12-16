@@ -25,7 +25,7 @@ for (let f = 0; f < +nF; f++) {
   for (let i = 0; i < +every; i++) st.update(1 / 60);
   const P = st.player.position;
   cam.position.set(P.x + 0.5, P.y + 1.0, P.z + 7); cam.lookAt(P.x + 0.5, P.y + 0.8, P.z);
-  for (const r of [st.rig, st.prig]) if (r) { r.mesh.updateMatrixWorld(true); bake(THREE, r); }
+  for (const r of [st.rig, st.prig, st.heroAnim, st.petAnim]) if (r) { (r.model || r.mesh).updateMatrixWorld(true); bake(THREE, r); }
   const fn = `/tmp/ws/f${f}.png`; fs.writeFileSync(fn, R.png(st.scene, cam)); files.push(fn);
 }
 console.log('v', st.walk.v.toFixed(2), 'dist', st.walk.dist.toFixed(2), 'pos', st.player.position.x.toFixed(2));

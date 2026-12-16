@@ -16,7 +16,7 @@ st.setPet(pet, { stage: 1 }); st.resize(w, h);
 await st.modelReady; await st.playerReady;
 const run = n => { for (let i = 0; i < n; i++) st.update(1 / 30); };
 const { bake } = await import('./rig-bake.mjs');
-const bakeAll = () => { for (const r of [st.rig, st.prig]) if (r) { r.mesh.updateMatrixWorld(true); bake(THREE, r); } };
+const bakeAll = () => { for (const r of [st.rig, st.prig, st.heroAnim, st.petAnim]) if (r) { (r.model || r.mesh).updateMatrixWorld(true); bake(THREE, r); } };
 const info = () => { const i = R.r.info.render; return `calls ${i.calls} tris ${i.triangles}`; };
 const shot = name => { bakeAll(); fs.writeFileSync(`${pre}-${name}.png`, R.png(st.scene, st.camera)); console.log(name, info()); };
 const cam2 = new THREE.PerspectiveCamera(40, w / h, 0.1, 900);

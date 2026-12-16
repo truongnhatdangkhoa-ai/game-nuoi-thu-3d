@@ -13,8 +13,9 @@ import { FLYER_FILES, loadButterflies, makeFlight, stepFlight } from './butterfl
 import { buildPet, PETS } from './pets.js';
 import { mergeStatic, occPatch, OCC, makeTextures, FALLBACK, buildProps } from './util3d.js';
 import { makeNav } from './nav.js';
-import { PET_MODELS, PLAYER_MODEL } from './models.js';
+import { PET_MODELS, PLAYER_MODELS } from './models.js';
 import { rigModel, poseRig } from './rig.js';
+import { CharAnim } from './char.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
@@ -176,7 +177,8 @@ export class Stage {
     this.walk = { move: new THREE.Vector2(), keys: new Set(), target: null, path: [], arrive: null, speed: 3.4, moving: false, face: 0, idle: 0, stuck: 0, run: 0, v: 0, acc: 0, turn: 0, dist: 0 };
     // the girl the player walks about with; the pet follows her (a second walk state for the pet)
     this.pwalk = { v: 0, turn: 0, face: 0, dist: 0, moving: false, go: false, idle: 0, acc: 0, far: 0 };
-    if (!opts.noPlayer && PLAYER_MODEL.data) {
+    this.hero = PLAYER_MODELS[opts.hero] ? opts.hero : 'girl';
+    if (!opts.noPlayer && PLAYER_MODELS[this.hero].data) {
       this.player = new THREE.Group(); this.player.position.set(START.x - 0.8, 0, START.z + 1.2); scene.add(this.player);
       this.playerBody = new THREE.Group(); this.player.add(this.playerBody);
       this.playerReady = this.loadPlayer();
@@ -275,12 +277,12 @@ export class Stage {
     const v = PETS.find(p => p.id === id) || PETS[0];
     if (this.pet) this.petRoot.remove(this.pet);
     if (this.props.halo.parent) this.props.halo.parent.remove(this.props.halo);
-    this.mixer = null; this.rig = null; this.petId = v.id;
+    this.mixer = null; this.rig = null; this.petAnim = null; this.petId = v.id;
     this.pet = buildPet(THREE, v); this.petRoot.add(this.pet);
     this.pet.userData.wings.forEach(w => { w.userData.rz = w.rotation.z; });
     this.setStage(pet ? pet.stage : 1, v);
     const m = PET_MODELS[v.id], src = m && (typeof m === 'string' ? m : m.data || m.url);
-    this.modelReady = src ? this.loadModel(v.id, src, m.rig, m.texture) : null;
+    this.modelReady = src ? this.loadModel(v.id, src, m) : null;
   }
   setStage(stage, v = PETS.find(p => p.id === this.petId)) {
     this.stage = stage;
@@ -291,7 +293,8 @@ export class Stage {
     if (stage >= 3 && head) { head.add(this.props.halo); this.props.halo.position.set(0, 1.45, -0.1); }
   }
   // A hand-made .glb model for this pet (bytes or a URL); the built-in pet stays if it fails.
-  async loadModel(id, src, rigCfg, texUrl) {
+  async loadModel(id, src, m) {
+    const rigCfg = m.rig, texUrl = m.texture;
     try {
       if (!this.loader) this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
       const gltf = typeof src === 'string' ? await this.loader.loadAsync(src)
@@ -299,20 +302,23 @@ export class Stage {
       if (this.petId !== id) return;
       const model = gltf.scene;
       if (texUrl) {
-        const tex = await loadTex(texUrl);
-        model.traverse(o => { if (o.isMesh) { o.material.map = tex; o.material.needsUpdate = true; } });
+        const tex = await loadTex(texUrl), nrm = m.normal ? await loadTex(m.normal, true) : null;
+        model.traverse(o => { if (o.isMesh) { o.material.map = tex; if (nrm) o.material.normalMap = nrm; o.material.needsUpdate = true; } });
         if (this.petId !== id) return;
       }
+      // a model rigged in Meshy walks and runs with its own clips (char.js)
+      const skinned = !!(gltf.animations && gltf.animations.some(a => /^walk/i.test(a.name)));
       const rig = rigCfg && !(gltf.animations && gltf.animations.length) ? rigModel(THREE, model, rigCfg) : null;
-      const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
+      const box = modelBox(model), size = box.getSize(new THREE.Vector3());
       model.scale.setScalar(3.2 / (size.y || 1));
-      box.setFromObject(model); model.position.y -= box.min.y;
+      model.position.y -= modelBox(model).min.y;
       model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       const holder = new THREE.Group(); holder.add(model);
       holder.userData = { body: holder, head: null, eyes: [], wings: [], tail: null, legs: [], model: true };
       this.petRoot.remove(this.pet); this.pet = holder; this.petRoot.add(holder);
       this.rig = rig;
-      if (gltf.animations && gltf.animations.length) {
+      if (skinned) this.petAnim = new CharAnim(model, gltf.animations, { pet: true });
+      else if (gltf.animations && gltf.animations.length) {
         this.mixer = new THREE.AnimationMixer(model);
         const clip = gltf.animations.find(a => /idle/i.test(a.name)) || gltf.animations[0];
         this.mixer.clipAction(clip).play();
@@ -320,8 +326,16 @@ export class Stage {
     } catch (e) { console.warn('Không tải được mô hình', id, e); if (this.onModelError) this.onModelError(id, e); }
   }
   // the girl's model: rigged the same way as the pets so her arms and legs move as she walks
+  // the girl or the boy (Settings); a change of hero swaps the model and keeps everything else
+  setHero(id) {
+    if (!this.player || !PLAYER_MODELS[id] || id === this.hero) return;
+    this.hero = id;
+    if (this.heroModel) this.playerBody.remove(this.heroModel);
+    this.heroModel = null; this.heroAnim = null; this.prig = null;
+    this.playerReady = this.loadPlayer();
+  }
   async loadPlayer() {
-    const M = PLAYER_MODEL;
+    const id = this.hero, M = PLAYER_MODELS[id];
     try {
       if (!this.loader) this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
       const src = M.data;
@@ -329,16 +343,22 @@ export class Stage {
       const model = gltf.scene;
       if (M.texture) {
         const tex = await loadTex(M.texture);
-        model.traverse(o => { if (o.isMesh) { o.material.map = tex; o.material.needsUpdate = true; } });
+        const nrm = M.normal ? await loadTex(M.normal, true) : null;
+        model.traverse(o => { if (o.isMesh) { o.material.map = tex; if (nrm) o.material.normalMap = nrm; o.material.needsUpdate = true; } });
       }
-      this.prig = rigModel(THREE, model, M.rig);
-      const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
+      if (this.hero !== id) return;
+      // a model rigged in Meshy brings its own skeleton and clips; a still model gets the code rig
+      const skinned = !!(gltf.animations && gltf.animations.length);
+      if (!skinned && M.rig) this.prig = rigModel(THREE, model, M.rig);
+      const box = modelBox(model), size = box.getSize(new THREE.Vector3());
       model.scale.setScalar(M.height / (size.y || 1));
-      box.setFromObject(model); model.position.y -= box.min.y;
+      model.position.y -= modelBox(model).min.y;
       model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-      this.playerBody.add(model);
+      this.playerBody.add(model); this.heroModel = model;
       // leg length in the world, from the hip to the ground, so each step covers the ground it should
-      const sc = M.height / (size.y || 1); this.pleg = (M.rig.legs.hip[1] - M.rig.ground) * sc;
+      const sc = M.height / (size.y || 1);
+      if (M.rig) this.pleg = (M.rig.legs.hip[1] - M.rig.ground) * sc;
+      if (skinned) { this.heroAnim = new CharAnim(model, gltf.animations); this.pleg = this.heroAnim.restP.y * sc; }
     } catch (e) { console.warn('Không tải được nhân vật', e); }
   }
   // who the camera follows and the stick moves: the girl when there is one, else the pet
@@ -446,6 +466,9 @@ export class Stage {
     const p = this.leadObj().position, path = this.nav.path(p.x, p.z, x, z);
     if (!path) return false;
     const w = this.walk; w.path = path; w.target = w.path.shift(); w.arrive = arrive || null;
+    // a tap close by is a walk, a spot further off a run (the stick walks when pushed a little, runs when pushed right out)
+    let len = 0, px = p.x, pz = p.z; for (const q of [w.target, ...path]) { len += Math.hypot(q[0] - px, q[1] - pz); px = q[0]; pz = q[1]; }
+    w.pace = len < WALK_UNDER ? WALK_PACE : 1;
     const end = path.length ? path[path.length - 1] : w.target;
     this.marker.position.set(end[0], standY(end[0], end[1]) + 0.04, end[1]); this.marker.visible = true;
     return true;
@@ -497,7 +520,7 @@ export class Stage {
       if (d < (last ? 0.15 : 0.45)) {
         if (!last) { w.target = w.path.shift(); dx = w.target[0] - pen.x; dz = w.target[1] - pen.z; sp = 1; }
         else { dx = dz = 0; w.target = null; this.marker.visible = false; if (w.arrive) { const a = w.arrive; w.arrive = null; a(); } }
-      } else sp = last ? Math.min(1, 0.25 + d / 1.6) : 1; // eases in to the spot where it stops
+      } else sp = (last ? Math.min(1, 0.25 + d / 1.6) : 1) * (w.pace || 1); // eases in to the spot where it stops
     }
     // The pet turns toward where it wants to go at a natural rate, slows while it turns sharply,
     // and speeds up and slows down smoothly, so it never slides or spins on the spot.
@@ -602,7 +625,7 @@ export class Stage {
   }
   // the girl's arms and legs swing with the ground she covers
   animatePlayer(dt, t) {
-    if (!this.prig) return;
+    if (!this.prig && !this.heroAnim) return;
     const w = this.walk, amt = Math.min(1, w.v * 1.8 + Math.abs(w.turn) * 0.08), ease = amt * amt * (3 - 2 * amt);
     // longer steps the faster she goes; the step length follows the swing of the legs, so the feet don't slide
     const amp = 0.36 + 0.2 * w.v, stride = Math.max(0.5, 4 * (this.pleg || 0.55) * Math.sin(amp) * 0.92);
@@ -626,7 +649,14 @@ export class Stage {
         Math.sin(ph) * 0.03 * ease - Math.max(-0.12, Math.min(0.12, w.turn * w.v * 0.04)));
     }
     const throwK = !ride && !swim && this.throwT > 0 ? Math.min(1, this.throwT / 0.5) : null;
-    poseRig(this.prig, { t, dt, throwK, walk: !ride && !swim && throwK == null && ease > 0.01, walkAmt: ease, walkPh: ph, stepAmp: amp, stepLift: 0.05 + 0.04 * w.v, twist: 0.1, hopAir: 0.7, turn: w.turn, climb: false, ride: ride || null, swim, rowPh: rp ? rp.rowPh : 0, board: rp ? rp.board : null, draw: 0, fishing: rp && !ride ? rp.fishing : null, kind: null, ft: 0, p: 0, sleeping: false, sad: false, happy: false });
+    if (this.heroAnim) {
+      // the Meshy skeleton: the walk and run clips carry her own bob and sway, so the body stays still under them
+      if (!ride && !(this.swimK > 0.01)) { b.position.set(0, 0, 0); b.rotation.set(0, 0, 0); }
+      const walking = !ride && !swim && throwK == null && !(rp && rp.fishing);
+      this.heroAnim.update({ t, dt, moved, speed: w.speed * w.v * (swim ? 0.6 : 1), walk: walking ? ease : 0, pose: ride || null, swim, fishing: rp && !ride ? rp.fishing : null, board: rp ? rp.board : null, rowPh: rp ? rp.rowPh : 0, throwK });
+      return;
+    }
+    if (this.prig) poseRig(this.prig, { t, dt, throwK, walk: !ride && !swim && throwK == null && ease > 0.01, walkAmt: ease, walkPh: ph, stepAmp: amp, stepLift: 0.05 + 0.04 * w.v, twist: 0.1, hopAir: 0.7, turn: w.turn, climb: false, ride: ride || null, swim, rowPh: rp ? rp.rowPh : 0, board: rp ? rp.board : null, draw: 0, fishing: rp && !ride ? rp.fishing : null, kind: null, ft: 0, p: 0, sleeping: false, sad: false, happy: false });
   }
 
   // ---------- each frame ----------
@@ -759,7 +789,7 @@ export class Stage {
     const lean = Math.max(-0.16, Math.min(0.16, w.turn * w.v * 0.045));
     let hx = 0;
     (ud.legs || []).forEach(l => l.rotation.set(0, 0, 0));
-    if (ease > 0.01) {
+    if (ease > 0.01 && !this.petAnim) {
       if (hop) {
         // a bunny hop: up and forward nose first, down front paws first, a soft squash on landing
         const air = q < AIR ? Math.sin(q / AIR * Math.PI) : 0, gq = q < AIR ? 0 : (q - AIR) / (1 - AIR), land = Math.sin(gq * Math.PI);
@@ -787,6 +817,11 @@ export class Stage {
     if (ud.head && !kind && !this.sleeping) { ud.head.rotation.y += Math.max(-0.35, Math.min(0.35, w.turn * 0.09)); ud.head.rotation.x += hx; }
     const rp = this.rides && this.rides.poses(), pride = rp && rp.pet, pswim = !rp && !!this.player && this.swimming(this.pen);
     if (pswim) { root.rotation.x = 0.5; root.position.y = 0.2; }
+    if (this.petAnim) {
+      // the Meshy hamster: its walk and run clips at the pace of the ground covered, its care actions made with its paws
+      const moved = Math.max(0, w.dist - (this.petDist ?? w.dist)); this.petDist = w.dist;
+      this.petAnim.update({ t, dt, moved, speed: (this.player ? PET_FOLLOW_SPEED : w.speed) * w.v, walk: !pride && !kind && !pswim ? ease : 0, pose: pride || null, swim: pswim, kind, ft: fx ? fx.t : 0, sleeping: this.sleeping, sad, happy });
+    }
     if (this.rig) poseRig(this.rig, { t, dt, walk: !pride && ease > 0.01, walkAmt: ease, walkPh: hop ? q * Math.PI : ph, hopAir: AIR, turn: w.turn, climb: false, ride: pride || null, swim: pswim, rowPh: 0, board: null, draw: 0, fishing: null, kind, ft: fx ? fx.t : 0, p: fx ? fx.t / fx.dur : 0, sleeping: this.sleeping, sad, happy });
     // a fairy hovers a little above the ground and drifts up and down
     if (this.rig && this.rig.c.hover) root.position.y += this.rig.c.hover * 1.4 + Math.sin(t * 2.2) * 0.12;
@@ -811,17 +846,25 @@ BLOCK_BIG.push({ x: FX + FK.hut.x, z: FZ + FK.hut.z, r: 2.8 }, { x: SX + SK.lodg
 BLOCK_BIG.push({ x: PX + PK.carousel.x, z: PZ + PK.carousel.z, r: 3.3 }, { x: PX + PK.tower.x, z: PZ + PK.tower.z, r: 1.6 }, { x: PX + PK.teacups.x, z: PZ + PK.teacups.z, r: 2 });
 const CHERRIES = TREES.filter(t => t[2] === 'cherry');
 
+// a model's size as it stands: a skinned mesh keeps its box from the first time it is asked, and its bones
+// may not have been placed yet then, so they are placed first and the box is worked out afresh
+function modelBox(model) {
+  model.updateMatrixWorld(true);
+  model.traverse(o => { if (o.isSkinnedMesh) { o.skeleton.update(); o.boundingBox = null; } });
+  return new THREE.Box3().setFromObject(model);
+}
 // a model's colour picture: a URL in the page, or { rgba, size } in node tools
-async function loadTex(t) {
+async function loadTex(t, linear) {
   let tex;
   if (typeof t === 'string') { tex = await new THREE.TextureLoader().loadAsync(t); tex.flipY = false; }
   else { tex = new THREE.DataTexture(t.rgba, t.size, t.size, THREE.RGBAFormat); tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true; }
-  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  tex.colorSpace = linear ? THREE.NoColorSpace : THREE.SRGBColorSpace; tex.anisotropy = 4;
   return tex;
 }
 
 // the girl walks at a child's pace; the pet keeps up with her
 const PLAYER_SPEED = 2.6, PET_FOLLOW_SPEED = 3.2;
+const WALK_UNDER = 7, WALK_PACE = 0.48; // a tap nearer than this many metres walks, at this part of full speed
 const FALLS_POOL = [68, 178, 296], FALLS_TOP = [5, 80, 135, 175, 210, 285];
 
 export function makeRenderer(canvas, low) {

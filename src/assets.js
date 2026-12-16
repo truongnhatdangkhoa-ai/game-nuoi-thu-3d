@@ -9,8 +9,9 @@ import pet_sky from '../assets/pets/sky.png';
 import pet_bunny from '../assets/pets/bunny.png';
 import pet_gold from '../assets/pets/gold.png';
 import pet_hamster from '../assets/pets/hamster.png';
-import mdl_hamster from '../assets/models/hamster.glb';
-import tex_hamster from '../assets/models/hamster.jpg';
+import mdl_hamster from '../assets/models/hamster-anim.glb';
+import tex_hamster from '../assets/models/hamster-anim.jpg';
+import nrm_hamster from '../assets/models/hamster-anim-n.jpg';
 import mdl_bunny from '../assets/models/bunny.glb';
 import tex_bunny from '../assets/models/bunny.jpg';
 import pet_pinkcat from '../assets/pets/pinkcat.png';
@@ -26,9 +27,13 @@ import mdl_fire from '../assets/models/fire.glb';
 import tex_fire from '../assets/models/fire.jpg';
 import mdl_spirit from '../assets/models/spirit.glb';
 import tex_spirit from '../assets/models/spirit.jpg';
-import mdl_girl from '../assets/models/girl.glb';
-import tex_girl from '../assets/models/girl.jpg';
-import { PET_MODELS, PLAYER_MODEL } from './models.js';
+import mdl_girl from '../assets/models/girl-anim.glb';
+import tex_girl from '../assets/models/girl-anim.jpg';
+import nrm_girl from '../assets/models/girl-anim-n.jpg';
+import mdl_boy from '../assets/models/boy-anim.glb';
+import tex_boy from '../assets/models/boy-anim.jpg';
+import nrm_boy from '../assets/models/boy-anim-n.jpg';
+import { PET_MODELS, PLAYER_MODELS } from './models.js';
 import { PROP_FILES } from './props.js';
 import { FLYER_FILES } from './butterflies.js';
 import bf1 from '../assets/flyers/bf1.glb';
@@ -129,8 +134,7 @@ export const IMG = {
 };
 
 // The page may not fetch() even its own data: URLs, so models come as bytes and textures as images.
-PET_MODELS.hamster.data = mdl_hamster;
-PET_MODELS.hamster.texture = tex_hamster;
+Object.assign(PET_MODELS.hamster, { data: mdl_hamster, texture: tex_hamster, normal: nrm_hamster });
 PET_MODELS.bunny.data = mdl_bunny;
 PET_MODELS.bunny.texture = tex_bunny;
 Object.assign(PET_MODELS.pinkcat, { data: mdl_pinkcat, texture: tex_pinkcat });
@@ -138,7 +142,8 @@ Object.assign(PET_MODELS.blackcat, { data: mdl_blackcat, texture: tex_blackcat }
 Object.assign(PET_MODELS.fox, { data: mdl_fox, texture: tex_fox });
 Object.assign(PET_MODELS.fire, { data: mdl_fire, texture: tex_fire });
 Object.assign(PET_MODELS.spirit, { data: mdl_spirit, texture: tex_spirit });
-Object.assign(PLAYER_MODEL, { data: mdl_girl, texture: tex_girl });
+Object.assign(PLAYER_MODELS.girl, { data: mdl_girl, texture: tex_girl, normal: nrm_girl });
+Object.assign(PLAYER_MODELS.boy, { data: mdl_boy, texture: tex_boy, normal: nrm_boy });
 
 // scenery models (island.js says where they stand)
 Object.assign(PROP_FILES, {

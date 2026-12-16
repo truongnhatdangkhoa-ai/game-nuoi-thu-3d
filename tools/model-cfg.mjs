@@ -1,5 +1,3 @@
-// Rig configs from src/models.js, for Node tools.
+// Rig configs from src/models.js, for Node tools (only the still models have one; a model rigged in Meshy has its own skeleton).
 import { PET_MODELS } from '../src/models.js';
-export const cfg = Object.fromEntries(Object.entries(PET_MODELS).map(([k, v]) => [k, v.rig]));
-import { PLAYER_MODEL } from '../src/models.js';
-cfg.girl = PLAYER_MODEL.rig;
+export const cfg = Object.fromEntries(Object.entries(PET_MODELS).filter(([, v]) => v.rig).map(([k, v]) => [k, v.rig]));

@@ -4,20 +4,11 @@
 // A "rig" block ties parts of a still model to bones so the game can move them (see rig.js);
 // its numbers are in the model's own units. Without one, the game bobs and hops the whole model.
 export const PET_MODELS = {
-  // Made by the player in Meshy (meshy.ai), CC BY 4.0. Reduced to about 20k triangles for phones.
+  // Made by the player in Meshy (meshy.ai), CC BY 4.0, rigged there on the Mixamo skeleton with its Walking
+  // and Running clips (src/char.js moves it; tools/meshy-prep.py makes the game files from the download).
   hamster: {
-    data: null, texture: null, // filled in by assets.js: the .glb bytes and its colour picture
+    data: null, texture: null, normal: null, // filled in by assets.js: the .glb bytes and its pictures
     credit: 'Mô hình Hamster tạo bằng Meshy (meshy.ai), giấy phép CC BY 4.0',
-    rig: {
-      ground: -0.95,
-      body: [0, -0.85, 0],
-      head: [0, -0.08, 0.02], neck: [-0.22, -0.02], headCenter: [0, 0.33, 0],
-      ears: { at: [0.51, 0.66, -0.15], pivot: [0.38, 0.55, -0.12], r0: 0.15, r1: 0.24, h0: 0.5, h1: 0.6 },
-      arms: { shoulder: [0.4, -0.16, 0.15], paw: [0.17, -0.32, 0.5], r0: 0.085, r1: 0.13, zMin: 0.1, yMax: -0.02 },
-      legs: { hip: [0.28, -0.74, 0.02], y0: -0.86, y1: -0.74, x0: 0.06, x1: 0.16, zBack: -0.3 },
-      tail: { at: [0, -0.62, -0.62], pivot: [0, -0.6, -0.5], r0: 0.1, r1: 0.17 },
-      whiskers: { root: [0.17, 0.24, 0.56], ends: [[0.7, 0.33, 0.47], [0.74, 0.24, 0.47], [0.69, 0.15, 0.47]], r: 0.0045, color: 0xa88468 },
-    },
   },
   // Made by the player in Meshy (meshy.ai), CC BY 4.0. Reduced to about 15k triangles for phones.
   bunny: {
@@ -96,19 +87,14 @@ export const PET_MODELS = {
   },
 };
 
-// The player's own character, who walks round the island with the pet following. Made by the player in
-// Meshy (meshy.ai), CC BY 4.0. A still model in an A-pose: the code rig swings its legs and arms.
-export const PLAYER_MODEL = {
-  data: null, texture: null, height: 1.75,
-  credit: 'Mô hình cô bé tạo bằng Meshy (meshy.ai), giấy phép CC BY 4.0',
-  rig: {
-    ground: -0.95, body: [0, -0.3, 0], armDrop: 0.36,
-    head: [0, 0.1, 0.0], neck: [0.06, 0.17], headCenter: [0, 0.55, 0.0],
-    // no ears or tail: the ear region sits far away so nothing is tied to it
-    ears: { at: [4, 4, 4], pivot: [0.1, 0.6, 0], r0: 0.01, r1: 0.02, h0: 0, h1: 0.01 },
-    arms: { shoulder: [0.17, 0.03, 0.06], paw: [0.46, -0.28, 0.11], r0: 0.065, r1: 0.1, zMin: -0.5, yMax: 0.12 },
-    legs: { hip: [0.12, -0.36, 0.02], y0: -0.47, y1: -0.39, x0: 0.0, x1: 0.035, zBack: -0.5 },
-  },
+// The player's own character, who walks round the island with the pet following: the girl or the boy,
+// picked in Settings. Both were made by the player in Meshy (meshy.ai), CC BY 4.0, and rigged there on the
+// Mixamo skeleton with its Walking and Running clips (src/char.js moves them; tools/meshy-prep.py makes the
+// game files from the Meshy download).
+export const PLAYER_MODELS = {
+  girl: { name: 'Cô bé', data: null, texture: null, normal: null, height: 1.75, credit: 'Mô hình cô bé tạo bằng Meshy (meshy.ai), giấy phép CC BY 4.0' },
+  boy: { name: 'Cậu bé', data: null, texture: null, normal: null, height: 1.75, credit: 'Mô hình cậu bé tạo bằng Meshy (meshy.ai), giấy phép CC BY 4.0' },
 };
+export const PLAYER_MODEL = PLAYER_MODELS.girl;
 
-export const MODEL_CREDITS = [PLAYER_MODEL.credit, ...Object.values(PET_MODELS).map(m => m.credit)].filter(Boolean);
+export const MODEL_CREDITS = [...Object.values(PLAYER_MODELS).map(m => m.credit), ...Object.values(PET_MODELS).map(m => m.credit)].filter(Boolean);
