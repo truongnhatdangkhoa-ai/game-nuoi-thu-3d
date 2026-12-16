@@ -105,10 +105,12 @@ export const PLAYER_MODELS = {
 };
 export const PLAYER_MODEL = PLAYER_MODELS.girl;
 
-// other models the player made in Meshy: the rocking horse in the play corner (horse.js), the car (car.js)
+// other models the player made in Meshy: the rocking horse in the play corner (horse.js), the car (car.js), the motorboat (boat.js)
 export const SCENE_MODELS = {
   horse: { data: null, texture: null, credit: 'Mô hình ngựa bập bênh tạo bằng Meshy (meshy.ai)' },
   car: { data: null, texture: null, credit: 'Mô hình xe mui trần tạo bằng Meshy (meshy.ai)' },
+  boat: { data: null, texture: null, credit: 'Mô hình ca nô tạo bằng Meshy (meshy.ai)' },
+  train: { data: null, texture: null, credit: 'Mô hình tàu hỏa tạo bằng Meshy (meshy.ai)' },
 };
 
 export const MODEL_CREDITS = [...Object.values(PLAYER_MODELS).map(m => m.credit), ...Object.values(PET_MODELS).map(m => m.credit), ...Object.values(SCENE_MODELS).map(m => m.credit)].filter(Boolean);

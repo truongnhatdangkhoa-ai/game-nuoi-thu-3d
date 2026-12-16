@@ -74,7 +74,7 @@ export function stairAt(f, out = new THREE.Vector3()) {
 
 // ---------- the paths: polylines of [x, z] with a half width ----------
 const PATHS = [
-  { w: 1.6, pts: [[0, -36], [0, -27], [0.6, -20], [1.4, -9], [2, -6]] },
+  { w: 1.6, pts: [[0, -PARK.r * 1.1], [0, -27], [0.6, -20], [1.4, -9], [2, -6]] },
   { w: 1.0, pts: [[0.8, -20.6], [5, -20.6]] },
   { w: 1.1, pts: [[6.5, -5.5], [13.2, -9.6]] },
   { w: 1.1, pts: [[7.6, -1], [14.4, 2.4]] },
@@ -262,7 +262,7 @@ export function buildPark(THREE_, opt = {}) {
   const gy = (x, z) => groundY(islandU(PARK, x, z));
 
   // ground with its picture
-  const HALF = 36, N = low ? 768 : 1280;
+  const HALF = Math.ceil(PARK.r * 1.45), N = low ? 1024 : 1792;
   const tex = new THREE.DataTexture(parkPixels(N, HALF), N, N, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true;
   tex.anisotropy = low ? 2 : 8; tex.flipY = false; tex.needsUpdate = true;

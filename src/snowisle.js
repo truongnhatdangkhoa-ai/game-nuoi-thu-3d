@@ -88,7 +88,7 @@ export const SK = {
 };
 const SNOWMEN = [[-24.5, -3.5, 0.6], [-17.5, 7.5, -0.4], [-31, 4.5, 0.9], [-22.5, 8.5, 0.2]];
 const PATHS = [
-  { w: 1.6, pts: [[-46, 0], [-35.5, 0], [-27, 0.8], [-21, 1.5]] },
+  { w: 1.6, pts: [[-SNOW.r * 1.1, 0], [-35.5, 0], [-27, 0.8], [-21, 1.5]] },
   { w: 1.1, pts: [[-21, 1.5], [-19, -4], [-17.6, -9.2]] },
   { w: 1.0, pts: [[-23, 4], [-25.5, 8.5], [-27, 9.6]] },
   { w: 0.9, pts: [[-24, -1], [-27, -5.5], [-28.3, -6.4]] },
@@ -109,7 +109,7 @@ export const PINES = (() => {
   const out = [], R = rng(57);
   for (let i = 0; i < 420 && out.length < 95; i++) {
     const a = R() * PI * 2, rr = Math.sqrt(R()) * ISL.r * 0.9, x = Math.cos(a) * rr, z = Math.sin(a) * rr;
-    const u = islandU(ISL, x, z); if (u > 0.86) continue;
+    const u = islandU(ISL, x, z); if (u > 0.68) continue;   // outside it: the ring road (roads.js) and the shore
     if (runOff(x, z) < RUN.w + 2.4 || liftDist(x, z) < 3.2 || pathDist(x, z) < 1.6) continue;
     if (Math.hypot(x - TOP.x, z - TOP.z) < TOP.r + 1.5) continue;
     if (Math.hypot(x - SK.lodge.x, z - SK.lodge.z) < 6.5 || Math.hypot(x - SK.igloo.x, z - SK.igloo.z) < 4.5 || Math.hypot(x - SK.hutB.x, z - SK.hutB.z) < 3.5) continue;
@@ -249,7 +249,7 @@ export function buildSnowIsle(THREE_, opt = {}) {
   const gyW = (x, z) => snowY(x, z);
 
   // ground
-  const HALF = 46, N = low ? 896 : 1280;
+  const HALF = Math.ceil(SNOW.r * 1.45), N = low ? 1152 : 1792;
   const tex = new THREE.DataTexture(snowPixels(N, HALF), N, N, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true;
   tex.anisotropy = low ? 2 : 8; tex.flipY = false; tex.needsUpdate = true;

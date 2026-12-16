@@ -5,7 +5,7 @@ import { kit } from './pets.js';
 
 // ---------- shape of the islands ----------
 // An island's edge is a wobbly circle: radius R(angle). u = distance / R(angle) is 1 at the grass edge.
-export const HOME = { x: 0, z: 0, r: 24, seed: 0 };
+export const HOME = { x: 0, z: 0, r: 40, seed: 0 };
 export const WATER_Y = -0.55;
 const wob = (a, seed) => 1 + 0.06 * Math.sin(3 * a + 0.4 + seed) + 0.04 * Math.sin(5 * a + 1.3 + seed * 2.1) + 0.025 * Math.sin(7 * a + 2.1 + seed * 3.7);
 export function edgeR(isl, a) { return isl.r * wob(a, isl.seed); }
@@ -44,7 +44,7 @@ export const BRIDGES = [
   { id: 'snow', a: 0, name: 'Đảo Tuyết', open: true },
   { id: 'park', a: Math.PI / 2, name: 'Đảo Vui Chơi', open: true },
 ];
-const BRIDGE_LEN = 9.5, BRIDGE_W = 1.7;
+export const BRIDGE_LEN = 20, BRIDGE_W = 7;
 for (const b of BRIDGES) {
   const r0 = edgeR(HOME, b.a) * 1.06;
   b.dx = Math.cos(b.a); b.dz = Math.sin(b.a);
@@ -53,9 +53,11 @@ for (const b of BRIDGES) {
 }
 // The open bridges land on the beach of an island of their own: each sits just past its bridge's end.
 const across = (id, isl) => { const b = BRIDGES.find(b => b.id === id), d = b.len + edgeR(isl, b.a + Math.PI) * 1.05; isl.x = b.x0 + b.dx * d; isl.z = b.z0 + b.dz * d; return isl; };
-export const PARK = across('park', { x: 0, z: 0, r: 33, seed: 3.1 });   // the amusement island, south (park.js)
-export const FISH = across('fish', { x: 0, z: 0, r: 31, seed: 7.7 });   // the fishing island, west (fishisle.js)
-export const SNOW = across('snow', { x: 0, z: 0, r: 42, seed: 8.9 });   // the snow island, east (snowisle.js)
+export const PARK = across('park', { x: 0, z: 0, r: 46, seed: 3.1 });   // the amusement island, south (park.js)
+export const FISH = across('fish', { x: 0, z: 0, r: 43, seed: 7.7 });   // the fishing island, west (fishisle.js)
+export const SNOW = across('snow', { x: 0, z: 0, r: 54, seed: 8.9 });   // the snow island, east (snowisle.js)
+// the box the walking maps (nav.js) cover: every island out to its swimming water
+export const NAV_BOUNDS = { minX: FISH.x - FISH.r * 1.45, maxX: SNOW.x + SNOW.r * 1.45, minZ: -Math.max(HOME.r, SNOW.r) * 1.45, maxZ: PARK.z + PARK.r * 1.45 };
 // each island's own file fills its hook: floor heights (stand), where it can't be walked (walk),
 // its solid things (block) and where one swims (swim)
 const hook = () => ({ stand: null, walk: null, block: [], swim: null });
@@ -63,7 +65,7 @@ export const PARK_HOOK = hook(), FISH_HOOK = hook(), SNOW_HOOK = hook();
 export const ZONES = [{ id: 'park', isl: PARK, hook: PARK_HOOK }, { id: 'fish', isl: FISH, hook: FISH_HOOK }, { id: 'snow', isl: SNOW, hook: SNOW_HOOK }];
 // which island a point belongs to: the one it is most inside (null: home)
 export function zoneAt(x, z) {
-  if (Math.abs(x) < 30 && Math.abs(z) < 30) return null;
+  if (Math.abs(x) < HOME.r * 1.2 && Math.abs(z) < HOME.r * 1.2) return null;
   let best = null, bu = islandU(HOME, x, z);
   for (const zn of ZONES) { const u = islandU(zn.isl, x, z); if (u < bu) { bu = u; best = zn; } }
   return best;
@@ -137,11 +139,6 @@ export const PROP_SPOTS = (() => {
     if (BRIDGES.some(b => Math.abs(Math.atan2(Math.sin(a - b.a), Math.cos(a - b.a))) < 0.2)) continue;
     out.push({ k: 'rock', x: Math.cos(a) * r, z: Math.sin(a) * r, y: groundY(u) - 0.05, ry: rnd() * 6.28, w: 0.6 + rnd() * 0.9, beach: true });
   }
-  // the three long bridges: one deck stretched along the walk, its middle on the top of the arch
-  for (const b of BRIDGES) {
-    const al = BRIDGE_LEN / 2;
-    out.push({ k: 'bridge2', x: b.x0 + b.dx * al, z: b.z0 + b.dz * al, ry: Math.atan2(-b.dz, b.dx), len: BRIDGE_LEN + 0.3, wid: BRIDGE_W + 0.25, deckY: bridgeY(al) + 0.02 });
-  }
   return out;
 })();
 
@@ -149,11 +146,24 @@ export const PROP_SPOTS = (() => {
 export function onBridge(x, z) {
   for (const b of BRIDGES) {
     const px = x - b.x0, pz = z - b.z0, along = px * b.dx + pz * b.dz, side = -px * b.dz + pz * b.dx;
-    if (along > -2.5 && along < b.len + (b.open ? 2.5 : -1.1) && Math.abs(side) < BRIDGE_W / 2 - 0.25) return { b, along };
+    if (along > -RAMP && along < b.len + (b.open ? RAMP : -1.1) && Math.abs(side) < BRIDGE_W / 2 - 0.25) return { b, along };
   }
   return null;
 }
+// The boat jetty on the home island's south-east beach: a wooden walk from the sand out over deep water, where
+// the motorboat (boat.js) waits. a: its way out from the island's middle; it runs from u0 to u1 (see islandU).
+export const JETTY = (() => {
+  const a = 0.85, dx = Math.cos(a), dz = Math.sin(a), r = edgeR(HOME, a), u0 = 1.0, u1 = 1.38;
+  return { a, dx, dz, x0: dx * r * u0, z0: dz * r * u0, len: r * (u1 - u0), w: 1.7, y: 0.1 };
+})();
+export function onJetty(x, z, pad = 0) {
+  const J = JETTY, px = x - J.x0, pz = z - J.z0, along = px * J.dx + pz * J.dz, side = -px * J.dz + pz * J.dx;
+  return along > -0.6 - pad && along < J.len + pad && Math.abs(side) < J.w / 2 - 0.2 + pad;
+}
 export function bridgeY(along) { const t = Math.min(1, Math.max(0, along / BRIDGE_LEN)); return -0.22 + Math.sin(t * Math.PI) * 0.35 + 0.02; }
+// each end of a bridge runs down onto the beach in a ramp RAMP long (the road's end, on the sand)
+export const RAMP = 6;
+export function rampY(along) { const out = along < 0 ? -along : along - BRIDGE_LEN; return bridgeY(0) - Math.max(0, out) * 0.07; }
 function floorY(x, z) {
   const br = onBridge(x, z), zn = zoneAt(x, z);
   let g = groundY(islandU(HOME, x, z));
@@ -163,27 +173,29 @@ function floorY(x, z) {
     g = Math.max(g, h != null ? h : groundY(islandU(zn.isl, x, z)));
   }
   if (br && br.along > 0 && br.along < br.b.len) return Math.max(g, bridgeY(br.along));
+  if (br) return Math.max(g, rampY(br.along));
+  if (onJetty(x, z)) return Math.max(g, JETTY.y);
   if (Math.hypot(x - GAZEBO.x, z - GAZEBO.z) < GAZEBO.r - 0.2) return 0.24;
   return g;
 }
 // The sea off every island's beach can be swum in, out to SEA_U (u, see islandU: 1 is the grass edge), wherever the
 // floor is deeper than SEA_DEEP under the water; the pool and the fishing lake are swum in by their own hooks.
 export const SEA_U = 1.42, SEA_DEEP = 0.25, SWIM_SINK = 0.18;
-const nearestU = (x, z) => { let u = islandU(HOME, x, z); for (const zn of ZONES) u = Math.min(u, islandU(zn.isl, x, z)); return u; };
+export const nearestU = (x, z) => { let u = islandU(HOME, x, z); for (const zn of ZONES) u = Math.min(u, islandU(zn.isl, x, z)); return u; };
 function inSea(x, z) { return nearestU(x, z) > 1.0 && floorY(x, z) < WATER_Y - SEA_DEEP; }
 export function swimAt(x, z) {
-  if (onBridge(x, z)) return false;
+  if (onBridge(x, z) || onJetty(x, z)) return false;
   const zn = zoneAt(x, z);
   if (zn && zn.hook.swim && zn.hook.swim(x, z)) return true;
   return inSea(x, z);
 }
 // how high one stands: on the ground, or swimming, a little under the water's top
 export function standY(x, z) {
-  if (!onBridge(x, z) && inSea(x, z)) return WATER_Y - SWIM_SINK;
+  if (!onBridge(x, z) && !onJetty(x, z) && inSea(x, z)) return WATER_Y - SWIM_SINK;
   return floorY(x, z);
 }
 export function walkable(x, z) {
-  if (onBridge(x, z)) return true;
+  if (onBridge(x, z) || onJetty(x, z)) return true;
   const zn = zoneAt(x, z);
   if (zn) return islandU(zn.isl, x, z) <= SEA_U && (!zn.hook.walk || zn.hook.walk(x, z));
   if (islandU(HOME, x, z) > SEA_U) return false;
@@ -346,7 +358,7 @@ export function buildIsland(THREE, opt = {}) {
   const live = new THREE.Group(); live.name = 'live'; root.add(live); // kept out of the static merge
 
   // ground with its picture
-  const HALF = 32, N = low ? 1024 : 1536;
+  const HALF = Math.ceil(HOME.r * 1.45), N = low ? 1536 : 2048;
   const tex = new THREE.DataTexture(groundPixels(N, HALF), N, N, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true;
   tex.anisotropy = low ? 2 : 8; tex.flipY = false; tex.needsUpdate = true;
@@ -663,48 +675,14 @@ export function buildIsland(THREE, opt = {}) {
     BLOCK.push({ x: 1.7, z: DOOR.z + 1.6, r: 0.25 });
   }
 
-  // ---- bridges to the islands that open later ----
+  // the bridges are built with the roads (roads.js)
   const signs = [];
-  for (const b of BRIDGES) {
-    const g = G(root, [b.x0, 0, b.z0], [0, -b.a + Math.PI / 2, 0]); // local +z points out along the bridge
-    either(root => {
-    const g = G(root, [b.x0, 0, b.z0], [0, -b.a + Math.PI / 2, 0]), n = 15;
-    for (let i = 0; i < n; i++) {
-      const al = (i + 0.5) / n * BRIDGE_LEN, y = bridgeY(al) - 0.07;
-      mk(g, B(BRIDGE_W, 0.12, BRIDGE_LEN / n - 0.06), i % 2 ? M.woodL : mat(0xc99257), [0, y, al], [-Math.cos(al / BRIDGE_LEN * Math.PI) * 0.11, 0, 0]);
-    }
-    for (const s of [-1, 1]) mk(g, B(0.12, 0.14, BRIDGE_LEN), M.wood, [s * (BRIDGE_W / 2 - 0.04), -0.2, BRIDGE_LEN / 2]);
-    const pts = [];
-    for (let i = 0; i <= 5; i++) {
-      const al = 0.25 + i / 5 * (BRIDGE_LEN - 1.4), y = bridgeY(al);
-      for (const s of [-1, 1]) { mk(g, Cy(0.08, 0.09, 1.7, 8), M.woodD, [s * (BRIDGE_W / 2 + 0.02), y - 0.05, al]); mk(g, S(0.1, 8, 6), M.woodD, [s * (BRIDGE_W / 2 + 0.02), y + 0.8, al]); }
-      pts.push([al, y]);
-    }
-    for (let i = 0; i < pts.length - 1; i++) for (const s of [-1, 1]) {
-      const [a1, y1] = pts[i], [a2, y2] = pts[i + 1];
-      for (const hh of [0.72, 0.42]) {
-        const mid = new THREE.Vector3(s * (BRIDGE_W / 2 + 0.02), (y1 + y2) / 2 + hh - 0.06, (a1 + a2) / 2), len = Math.hypot(a2 - a1, y2 - y1);
-        mk(g, Cy(0.035, 0.035, len, 6), M.rope, [mid.x, mid.y, mid.z], [Math.PI / 2 - Math.atan2(y2 - y1, a2 - a1), 0, 0]);
-      }
-    }
-    });
-    if (b.open) continue;
-    // closed gate and a sign
-    const ga = BRIDGE_LEN - 0.6, gy = bridgeY(ga);
-    for (const s of [-1, 1]) { mk(g, B(0.22, 2.2, 0.22), M.woodD, [s * (BRIDGE_W / 2 + 0.15), gy + 0.9, ga]); mk(g, Co(0.2, 0.3, 4), M.roof, [s * (BRIDGE_W / 2 + 0.15), gy + 2.15, ga], [0, Math.PI / 4, 0]); }
-    mk(g, B(BRIDGE_W + 0.5, 0.22, 0.22), M.woodD, [0, gy + 1.95, ga]);
-    for (let i = 0; i < 6; i++) mk(g, B(0.2, 1.2, 0.08), M.woodL, [-BRIDGE_W / 2 + 0.15 + i * (BRIDGE_W - 0.3) / 5, gy + 0.65, ga]);
-    mk(g, B(BRIDGE_W, 0.12, 0.1), M.woodD, [0, gy + 1.0, ga]); mk(g, B(BRIDGE_W, 0.12, 0.1), M.woodD, [0, gy + 0.4, ga]);
-    const board = mk(g, B(1.9, 0.62, 0.08), M.woodL, [0, gy + 2.45, ga - 0.1]);
-    mk(g, B(2.05, 0.72, 0.05), M.woodD, [0, gy + 2.45, ga - 0.06]);
-    signs.push({ b, board, at: new THREE.Vector3(0, gy + 2.45, ga - 0.16), group: g });
-  }
 
   // ---- the far islands (to come), seen across the sea ----
   const far = new THREE.Group(); far.name = 'far'; root.add(far);
   const FAR = [
-    { id: 'lava', x: 40, z: -110, r: 19, seed: 5.6, look: 'lava' },
-    { id: 'forest', x: -60, z: -100, r: 22, seed: 6.8, look: 'forest' },
+    { id: 'lava', x: 70, z: -190, r: 24, seed: 5.6, look: 'lava' },
+    { id: 'forest', x: -105, z: -175, r: 28, seed: 6.8, look: 'forest' },
   ];
   for (const f of FAR) {
     const isl = { x: f.x, z: f.z, r: f.r, seed: f.seed };

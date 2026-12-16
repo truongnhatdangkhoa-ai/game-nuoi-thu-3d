@@ -7,11 +7,11 @@
 // a time, the islands are far apart), and the far ones are moved every other frame. 'low' quality has fewer.
 import * as THREE from 'three';
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { HOME, PARK, FISH, islandU, walkable, blocked, zoneAt, swimAt, BENCHES } from './island.js';
+import { HOME, PARK, FISH, islandU, walkable, blocked, zoneAt, swimAt, BENCHES, NAV_BOUNDS } from './island.js';
 import { FISH_SPOTS_AT, FISH_SPOTS } from './fishisle.js';
 import { PARK_SPOTS } from './park.js';
 import { PLAYER_MODELS, PET_MODELS } from './models.js';
-import { CharAnim, rodGrip } from './char.js';
+import { CharAnim, rodGrip, ringGrip } from './char.js';
 import { DogAnim } from './dog.js';
 import { makeNav } from './nav.js';
 import { FX } from './fishisle.js';
@@ -27,6 +27,7 @@ export const CROWD = {
   home: { isl: HOME, kids: 8, pets: 4 }, park: { isl: PARK, kids: 10, pets: 4 }, fish: { isl: FISH, kids: 6, pets: 2 },
 };
 export const CROWD_LOW = { home: [5, 2], park: [6, 2], fish: [3, 1] };
+const _dp = new THREE.Vector3(), _dq = new THREE.Quaternion(), _dv = new THREE.Vector3(), _de = new THREE.Euler();
 const SHOW = 46, NEAR = 22;                  // drawn within this many metres of the camera's centre; moved every frame within NEAR
 const TINTS = [0xffffff, 0xffe2e2, 0xdfeeff, 0xe4ffdc, 0xfff1cf, 0xeee0ff, 0xffe6f4, 0xdcfaf6];
 const PET_TINTS = [0xffffff, 0xfff0dc, 0xf2e6da, 0xffe8e8, 0xe8e2d8];
@@ -63,7 +64,7 @@ export class Crowd {
   // the models: parsed once, then copied for each child and pet
   async load(parse, loadTex) {
     // their own map of where they can walk: like the player's, but they keep out of the water
-    this.nav = makeNav({ minX: FX - 36, maxX: SX + 48, minZ: -48, maxZ: PZ + 36 }, (x, z) => !walkable(x, z) || blocked(x, z, 0.35) || swimAt(x, z));
+    this.nav = makeNav(NAV_BOUNDS, (x, z) => !walkable(x, z) || blocked(x, z, 0.35) || swimAt(x, z));
     const get = async M => {
       if (!M || !M.data) return null;
       const gltf = await parse(M.data); const tex = M.texture ? await loadTex(M.texture) : null;
@@ -75,6 +76,7 @@ export class Crowd {
     };
     const src = { girl: await get(PLAYER_MODELS.girl), boy: await get(PLAYER_MODELS.boy), hamster: await get(PET_MODELS.hamster), corgi: await get(PET_MODELS.corgi) };
     if (!src.girl && !src.boy) return;
+    this.src = src;
     let n = 0;
     for (const [id, c] of Object.entries(CROWD)) {
       const [nk, np] = this.low ? CROWD_LOW[id] : [c.kids, c.pets];
@@ -102,6 +104,14 @@ export class Crowd {
     const k = { obj, model, anim, kind, h, isl, x, z, face: rnd(-PI, PI), state: 'idle', t: rnd(0, 4), wait: rnd(2, 6), path: [], speed: rnd(1.05, 1.45), v: 0, moved: 0, seat: null, spot: null, mate: null, rod: null, skip: i % 2 };
     obj.position.set(x, this.st.standAt(x, z), z);
     this.kids.push(k); return k;
+  }
+  // a child at the wheel of one of the other cars (aicars.js): sits on the seat marker, hands on the wheel
+  addDriver(seat, wheel, i) {
+    const src = this.src; if (!src) return null;
+    const kind = i % 2 ? 'girl' : 'boy', g = src[kind] || src.girl || src.boy;
+    const k = this.makeKid(g, kind, 'home', 100 + i);
+    k.state = 'drive'; k.seatM = seat; k.wheel = wheel; k.skip = 0;
+    return k;
   }
   makePet(gltf, kind, owner) {
     const obj = new THREE.Group(), model = this.copy(gltf, kind === 'corgi' ? rnd(0.62, 0.78) : rnd(0.6, 0.72), pick(PET_TINTS)); obj.add(model); this.group.add(obj);
@@ -186,19 +196,22 @@ export class Crowd {
         case 'fish': { const s = k.spot; k.v = 0; k.x = s.x; k.z = s.z; k.face = lerpA(k.face, s.face, Math.min(1, dt * 4)); if (s.y != null) y = s.y;
           fishing = (k.t % 9) > 7.5 ? 'reel' : (k.t % 9) > 6.8 ? 'bite' : 'cast';
           if (k.t > k.wait || this.nearPlayer(s.x, s.z, 1.2)) { this.leaveSpot(k); k.state = 'idle'; k.t = 0; } break; }
+        case 'drive': { const m = k.seatM; m.getWorldPosition(_dp); m.getWorldQuaternion(_dq);
+          _dp.addScaledVector(_dv.set(0, 1, 0).applyQuaternion(_dq), -0.5 * k.h / 1.6);
+          k.x = _dp.x; k.z = _dp.z; y = _dp.y; k.face = _de.setFromQuaternion(_dq, 'YXZ').y; k.v = 0; pose = 'drive'; break; }
       }
       // place them
       const on = k.state === 'horse';
       if (on) { horse.npcSeat(k.obj); }
       else { k.obj.position.set(k.x, y != null ? y : this.st.standAt(k.x, k.z), k.z); k.obj.rotation.set(0, k.face, 0); }
-      const d = Math.hypot(k.obj.position.x - cam.x, k.obj.position.z - cam.z), show = d < SHOW;
+      const d = Math.hypot(k.obj.position.x - cam.x, k.obj.position.z - cam.z), show = k.state === 'drive' ? !!(k.seatM.parent && k.seatM.parent.parent && k.seatM.parent.parent.visible) : d < SHOW;
       k.obj.visible = show;
       if (show) {
         k.walkAmt = (k.walkAmt || 0) + ((walking && k.v > 0.05 ? 1 : 0) - (k.walkAmt || 0)) * Math.min(1, dt * 8);
         k.acc = (k.acc || 0) + dt; k.accMoved = (k.accMoved || 0) + k.moved;
         this.rod(k, fishing);
         if (d < NEAR || (this.frame + k.skip) % 2 === 0) {
-          const hold = k.anim.hold, grip = fishing && hold && d < NEAR * 1.5 ? rodGrip(k.rod, 'y', 0.04, 0.04 + hold.gap) : null;
+          const hold = k.anim.hold, grip = !hold || d > NEAR * 1.5 ? null : fishing ? rodGrip(k.rod, 'y', 0.04, 0.04 + hold.gap) : pose === 'drive' ? ringGrip(k.wheel, k.wheel.userData.r) : null;
           k.anim.update({ t: this.t, dt: k.acc, moved: k.accMoved, speed: k.v, walk: k.walkAmt, pose, fishing, rock, grip });
           k.acc = 0; k.accMoved = 0;
         }

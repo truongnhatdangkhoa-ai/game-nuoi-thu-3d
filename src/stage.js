@@ -1,6 +1,6 @@
 // Live 3D stage: the home island, its sea and sky, the pet, how it walks and the camera that follows it.
 import * as THREE from 'three';
-import { buildIsland, HOME, WATER_Y, BRIDGES, walkable, blocked, standY, swimAt, onBridge, islandU, PROP_SPOTS, PARK, FISH, SNOW, zoneAt } from './island.js';
+import { buildIsland, HOME, WATER_Y, BRIDGES, walkable, blocked, standY, swimAt, onBridge, islandU, PROP_SPOTS, PARK, FISH, SNOW, zoneAt, NAV_BOUNDS } from './island.js';
 import { buildFishIsle, FISH_SPOTS, FK, FX, FZ } from './fishisle.js';
 import { buildSnowIsle, SK, SX, SZ } from './snowisle.js';
 import { FishMod, SnowMod } from './islerides.js';
@@ -9,7 +9,11 @@ import { buildPark, fitRideModels, PARK_SPOTS, PK, PX, PZ } from './park.js';
 import { Rides } from './rides.js';
 import { buildTrainLine, TrainMod } from './train.js';
 import { HorseMod } from './horse.js';
+import { AICars } from './aicars.js';
 import { CarMod } from './car.js';
+import { BoatMod } from './boat.js';
+import { buildRoads } from './roads.js';
+const BOAT_ON = true; // the motorboat at its jetty
 import { havePropFiles, loadPropModels, placeProps, PROP_FLOW } from './props.js';
 import { FLYER_FILES, loadButterflies, makeFlight, stepFlight } from './butterflies.js';
 import { buildPet, PETS } from './pets.js';
@@ -155,6 +159,8 @@ export class Stage {
     this.anim = this.anim.concat(this.fishIsle.userData.anim, this.snowIsle.userData.anim);
     this.isles = [this.park, this.fishIsle, this.snowIsle];
     // the shuttle train that goes round all the islands (train.js); not in isles, as it has no ground to walk on
+    // the ring roads and the road bridges (roads.js)
+    this.roads = buildRoads({ low: this.low }); scene.add(this.roads);
     this.trainLine = buildTrainLine({ low: this.low }); scene.add(this.trainLine);
     this.sky = buildSky(); scene.add(this.sky);
     this.clouds = buildClouds(this.low); scene.add(this.clouds);
@@ -188,7 +194,7 @@ export class Stage {
       this.playerReady = this.loadPlayer();
       this.walk.speed = PLAYER_SPEED; this.pph = 0; this.pdist = 0;
     }
-    this.nav = makeNav({ minX: FX - 36, maxX: SX + 48, minZ: -48, maxZ: PZ + 36 }, (x, z) => !walkable(x, z) || blocked(x, z, 0.3));
+    this.nav = makeNav(NAV_BOUNDS, (x, z) => !walkable(x, z) || blocked(x, z, 0.3));
     // the children who play on the snow island (snowball fights, the lift and the run)
     this.kids = new SnowKids(this, this.nav); scene.add(this.kids.group); this.throwT = 0;
     // the other children and their pets on the home, fun and fishing islands (crowd.js), loaded after the player
@@ -212,7 +218,11 @@ export class Stage {
     this.horses = new HorseMod(this, this.island);
     // the car east of the plaza (car.js)
     this.car = new CarMod(this, this.island);
-    if (this.player) this.rides = new Rides(this, this.park, [new FishMod(this, this.fishIsle), new SnowMod(this, this.snowIsle), this.trainMod, this.horses, this.car]);
+    // the other children's cars on the ring roads, each with a child at the wheel once the crowd has loaded
+    this.aicars = new AICars(this, this.low); scene.add(this.aicars.group);
+    if (this.crowdReady) this.crowdReady.then(() => this.aicars.ready).then(() => this.aicars.seatDrivers(this.crowd));
+    this.boat = BOAT_ON ? new BoatMod(this, this.scene) : null;
+    if (this.player) this.rides = new Rides(this, this.park, [new FishMod(this, this.fishIsle), new SnowMod(this, this.snowIsle), this.trainMod, this.horses, this.car, ...(this.boat ? [this.boat] : [])]);
     const fw = this.island.getObjectByName('fountainWater'); if (fw) occPatch(fw, []);
     this.occSkip = [this.pen, this.marker, this.props.egg];
     if (this.player) this.occSkip.push(this.player);
@@ -412,7 +422,7 @@ export class Stage {
     if (!world) { pos = this.pen.localToWorld(pos.clone()); vel = vel.clone().applyQuaternion(this.pen.quaternion).multiplyScalar(PET_SCALE); size *= PET_SCALE; }
     const s = new THREE.Sprite(mat); s.position.copy(pos); s.scale.setScalar(size);
     this.scene.add(s);
-    this.particles.push({ s, vel, life, age: 0, size, g: world ? 1 : PET_SCALE, rise: kind === 'bubble' || kind === 'z' || kind === 'puff' || kind === 'dust' });
+    this.particles.push({ s, vel, life, age: 0, size, g: world ? 1 : PET_SCALE, rise: kind === 'bubble' || kind === 'z' || kind === 'puff' || kind === 'dust' || kind === 'smoke' });
   }
   burst(kind, n, y = 1.8) {
     const c = this.petRoot.position;
@@ -712,6 +722,7 @@ export class Stage {
     this.animatePet(dt, t);
     if (this.player) this.animatePlayer(dt, t);
     if (this.kids) this.kids.update(dt);
+    if (this.aicars) this.aicars.update(dt);
     if (this.crowd) this.crowd.update(dt);
     if (this.props.aura.visible) { this.props.aura.rotation.y += dt * 0.8; this.props.aura.userData.mat.opacity = 0.55 + Math.sin(t * 3) * 0.25; }
     if (this.props.egg.visible) {

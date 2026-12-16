@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { HOME, BLOCK, walkable, blocked, swimAt, standY, islandU } from './island.js';
+import { BLOCK, ZONES, WATER_Y, walkable, blocked, swimAt, standY } from './island.js';
 import { SCENE_MODELS } from './models.js';
 
 const PI = Math.PI;
@@ -44,7 +44,7 @@ export class CarMod {
     for (const o of [col, ...this.spin.children]) { o.castShadow = true; }
     this.wheels = [];
     // where the car stands in the way of walkers (two circles, front and back half), kept up to date
-    this.blocks = [{ x: 0, z: 0, r: 1.15 }, { x: 0, z: 0, r: 1.15 }]; BLOCK.push(...this.blocks);
+    this.blocks = [{ x: 0, z: 0, r: 1.15 }, { x: 0, z: 0, r: 1.15 }]; BLOCK.push(...this.blocks); for (const zn of ZONES) zn.hook.block.push(...this.blocks);
     this.item = null; this.dustT = 0;
     this.place();
     this.ready = this.load();
@@ -101,7 +101,7 @@ export class CarMod {
     this.away(true); const out = blocked(x, z, pad); this.away(false);
     return out;
   }
-  // can the car stand here: every corner on the island's dry ground and nothing in the way
+  // can the car stand here: every corner on dry ground (any island, the road bridges) and nothing in the way
   fits(x, z, h) {
     const c = Math.cos(h), sn = Math.sin(h), [hl, hw] = CAR_FILE.half, L = hl * CAR_SCALE, Wd = hw * CAR_SCALE;
     this.away(true); let ok = true;
@@ -110,7 +110,7 @@ export class CarMod {
     for (const a of [-L, -L / 2, 0, L / 2, L]) for (const b of [-Wd, 0, Wd]) {
       if (b === 0 && Math.abs(a) < L) continue;
       const px = x + a * sn + b * c, pz = z + a * c - b * sn;
-      if (!walkable(px, pz) || swimAt(px, pz) || islandU(HOME, px, pz) > 1.0 || blocked(px, pz, 0.04, true)) { ok = false; break; }
+      if (!walkable(px, pz) || swimAt(px, pz) || standY(px, pz) < WATER_Y + 0.2 || blocked(px, pz, 0.04, true)) { ok = false; break; }
     }
     this.away(false);
     return ok;

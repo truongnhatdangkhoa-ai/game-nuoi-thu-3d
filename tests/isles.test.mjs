@@ -29,9 +29,11 @@ test('the piers stand over the lake and in the open water she swims', () => {
   for (const b of BOAT_HOME) assert.ok(boatFree(b.x, b.z), 'boat moored somewhere it cannot move');
 });
 test('off the beaches she swims out a little way into the sea, then no further', () => {
-  assert.ok(walkable(0, -31) && swimAt(0, -31), 'no swimming off the home island');
-  assert.ok(standY(0, -31) < WATER_Y, 'swimming above the water');
-  assert.ok(!walkable(0, -70), 'swimming out to the open sea');
+  // straight out from the home island's north beach: first sand, then water she can swim in, then no further
+  let z = -20; while (z > -90 && !swimAt(0, z)) z -= 0.5;
+  assert.ok(z > -60 && walkable(0, z) && swimAt(0, z), 'no swimming off the home island');
+  assert.ok(standY(0, z - 1) < WATER_Y, 'swimming above the water');
+  assert.ok(!walkable(0, z - 30), 'swimming out to the open sea');
 });
 test('the ski run goes downhill from the top to the finish', () => {
   let last = Infinity;

@@ -41,6 +41,10 @@ import mdl_horse from '../assets/models/rocking-horse.glb';
 import tex_horse from '../assets/models/rocking-horse.jpg';
 import mdl_car from '../assets/models/car.glb';
 import tex_car from '../assets/models/car.jpg';
+import mdl_boat from '../assets/models/boat.glb';
+import tex_boat from '../assets/models/boat.jpg';
+import mdl_train from '../assets/models/train.glb';
+import tex_train from '../assets/models/train.jpg';
 import { PET_MODELS, PLAYER_MODELS, SCENE_MODELS } from './models.js';
 import { PROP_FILES } from './props.js';
 import { FLYER_FILES } from './butterflies.js';
@@ -74,8 +78,6 @@ import prop_flowerbush from '../assets/props/flowerbush.glb';
 import ptex_flowerbush from '../assets/props/flowerbush.jpg';
 import prop_bridge1 from '../assets/props/bridge1.glb';
 import ptex_bridge1 from '../assets/props/bridge1.jpg';
-import prop_bridge2 from '../assets/props/bridge2.glb';
-import ptex_bridge2 from '../assets/props/bridge2.jpg';
 import prop_bench0 from '../assets/props/bench0.glb';
 import ptex_bench0 from '../assets/props/bench0.jpg';
 import prop_bench1 from '../assets/props/bench1.glb';
@@ -155,6 +157,8 @@ Object.assign(PLAYER_MODELS.girl, { data: mdl_girl, texture: tex_girl, normal: n
 Object.assign(PLAYER_MODELS.boy, { data: mdl_boy, texture: tex_boy, normal: nrm_boy });
 Object.assign(SCENE_MODELS.horse, { data: mdl_horse, texture: tex_horse });
 Object.assign(SCENE_MODELS.car, { data: mdl_car, texture: tex_car });
+Object.assign(SCENE_MODELS.boat, { data: mdl_boat, texture: tex_boat });
+Object.assign(SCENE_MODELS.train, { data: mdl_train, texture: tex_train });
 
 // scenery models (island.js says where they stand)
 Object.assign(PROP_FILES, {
@@ -168,7 +172,6 @@ Object.assign(PROP_FILES, {
   grass: { data: prop_grass, tex: ptex_grass },
   flowerbush: { data: prop_flowerbush, tex: ptex_flowerbush },
   bridge1: { data: prop_bridge1, tex: ptex_bridge1 },
-  bridge2: { data: prop_bridge2, tex: ptex_bridge2 },
   bench0: { data: prop_bench0, tex: ptex_bench0 },
   bench1: { data: prop_bench1, tex: ptex_bench1 },
   fountain: { data: prop_fountain, tex: ptex_fountain },

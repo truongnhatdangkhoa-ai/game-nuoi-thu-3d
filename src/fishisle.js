@@ -65,7 +65,7 @@ export function boatFree(x, z) {
 // ---------- paths ----------
 const ringPts = (() => { const o = []; for (let i = 0; i <= 48; i++) { const a = i / 48 * PI * 2; o.push([L.x + FK.ring.rx * Math.cos(a), L.z + FK.ring.rz * Math.sin(a)]); } return o; })();
 const PATHS = [
-  { w: 1.5, pts: [[34, 0], [27, 0], [20, 0.3], [14, 0]] },
+  { w: 1.5, pts: [[FISH.r * 1.1, 0], [27, 0], [20, 0.3], [14, 0]] },
   { w: 1.0, pts: ringPts },
   { w: 0.85, pts: [[-1, -14], [-1, -16.4]] },
 ];
@@ -213,7 +213,7 @@ export function buildFishIsle(THREE_, opt = {}) {
   const wood = mat(0xb98a55), woodD = mat(0x7a5232), woodL = mat(0xd6a86c), rope = mat(0xe8d6ae);
 
   // ground and the lake bed
-  const HALF = 34, N = low ? 768 : 1152;
+  const HALF = Math.ceil(FISH.r * 1.45), N = low ? 1024 : 1664;
   const tex = new THREE.DataTexture(fishPixels(N, HALF), N, N, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true;
   tex.anisotropy = low ? 2 : 8; tex.flipY = false; tex.needsUpdate = true;

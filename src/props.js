@@ -5,7 +5,7 @@ import * as THREE from 'three';
 
 // data: the .glb bytes; tex: a picture URL (in the page) or { rgba, size } (in node tools)
 export const PROP_FILES = {};
-export const PROP_KINDS = ['maple', 'oak1', 'oak2', 'cherry', 'hydrangea', 'popcorn', 'fence', 'grass', 'flowerbush', 'bridge1', 'bridge2', 'bench0', 'bench1', 'fountain', 'rock',
+export const PROP_KINDS = ['maple', 'oak1', 'oak2', 'cherry', 'hydrangea', 'popcorn', 'fence', 'grass', 'flowerbush', 'bridge1', 'bench0', 'bench1', 'fountain', 'rock',
   // the amusement island: stalls and things round the rides, and the rides that move (park.js / rides.js)
   'ticket', 'icecream', 'cotton', 'umbrella', 'plamp', 'palm', 'cupcake', 'lounger', 'carousel', 'train', 'teacup', 'bumper'];
 // kinds that move with a ride: loaded like the rest, placed by rides.js
