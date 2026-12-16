@@ -9,6 +9,7 @@ import { buildPark, fitRideModels, PARK_SPOTS, PK, PX, PZ } from './park.js';
 import { Rides } from './rides.js';
 import { buildTrainLine, TrainMod } from './train.js';
 import { HorseMod } from './horse.js';
+import { CarMod } from './car.js';
 import { havePropFiles, loadPropModels, placeProps, PROP_FLOW } from './props.js';
 import { FLYER_FILES, loadButterflies, makeFlight, stepFlight } from './butterflies.js';
 import { buildPet, PETS } from './pets.js';
@@ -16,7 +17,7 @@ import { mergeStatic, occPatch, OCC, makeTextures, FALLBACK, buildProps } from '
 import { makeNav } from './nav.js';
 import { PET_MODELS, PLAYER_MODELS } from './models.js';
 import { rigModel, poseRig } from './rig.js';
-import { CharAnim, rodGrip } from './char.js';
+import { CharAnim, rodGrip, ringGrip } from './char.js';
 import { DogAnim } from './dog.js';
 import { Crowd } from './crowd.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -209,7 +210,9 @@ export class Stage {
     this.trainMod = new TrainMod(this, this.trainLine);
     // the rocking horses in the play corner by the plaza (horse.js)
     this.horses = new HorseMod(this, this.island);
-    if (this.player) this.rides = new Rides(this, this.park, [new FishMod(this, this.fishIsle), new SnowMod(this, this.snowIsle), this.trainMod, this.horses]);
+    // the car east of the plaza (car.js)
+    this.car = new CarMod(this, this.island);
+    if (this.player) this.rides = new Rides(this, this.park, [new FishMod(this, this.fishIsle), new SnowMod(this, this.snowIsle), this.trainMod, this.horses, this.car]);
     const fw = this.island.getObjectByName('fountainWater'); if (fw) occPatch(fw, []);
     this.occSkip = [this.pen, this.marker, this.props.egg];
     if (this.player) this.occSkip.push(this.player);
@@ -409,7 +412,7 @@ export class Stage {
     if (!world) { pos = this.pen.localToWorld(pos.clone()); vel = vel.clone().applyQuaternion(this.pen.quaternion).multiplyScalar(PET_SCALE); size *= PET_SCALE; }
     const s = new THREE.Sprite(mat); s.position.copy(pos); s.scale.setScalar(size);
     this.scene.add(s);
-    this.particles.push({ s, vel, life, age: 0, size, g: world ? 1 : PET_SCALE, rise: kind === 'bubble' || kind === 'z' || kind === 'puff' });
+    this.particles.push({ s, vel, life, age: 0, size, g: world ? 1 : PET_SCALE, rise: kind === 'bubble' || kind === 'z' || kind === 'puff' || kind === 'dust' });
   }
   burst(kind, n, y = 1.8) {
     const c = this.petRoot.position;
@@ -671,7 +674,9 @@ export class Stage {
       if (!ride && !(this.swimK > 0.01)) { b.position.set(0, 0, 0); b.rotation.set(0, 0, 0); }
       const walking = !ride && !swim && throwK == null && !(rp && rp.fishing);
       // the fishing rod: her right hand near its butt, the left further up the handle
-      const rod = rp && !ride && rp.rod, grip = rod && this.heroAnim.hold ? rodGrip(rod, 'z', 0.04, 0.04 + this.heroAnim.hold.gap) : null;
+      const rod = rp && !ride && rp.rod, wheel = rp && ride === 'drive' && rp.wheel;
+      // or the steering wheel of the car, both hands on its rim
+      const grip = !this.heroAnim.hold ? null : rod ? rodGrip(rod, 'z', 0.04, 0.04 + this.heroAnim.hold.gap) : wheel ? ringGrip(wheel, wheel.userData.r) : null;
       this.heroAnim.update({ grip, t, dt, moved, speed: w.speed * w.v * (swim ? 0.6 : 1), walk: walking ? ease : 0, pose: ride || null, swim, fishing: rp && !ride ? rp.fishing : null, board: rp ? rp.board : null, rowPh: rp ? rp.rowPh : 0, rock: rp ? rp.rock : 0, throwK });
       return;
     }

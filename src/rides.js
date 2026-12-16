@@ -330,6 +330,6 @@ export class Rides {
   // the poses for this frame: { girl: ride pose or null, pet, lie, ..., rod: the fishing rod she holds }
   poses() {
     const on = this.on; if (!on) return null;
-    return { girl: on.pose, pet: on.petPose, lie: !!on.lie, slide: on.r.id === 'slide' ? on.phase : null, rowPh: on.rowPh || 0, board: on.board || null, fishing: on.fishing || null, rod: on.fishing && on.r.mod && on.r.mod.rod && on.r.mod.rod.visible ? on.r.mod.rod : null, rock: on.rock || 0, walkAway: !!on.walkAway };
+    return { girl: on.pose, pet: on.petPose, lie: !!on.lie, slide: on.r.id === 'slide' ? on.phase : null, rowPh: on.rowPh || 0, board: on.board || null, fishing: on.fishing || null, rod: on.fishing && on.r.mod && on.r.mod.rod && on.r.mod.rod.visible ? on.r.mod.rod : null, wheel: on.wheel || null, rock: on.rock || 0, walkAway: !!on.walkAway };
   }
 }

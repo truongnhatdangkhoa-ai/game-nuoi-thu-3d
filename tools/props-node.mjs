@@ -13,5 +13,6 @@ export function fillPropFiles(texSize = 256) {
   const model = (m, id) => Object.assign(m, { data: new Uint8Array(fs.readFileSync(mdir + id + '.glb')), texture: { rgba: rgba(mdir + id + '.jpg', 1024), size: 1024 } });
   for (const id of Object.keys(PLAYER_MODELS)) model(PLAYER_MODELS[id], id + '-anim');
   model(SCENE_MODELS.horse, 'rocking-horse');
+  model(SCENE_MODELS.car, 'car');
   for (const id of Object.keys(PET_MODELS)) { const f = fs.existsSync(mdir + id + '-anim.glb') ? id + '-anim' : id; if (fs.existsSync(mdir + f + '.glb')) model(PET_MODELS[id], f); }
 }

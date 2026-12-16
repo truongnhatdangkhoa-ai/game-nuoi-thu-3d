@@ -97,7 +97,7 @@ export function occPatch(root, skip) {
 
 // Small canvas textures for floating effects. Falls back to plain colours without a DOM.
 export function makeTextures() {
-  const kinds = ['heart', 'star', 'bubble', 'z', 'note', 'crumb', 'sparkle', 'drop', 'puff'];
+  const kinds = ['heart', 'star', 'bubble', 'z', 'note', 'crumb', 'sparkle', 'drop', 'puff', 'dust'];
   const out = {};
   const hasDom = typeof document !== 'undefined' && document.createElement;
   for (const k of kinds) {
@@ -132,6 +132,10 @@ export function makeTextures() {
     } else if (k === 'puff') {
       const g = x.createRadialGradient(32, 32, 2, 32, 32, 30); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.55, 'rgba(240,248,255,0.75)'); g.addColorStop(1, 'rgba(230,242,255,0)');
       x.fillStyle = g; x.beginPath(); x.arc(32, 32, 30, 0, 7); x.fill();
+    } else if (k === 'dust') {
+      // a soft cloud of dry earth kicked up by wheels
+      const g = x.createRadialGradient(30, 30, 2, 32, 32, 30); g.addColorStop(0, 'rgba(206,176,128,0.95)'); g.addColorStop(0.45, 'rgba(190,158,112,0.6)'); g.addColorStop(1, 'rgba(180,150,108,0)');
+      x.fillStyle = g; x.beginPath(); x.arc(32, 32, 30, 0, 7); x.fill();
     } else if (k === 'drop') {
       x.fillStyle = '#5ec8ff'; x.strokeStyle = '#fff'; x.lineWidth = 4;
       x.beginPath(); x.moveTo(32, 6); x.quadraticCurveTo(54, 36, 32, 56); x.quadraticCurveTo(10, 36, 32, 6); x.stroke(); x.fill();
@@ -140,7 +144,7 @@ export function makeTextures() {
   }
   return out;
 }
-export const FALLBACK = { heart: 0xff4f8a, star: 0xffd23f, sparkle: 0xffffff, bubble: 0xbfe8ff, z: 0x6b5bd8, note: 0x3d8bfd, crumb: 0xa8632e, drop: 0x5ec8ff, puff: 0xffffff };
+export const FALLBACK = { heart: 0xff4f8a, star: 0xffd23f, sparkle: 0xffffff, bubble: 0xbfe8ff, z: 0x6b5bd8, note: 0x3d8bfd, crumb: 0xa8632e, drop: 0x5ec8ff, puff: 0xffffff, dust: 0xd8c3a0 };
 
 export function buildProps() {
   const { mk, S, Cy, T, G, B, Co } = kit(THREE);

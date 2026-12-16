@@ -210,11 +210,12 @@ export class CharAnim {
     this.rotW(h, new THREE.Quaternion().setFromRotationMatrix(m2.multiply(m1.transpose())));
   }
   // both hands round a pole: g = { a, b, axis } in the world, the right hand at a (the butt end), the left at b
-  // further up, axis along the pole towards its tip; the fingers closed round it
+  // further up, axis along the pole towards its tip; the fingers closed round it. A ring (the steering wheel)
+  // gives each hand its own axis: axisA for the right, axisB for the left
   grip(g, k = 1) {
     if (!this.grips[1] || !this.grips[-1] || k <= 0) return;
     this.model.updateMatrixWorld(true);
-    for (let i = 0; i < 3; i++) for (const [side, p] of [[-1, g.a], [1, g.b]]) { this.reach(side, p); this.wrist(side, g.axis); }
+    for (let i = 0; i < 3; i++) for (const [side, p] of [[-1, g.a], [1, g.b]]) { this.reach(side, p); this.wrist(side, (side < 0 ? g.axisA : g.axisB) || g.axis); }
     for (const side of [1, -1]) for (const [o, line, c] of this.grips[side].fingers) { o.quaternion.multiply(this._q.setFromAxisAngle(line, c * 1.25 * k)); o.updateMatrixWorld(true); }
   }
 
@@ -427,7 +428,7 @@ export class CharAnim {
     this.sit += (sit - this.sit) * Math.min(1, dt * 8);
     this.model.position.y = this.baseY - this.sitDropBy * this.sit - (this.sitDrop || 0);
     // the hands closed on the rod, where the stage holds it (s.grip, in the world)
-    if (s.grip && s.fishing && this.move < 0.5 && this.swimW < 0.01) this.grip(s.grip);
+    if (s.grip && (s.fishing || s.grip.ring) && this.move < 0.5 && this.swimW < 0.01) this.grip(s.grip);
   }
 }
 
@@ -437,4 +438,17 @@ export function rodGrip(rod, line, a, b) {
   rod.updateMatrixWorld(true);
   const d = line === 'y' ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);
   return { a: rod.localToWorld(d.clone().multiplyScalar(a)), b: rod.localToWorld(d.clone().multiplyScalar(b)), axis: d.clone().applyQuaternion(rod.getWorldQuaternion(new THREE.Quaternion())) };
+}
+
+// both hands on a ring (the car's steering wheel), at ten to two: ring is the turning part, its own z the axis it
+// turns about, its own y up the wheel (12 o'clock) and x to the driver's right; r its radius. The thumbs lie
+// along the rim toward the top, so the hands go round with the wheel when it turns.
+export function ringGrip(ring, r, ang = 1.05) {
+  ring.updateMatrixWorld(true);
+  const q = ring.getWorldQuaternion(new THREE.Quaternion()), s = Math.sin(ang), c = Math.cos(ang);
+  return {
+    ring: true,
+    a: ring.localToWorld(new THREE.Vector3(r * s, r * c, 0)), b: ring.localToWorld(new THREE.Vector3(-r * s, r * c, 0)),
+    axisA: new THREE.Vector3(-c, s, 0).applyQuaternion(q), axisB: new THREE.Vector3(c, s, 0).applyQuaternion(q),
+  };
 }
