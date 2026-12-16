@@ -18,6 +18,7 @@ import { PET_MODELS, PLAYER_MODELS } from './models.js';
 import { rigModel, poseRig } from './rig.js';
 import { CharAnim } from './char.js';
 import { DogAnim } from './dog.js';
+import { Crowd } from './crowd.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
@@ -189,6 +190,12 @@ export class Stage {
     this.nav = makeNav({ minX: FX - 36, maxX: SX + 48, minZ: -48, maxZ: PZ + 36 }, (x, z) => !walkable(x, z) || blocked(x, z, 0.3));
     // the children who play on the snow island (snowball fights, the lift and the run)
     this.kids = new SnowKids(this, this.nav); scene.add(this.kids.group); this.throwT = 0;
+    // the other children and their pets on the home, fun and fishing islands (crowd.js), loaded after the player
+    if (this.player && !opts.noCrowd) {
+      this.crowd = new Crowd(this, this.nav, this.low); scene.add(this.crowd.group);
+      const parse = src => new Promise((res, rej) => this.loader.parse(src.buffer.slice(src.byteOffset, src.byteOffset + src.byteLength), '', res, rej));
+      this.crowdReady = this.playerReady.then(() => this.crowd.load(parse, t => loadTex(t))).catch(e => console.warn('Không tải được các bạn nhỏ', e));
+    }
     // camera: turns round the pet (yaw), tilts (pitch) and moves in and out (dist)
     this.yaw = 0; this.yawT = 0; this.pitch = 0.64; this.pitchT = 0.64; this.dist = 9.5; this.distT = 9.5;
     this.camPiv = START.clone(); this.shadowE = 18;
@@ -693,6 +700,7 @@ export class Stage {
     this.animatePet(dt, t);
     if (this.player) this.animatePlayer(dt, t);
     if (this.kids) this.kids.update(dt);
+    if (this.crowd) this.crowd.update(dt);
     if (this.props.aura.visible) { this.props.aura.rotation.y += dt * 0.8; this.props.aura.userData.mat.opacity = 0.55 + Math.sin(t * 3) * 0.25; }
     if (this.props.egg.visible) {
       const e = this.props.egg;

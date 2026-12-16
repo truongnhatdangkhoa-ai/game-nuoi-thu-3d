@@ -25,7 +25,7 @@ export class HorseMod {
       parent.add(base);
       return { h, i, s, base, rock, body, seat, ang: 0, amp: 0, ph: i * 1.3 };
     });
-    this.ready = this.load();
+    this.ready = this.load(); this.npc = null; this._up = new THREE.Vector3();
   }
   async load() {
     const M = SCENE_MODELS.horse; if (!M.data) return;
@@ -58,12 +58,15 @@ export class HorseMod {
   exit(on, r) { return { x: r.entry[0], z: r.entry[1], face: r.face }; }
   // every frame: the horses rock while ridden and settle when left
   update(dt, on) {
+    // a child of the crowd (crowd.js) on the big horse rocks it the same way
+    const kid = this.npc && this.npc.state === 'horse';
     for (const H of this.horses) {
-      const want = on ? AMP * (H.h.pet ? 0.85 : 1) : 0;
-      H.amp += (want - H.amp) * Math.min(1, dt * (on ? 1.5 : 0.8));
+      const ridden = on || (kid && !H.h.pet);
+      const want = ridden ? AMP * (H.h.pet ? 0.85 : 1) : 0;
+      H.amp += (want - H.amp) * Math.min(1, dt * (ridden ? 1.5 : 0.8));
       H.ph += dt * SPEED * (H.h.pet ? 1.08 : 1);
       const a = H.amp * Math.sin(H.ph);
-      if (Math.abs(a - H.ang) < 1e-5 && !on) continue;
+      if (Math.abs(a - H.ang) < 1e-5 && !ridden) continue;
       H.ang = a; this.roll(H, a);
     }
     if (on) on.rock = this.tip(false);
@@ -75,6 +78,14 @@ export class HorseMod {
     // p' = Rz(a)(p - C) + C + (-R a, 0, 0)
     H.rock.rotation.z = a;
     H.rock.position.set(cx - (c * cx - sn * cy) - R * a, cy - (sn * cx + c * cy), 0);
+  }
+  // for the children of the crowd: whether the big horse is free, where to get on, and the rider placed on the saddle
+  npcFree() { return !this.npc && !(this.st.rides && this.st.rides.on && this.st.rides.on.r.id === 'horse'); }
+  npcEntry() { return this.rides()[0].entry; }
+  npcSeat(obj) {
+    const H = this.horses.find(h => !h.h.pet); H.base.updateMatrixWorld(true);
+    H.seat.getWorldPosition(obj.position); H.seat.getWorldQuaternion(obj.quaternion);
+    obj.position.add(this._up.set(0, 1, 0).applyQuaternion(obj.quaternion).multiplyScalar(-0.5));
   }
   // how far the horse is tipped now, for the rider's pose (the head end going down is positive)
   tip(pet) { const H = this.horses.find(h => !!h.h.pet === !!pet); return H ? H.ang : 0; }
