@@ -1,14 +1,15 @@
 // The girl or the boy swimming across the pool on the fun island, with the swimming clip from the file:
 // a strip of frames from the side, from the front and from above, to check the loop and where she lies in the water.
-// Run: xvfb-run -a -s "-screen 0 4096x2400x24" node tools/swim-view.mjs [out.png] [girl|boy]
+// Run: xvfb-run -a -s "-screen 0 4096x2400x24" node tools/swim-view.mjs [out.png] [girl|boy] [pool|lake|sea]
 import fs from 'fs';
 import * as THREE from 'three';
 import { PNG } from 'pngjs';
 import { makeRenderer } from './glr.mjs';
 globalThis.self ??= globalThis;
-const [out = '/tmp/swim.png', hero = 'girl'] = process.argv.slice(2);
+const [out = '/tmp/swim.png', hero = 'girl', place = 'pool'] = process.argv.slice(2);
 const { Stage } = await import('../src/stage.js');
 const { PX, PZ } = await import('../src/park.js');
+const { FX, FZ } = await import('../src/fishisle.js');
 (await import('./props-node.mjs')).fillPropFiles();
 const W = 300, H = 300, R = makeRenderer(THREE, W, H, 1);
 const st = new Stage(R.r, { hero, noCrowd: true });
@@ -18,8 +19,10 @@ const { bake } = await import('./rig-bake.mjs');
 const run = n => { for (let i = 0; i < n; i++) st.update(1 / 30); };
 const P = st.player, cam = new THREE.PerspectiveCamera(35, 1, 0.05, 400);
 const tp = (x, z) => { P.position.set(x, st.standAt(x, z), z); st.pen.position.set(x - 1, st.standAt(x - 1, z), z); st.camPiv.copy(P.position); run(2); };
-tp(PX - 7, PZ + 17.5); console.log('swimming', st.swimming(P), 'anim', Object.keys(st.heroAnim.act));
-st.walkPath(PX + 1, PZ + 17.5); run(20);
+// where she starts, and where she swims to
+const [x0, z0, x1, z1] = { pool: [PX - 7, PZ + 17.5, PX + 1, PZ + 17.5], lake: [FX + 3, FZ + 6, FX - 8, FZ + 5], sea: [3, -24, 3, -40] }[place];
+tp(x0, z0); console.log('swimming', st.swimming(P), 'anim', Object.keys(st.heroAnim.act));
+st.walkPath(x1, z1); run(place === 'pool' ? 20 : 120);
 // the game's own camera; from behind and above; from the side, square to the way she swims
 const views = ['game', 'top', 'side'], N = 8, shots = [];
 for (let i = 0; i < N; i++) {

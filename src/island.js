@@ -154,7 +154,7 @@ export function onBridge(x, z) {
   return null;
 }
 export function bridgeY(along) { const t = Math.min(1, Math.max(0, along / BRIDGE_LEN)); return -0.22 + Math.sin(t * Math.PI) * 0.35 + 0.02; }
-export function standY(x, z) {
+function floorY(x, z) {
   const br = onBridge(x, z), zn = zoneAt(x, z);
   let g = groundY(islandU(HOME, x, z));
   if (zn) {
@@ -166,11 +166,27 @@ export function standY(x, z) {
   if (Math.hypot(x - GAZEBO.x, z - GAZEBO.z) < GAZEBO.r - 0.2) return 0.24;
   return g;
 }
+// The sea off every island's beach can be swum in, out to SEA_U (u, see islandU: 1 is the grass edge), wherever the
+// floor is deeper than SEA_DEEP under the water; the pool and the fishing lake are swum in by their own hooks.
+export const SEA_U = 1.42, SEA_DEEP = 0.25, SWIM_SINK = 0.18;
+const nearestU = (x, z) => { let u = islandU(HOME, x, z); for (const zn of ZONES) u = Math.min(u, islandU(zn.isl, x, z)); return u; };
+function inSea(x, z) { return nearestU(x, z) > 1.0 && floorY(x, z) < WATER_Y - SEA_DEEP; }
+export function swimAt(x, z) {
+  if (onBridge(x, z)) return false;
+  const zn = zoneAt(x, z);
+  if (zn && zn.hook.swim && zn.hook.swim(x, z)) return true;
+  return inSea(x, z);
+}
+// how high one stands: on the ground, or swimming, a little under the water's top
+export function standY(x, z) {
+  if (!onBridge(x, z) && inSea(x, z)) return WATER_Y - SWIM_SINK;
+  return floorY(x, z);
+}
 export function walkable(x, z) {
   if (onBridge(x, z)) return true;
   const zn = zoneAt(x, z);
-  if (zn) return islandU(zn.isl, x, z) <= 1.1 && (!zn.hook.walk || zn.hook.walk(x, z));
-  if (islandU(HOME, x, z) > 1.1) return false;
+  if (zn) return islandU(zn.isl, x, z) <= SEA_U && (!zn.hook.walk || zn.hook.walk(x, z));
+  if (islandU(HOME, x, z) > SEA_U) return false;
   const p = POND, e = ((x - p.x) / (p.rx + 0.25)) ** 2 + ((z - p.z) / (p.rz + 0.25)) ** 2;
   return e > 1;
 }

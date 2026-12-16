@@ -7,11 +7,11 @@
 // a time, the islands are far apart), and the far ones are moved every other frame. 'low' quality has fewer.
 import * as THREE from 'three';
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { HOME, PARK, FISH, islandU, walkable, blocked, zoneAt, BENCHES } from './island.js';
+import { HOME, PARK, FISH, islandU, walkable, blocked, zoneAt, swimAt, BENCHES } from './island.js';
 import { FISH_SPOTS_AT, FISH_SPOTS } from './fishisle.js';
 import { PARK_SPOTS } from './park.js';
 import { PLAYER_MODELS, PET_MODELS } from './models.js';
-import { CharAnim } from './char.js';
+import { CharAnim, rodGrip } from './char.js';
 import { DogAnim } from './dog.js';
 import { makeNav } from './nav.js';
 import { FX } from './fishisle.js';
@@ -32,7 +32,6 @@ const TINTS = [0xffffff, 0xffe2e2, 0xdfeeff, 0xe4ffdc, 0xfff1cf, 0xeee0ff, 0xffe
 const PET_TINTS = [0xffffff, 0xfff0dc, 0xf2e6da, 0xffe8e8, 0xe8e2d8];
 
 // open ground to walk to on an island (world coordinates)
-const swimAt = (x, z) => { const zn = zoneAt(x, z); return !!(zn && zn.hook.swim && zn.hook.swim(x, z)); };
 function spotsOn(id, isl) {
   const out = [];
   for (let x = isl.x - isl.r; x <= isl.x + isl.r; x += 1.8) for (let z = isl.z - isl.r; z <= isl.z + isl.r; z += 1.8) {
@@ -97,10 +96,10 @@ export class Crowd {
     return model;
   }
   makeKid(gltf, kind, isl, i) {
-    const obj = new THREE.Group(), model = this.copy(gltf, rnd(1.42, 1.72), pick(TINTS)); obj.add(model); this.group.add(obj);
-    const anim = new CharAnim(model, gltf.animations);
+    const h = rnd(1.42, 1.72), obj = new THREE.Group(), model = this.copy(gltf, h, pick(TINTS)); obj.add(model); this.group.add(obj);
+    const anim = new CharAnim(model, gltf.animations, { handIn: (PLAYER_MODELS[kind] || {}).handIn });
     const [x, z] = pick(this.spots[isl]);
-    const k = { obj, model, anim, kind, isl, x, z, face: rnd(-PI, PI), state: 'idle', t: rnd(0, 4), wait: rnd(2, 6), path: [], speed: rnd(1.05, 1.45), v: 0, moved: 0, seat: null, spot: null, mate: null, rod: null, skip: i % 2 };
+    const k = { obj, model, anim, kind, h, isl, x, z, face: rnd(-PI, PI), state: 'idle', t: rnd(0, 4), wait: rnd(2, 6), path: [], speed: rnd(1.05, 1.45), v: 0, moved: 0, seat: null, spot: null, mate: null, rod: null, skip: i % 2 };
     obj.position.set(x, this.st.standAt(x, z), z);
     this.kids.push(k); return k;
   }
@@ -197,28 +196,31 @@ export class Crowd {
       if (show) {
         k.walkAmt = (k.walkAmt || 0) + ((walking && k.v > 0.05 ? 1 : 0) - (k.walkAmt || 0)) * Math.min(1, dt * 8);
         k.acc = (k.acc || 0) + dt; k.accMoved = (k.accMoved || 0) + k.moved;
+        this.rod(k, fishing);
         if (d < NEAR || (this.frame + k.skip) % 2 === 0) {
-          k.anim.update({ t: this.t, dt: k.acc, moved: k.accMoved, speed: k.v, walk: k.walkAmt, pose, fishing, rock });
+          const hold = k.anim.hold, grip = fishing && hold && d < NEAR * 1.5 ? rodGrip(k.rod, 'y', 0.04, 0.04 + hold.gap) : null;
+          k.anim.update({ t: this.t, dt: k.acc, moved: k.accMoved, speed: k.v, walk: k.walkAmt, pose, fishing, rock, grip });
           k.acc = 0; k.accMoved = 0;
         }
-        this.rod(k, fishing);
       }
     }
     for (const p of this.pets) this.stepPet(p, dt, cam);
   }
-  // the fishing rod in the child's hands while it fishes
+  // the fishing rod in the child's hands while it fishes: held in front of its tummy, pointing out and up
+  // (the child's hands are closed on its handle by CharAnim's grip)
   rod(k, fishing) {
     if (!fishing) { if (k.rod) k.rod.visible = false; return; }
     if (!k.rod) {
       const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.7 });
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.022, 1.5, 6), m); pole.position.y = 0.75; g.add(pole);
-      const line = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 1.6, 4), new THREE.MeshBasicMaterial({ color: 0xeeeeee })); line.position.set(0, 1.5, 0.0); line.rotation.x = PI * 0.62; line.position.z = 0.5; line.position.y = 1.2; g.add(line);
-      this.group.add(g); k.rod = g;
-      k.hand = k.model.getObjectByName('mixamorigRightHand') || k.model.getObjectByName('mixamorig:RightHand');
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.55, 8), new THREE.MeshStandardMaterial({ color: 0x3a2a20, roughness: 0.8 })); grip.position.y = 0.22; g.add(grip);
+      const line = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 1.6, 4), new THREE.MeshBasicMaterial({ color: 0xeeeeee })); line.rotation.x = PI * 0.62; line.position.set(0, 1.2, 0.5); g.add(line);
+      k.obj.add(g); k.rod = g;
     }
-    const r = k.rod; r.visible = true;
-    if (k.hand) k.hand.getWorldPosition(r.position); else r.position.copy(k.obj.position).add(new THREE.Vector3(0, 0.8, 0));
-    r.rotation.set(0, k.face, 0); r.rotateX(0.95 + (fishing === 'bite' ? Math.sin(this.t * 16) * 0.06 : 0));
+    const r = k.rod, h = k.anim.hold || { x: -0.06, y: 0.8 * k.h / 1.75, z: 0.22 }; r.visible = true;
+    // the rod's butt sits 4 cm behind the right hand
+    r.position.set(h.x, h.y, h.z);
+    r.rotation.set(0.95 + (fishing === 'bite' ? Math.sin(this.t * 16) * 0.06 : fishing === 'reel' ? -0.25 : 0), 0, 0);
   }
   // a pet trots after its child, sits by it when it stops, and plays now and then
   stepPet(p, dt, cam) {

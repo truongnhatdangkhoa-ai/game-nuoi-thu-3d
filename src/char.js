@@ -32,7 +32,7 @@ const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
 
 export class CharAnim {
   // model: the loaded scene (already scaled and placed by the stage); clips: gltf.animations
-  // opts.pet: the hamster's poses in place of a child's
+  // opts.pet: the hamster's poses in place of a child's; opts.handIn: how far to turn the hanging hands in to the legs
   constructor(model, clips, opts = {}) {
     this.model = model; this.pet = !!opts.pet; this.baseY = model.position.y; this._ws = new THREE.Vector3();
     model.traverse(o => { if (o.isSkinnedMesh) { this.mesh = o; o.frustumCulled = false; } });
@@ -57,6 +57,34 @@ export class CharAnim {
     const inv = model.matrixWorld.clone().invert(), wp = o => o.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);
     const lift = (up, fo) => { if (!up || !fo) return 0; const end = fo.children.find(c => c.isBone) || fo; const d = wp(end).sub(wp(up)).normalize(); return Math.max(0, Math.asin(Math.max(-1, Math.min(1, d.y)))); };
     this.armUp = { 1: lift(this.b.lArm, this.b.lFore), [-1]: lift(this.b.rArm, this.b.rFore) };
+    // the hands for holding a pole (the fishing rod), worked out in the rest pose: a T-pose with the palms down,
+    // where the fingers curl down about a line along the knuckles (the character's forward line, Z).
+    // For each hand: that line and the way the fingers point, in the hand's own space; the middle of the palm;
+    // and each finger bone with the same line in its own space and how far it curls (the thumb less)
+    this.grips = {};
+    if (!this.pet) {
+      const mq = model.getWorldQuaternion(new THREE.Quaternion()), oq = new THREE.Quaternion();
+      const inBone = (o, v) => v.clone().applyQuaternion(mq).applyQuaternion(o.getWorldQuaternion(oq).invert()).normalize();
+      for (const side of [1, -1]) {
+        const hand = side > 0 ? this.b.lHand : this.b.rHand; if (!hand) continue;
+        const kids = hand.children.filter(c => c.isBone), mid = kids.find(c => /Middle1/.test(c.name)) || kids[0]; if (!mid) continue;
+        const line = Z.clone().multiplyScalar(-side), fingers = [];
+        hand.traverse(o => {
+          if (!o.isBone || o === hand) return;
+          const k = /HandThumb/.test(o.name) ? 0.45 : /Hand(Index|Middle|Ring|Pinky)/.test(o.name) ? 1 : 0;
+          if (k) fingers.push([o, inBone(o, line), k * (/[1]$/.test(o.name) ? 1.0 : /[2]$/.test(o.name) ? 1.15 : 0.8)]);
+        });
+        this.grips[side] = { hand, line: inBone(hand, line), point: mid.position.clone().normalize(), palm: mid.position.clone().multiplyScalar(0.55), down: inBone(hand, Y.clone().negate()), fingers };
+      }
+      // where a rod is held, in the space the model stands in (metres from her feet; x to her left, z forward), made
+      // to fit the arms (the chibi children have short arms and big heads): the right hand at (x, y, z) and the left
+      // hand gap further up the rod. The stage and the crowd place the rod from this.
+      if (this.grips[1] && this.grips[-1]) {
+        const sc = model.scale.y, sh = wp(this.b.lArm).y * sc + model.position.y;
+        const len = (wp(this.b.lFore).distanceTo(wp(this.b.lArm)) + wp(this.b.lHand).distanceTo(wp(this.b.lFore))) * sc;
+        this.hold = { x: -0.02, y: sh - 0.75 * len, z: 0.5 * len, gap: 0.5 * len };
+      }
+    }
     // the clips
     this.mixer = new THREE.AnimationMixer(model);
     this.act = {};
@@ -95,10 +123,11 @@ export class CharAnim {
       this.b.hips.position.copy(this.restP);
     }
     this.hands = [...this.relax.keys()].filter(b => /Hand/.test(b.name));
+    this.handIn = opts.handIn || 0;
     this.phase = 0; this.move = 0; this.run = 0; this.sit = 0;
     this.look = { x: 0, y: 0, tx: 0, ty: 0, next: 1 };
     this.clipQ = new Map(); this.clipP = new THREE.Vector3();
-    this._q = new THREE.Quaternion(); this._pq = new THREE.Quaternion(); this._rq = new THREE.Quaternion(); this._a = new THREE.Vector3();
+    this._q = new THREE.Quaternion(); this._pq = new THREE.Quaternion(); this._rq = new THREE.Quaternion(); this._a = new THREE.Vector3(); this._b = new THREE.Vector3();
   }
   has(k) { return !!this.act[k]; }
 
@@ -133,6 +162,62 @@ export class CharAnim {
     bone.quaternion.premultiply(this._pq.clone().invert().multiply(qw).multiply(this._pq));
     bone.updateMatrixWorld(true);
   }
+  // ---- holding a pole with both hands ----
+  // a bone turned by a turn given in the world
+  rotW(bone, qw) {
+    bone.parent.getWorldQuaternion(this._pq);
+    bone.quaternion.premultiply(this._pq.clone().invert().multiply(qw).multiply(this._pq));
+    bone.updateMatrixWorld(true);
+  }
+  // the middle of the palm, in the world (a little to the palm side, where a pole lies in the closed hand)
+  palmAt(G, v) {
+    const ws = this.model.getWorldScale(this._ws).y;
+    v.copy(G.palm).applyMatrix4(G.hand.matrixWorld);
+    return v.add(this._b.copy(G.down).applyQuaternion(G.hand.getWorldQuaternion(this._q)).multiplyScalar(0.025 * FILE_H * ws / 1.75));
+  }
+  // one arm: the elbow bent to the right length, the arm turned to point there, the elbow kept down and out
+  reach(side, p) {
+    const G = this.grips[side], up = side > 0 ? this.b.lArm : this.b.rArm, fo = side > 0 ? this.b.lFore : this.b.rFore;
+    const S = up.getWorldPosition(new THREE.Vector3()), E = fo.getWorldPosition(new THREE.Vector3()), H = this.palmAt(G, new THREE.Vector3());
+    const a = S.clone().sub(E), b = H.clone().sub(E), l1 = a.length(), l2 = b.length();
+    const d = Math.min(l1 + l2 - 1e-3, Math.max(Math.abs(l1 - l2) + 1e-3, p.distanceTo(S)));
+    const want = Math.acos(Math.min(1, Math.max(-1, (l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2)))), now = a.angleTo(b);
+    const mq = this.model.getWorldQuaternion(this._rq);
+    const n = a.clone().cross(b); if (n.lengthSq() < 1e-10) n.copy(X).applyQuaternion(mq).multiplyScalar(-side).cross(a);
+    this.rotW(fo, new THREE.Quaternion().setFromAxisAngle(n.normalize(), want - now));
+    // point the arm
+    this.palmAt(G, H);
+    this.rotW(up, new THREE.Quaternion().setFromUnitVectors(H.sub(S).normalize(), p.clone().sub(S).normalize()));
+    // the elbow down, a little out and back, turning the arm about the line from the shoulder to the hand
+    const u = p.clone().sub(S).normalize(), e = fo.getWorldPosition(new THREE.Vector3()).sub(S);
+    const pole = new THREE.Vector3(side * 0.5, -1, -0.3).applyQuaternion(mq);
+    e.addScaledVector(u, -e.dot(u)); pole.addScaledVector(u, -pole.dot(u));
+    if (e.lengthSq() > 1e-8 && pole.lengthSq() > 1e-8) {
+      const ang = Math.atan2(e.clone().cross(pole).dot(u), e.dot(pole));
+      this.rotW(up, new THREE.Quaternion().setFromAxisAngle(u, ang));
+    }
+  }
+  // the hand turned so the line of its knuckles lies along the pole (thumbs towards the tip) and the wrist straight
+  wrist(side, axis) {
+    const G = this.grips[side], h = G.hand, hq = h.getWorldQuaternion(new THREE.Quaternion());
+    const x1 = G.line.clone().applyQuaternion(hq), f1 = G.point.clone().applyQuaternion(hq);
+    const y1 = f1.addScaledVector(x1, -f1.dot(x1)).normalize();
+    const x2 = axis.clone().multiplyScalar(-side).normalize();
+    const fore = side > 0 ? this.b.lFore : this.b.rFore;
+    const f2 = h.getWorldPosition(new THREE.Vector3()).sub(fore.getWorldPosition(new THREE.Vector3())).normalize();
+    const y2 = f2.addScaledVector(x2, -f2.dot(x2)); if (y2.lengthSq() < 1e-8) return; y2.normalize();
+    const m1 = new THREE.Matrix4().makeBasis(x1, y1, x1.clone().cross(y1)), m2 = new THREE.Matrix4().makeBasis(x2, y2, x2.clone().cross(y2));
+    this.rotW(h, new THREE.Quaternion().setFromRotationMatrix(m2.multiply(m1.transpose())));
+  }
+  // both hands round a pole: g = { a, b, axis } in the world, the right hand at a (the butt end), the left at b
+  // further up, axis along the pole towards its tip; the fingers closed round it
+  grip(g, k = 1) {
+    if (!this.grips[1] || !this.grips[-1] || k <= 0) return;
+    this.model.updateMatrixWorld(true);
+    for (let i = 0; i < 3; i++) for (const [side, p] of [[-1, g.a], [1, g.b]]) { this.reach(side, p); this.wrist(side, g.axis); }
+    for (const side of [1, -1]) for (const [o, line, c] of this.grips[side].fingers) { o.quaternion.multiply(this._q.setFromAxisAngle(line, c * 1.25 * k)); o.updateMatrixWorld(true); }
+  }
+
   // a leg: lifted forward at the hip, bent at the knee, turned out
   leg(side, flex, knee = 0, out = 0) {
     const up = side > 0 ? this.b.lUp : this.b.rUp, lg = side > 0 ? this.b.lLeg : this.b.rLeg, ft = side > 0 ? this.b.lFoot : this.b.rFoot;
@@ -222,6 +307,8 @@ export class CharAnim {
         for (const [b, q] of this.relax) b.quaternion.copy(q);
         this.model.updateMatrixWorld(true);
         this.turn(this.b.lArm, Z, -br * 0.02); this.turn(this.b.rArm, Z, br * 0.02);
+        // the palms turned in to face the legs (in the walk clip they open forward)
+        if (this.handIn) { this.spin(this.b.lFore, this.handIn); this.spin(this.b.rFore, -this.handIn); }
       } else { this.arm(1, 1.3 + br * 0.02, 0.08, 0.2); this.arm(-1, 1.3 - br * 0.02, 0.08, 0.2); }
     }
     this.head(hx, hy);
@@ -339,5 +426,15 @@ export class CharAnim {
     }
     this.sit += (sit - this.sit) * Math.min(1, dt * 8);
     this.model.position.y = this.baseY - this.sitDropBy * this.sit - (this.sitDrop || 0);
+    // the hands closed on the rod, where the stage holds it (s.grip, in the world)
+    if (s.grip && s.fishing && this.move < 0.5 && this.swimW < 0.01) this.grip(s.grip);
   }
+}
+
+// where two hands hold a pole: the right hand at a along it from its butt, the left at b (in the pole's own units);
+// line: the pole's own length axis ('y' or 'z'). For CharAnim.update's grip.
+export function rodGrip(rod, line, a, b) {
+  rod.updateMatrixWorld(true);
+  const d = line === 'y' ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);
+  return { a: rod.localToWorld(d.clone().multiplyScalar(a)), b: rod.localToWorld(d.clone().multiplyScalar(b)), axis: d.clone().applyQuaternion(rod.getWorldQuaternion(new THREE.Quaternion())) };
 }

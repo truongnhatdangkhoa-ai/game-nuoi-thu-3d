@@ -5,7 +5,7 @@
 // The layout is set when this file loads; buildTrainLine makes the meshes and TrainMod (a ride mod, see
 // islerides.js) runs the trips.
 import * as THREE from 'three';
-import { HOME, FISH, PARK, SNOW, WATER_Y, BLOCK, BRIDGES, zoneAt, standY, walkable, onBridge } from './island.js';
+import { HOME, FISH, PARK, SNOW, WATER_Y, BLOCK, BRIDGES, zoneAt, standY, walkable, swimAt, onBridge } from './island.js';
 import { kit } from './pets.js';
 import { fuseGroup } from './util3d.js';
 
@@ -84,7 +84,7 @@ export const PILLARS = (() => {
       ok = { x: a.x, z: a.z, h: a.h }; break;
     }
     if (!ok) continue;
-    ok.land = walkable(ok.x, ok.z);
+    ok.land = walkable(ok.x, ok.z) && !swimAt(ok.x, ok.z);
     ok.y0 = ok.land ? standY(ok.x, ok.z) - 0.2 : WATER_Y - 1.2;
     out.push(ok);
   }
@@ -159,7 +159,7 @@ export function buildTrainLine(opt = {}) {
     // its legs down to the ground or the sea
     for (const z of [-L / 2 + 0.6, 0, L / 2 - 0.6]) {
       const wx = s.plat.x + s.tx * z, wz = s.plat.z + s.tz * z;
-      const y0 = walkable(wx, wz) ? standY(wx, wz) - 0.2 : WATER_Y - 1;
+      const y0 = walkable(wx, wz) && !swimAt(wx, wz) ? standY(wx, wz) - 0.2 : WATER_Y - 1;
       const h = DECK - 0.4 - y0;
       mk(g, Cy(0.22, 0.26, h, 10), concD, [side * 0.3, y0 + h / 2, z]);
     }

@@ -97,9 +97,11 @@ export const PET_MODELS = {
 // picked in Settings. Both were made by the player in Meshy (meshy.ai), CC BY 4.0, and rigged there on the
 // Mixamo skeleton with its Walking and Running clips (src/char.js moves them; tools/meshy-prep.py makes the
 // game files from the Meshy download).
+// handIn: how far the forearms turn (radians) so the hanging hands face the legs when standing; the walk
+// clip each file comes with holds the palms open to the front, by a different amount in each file
 export const PLAYER_MODELS = {
-  girl: { name: 'Cô bé', data: null, texture: null, normal: null, height: 1.75, credit: 'Mô hình cô bé tạo bằng Meshy (meshy.ai), giấy phép CC BY 4.0' },
-  boy: { name: 'Cậu bé', data: null, texture: null, normal: null, height: 1.75, credit: 'Mô hình cậu bé tạo bằng Meshy (meshy.ai), giấy phép CC BY 4.0' },
+  girl: { name: 'Cô bé', data: null, texture: null, normal: null, height: 1.75, handIn: 0.9, credit: 'Mô hình cô bé tạo bằng Meshy (meshy.ai), giấy phép CC BY 4.0' },
+  boy: { name: 'Cậu bé', data: null, texture: null, normal: null, height: 1.75, handIn: 1.2, credit: 'Mô hình cậu bé tạo bằng Meshy (meshy.ai), giấy phép CC BY 4.0' },
 };
 export const PLAYER_MODEL = PLAYER_MODELS.girl;
 

@@ -106,8 +106,11 @@ export const FISH_SPOTS = (() => {
 })();
 
 // ---------- walking rules ----------
-FISH_HOOK.stand = (x, z) => onPier(x, z) ? FK.deck : fishGround(x, z);
-FISH_HOOK.walk = (x, z) => onPier(x, z, 0.2) || lakeE(x - FX, z - FZ) > 1.04;
+// the lake can be swum in where it is deeper than 0.3 m (not on the piers); the islet in it is dry land
+const lakeSwim = (x, z) => !onPier(x, z) && lakeE(x - FX, z - FZ) < 1 && fishGround(x, z) < L.y - 0.3;
+FISH_HOOK.stand = (x, z) => onPier(x, z) ? FK.deck : lakeSwim(x, z) ? L.y - 0.18 : fishGround(x, z);
+FISH_HOOK.walk = null;
+FISH_HOOK.swim = lakeSwim;
 {
   const B = FISH_HOOK.block, bk = (x, z, r) => B.push({ x, z, r }), bx = (x, z, hw, hd) => B.push({ x, z, hw, hd });
   const h = FK.hut; bx(wx(h.x), wz(h.z), h.w / 2 + 0.2, h.d / 2 + 0.2);

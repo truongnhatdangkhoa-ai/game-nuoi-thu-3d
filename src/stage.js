@@ -1,6 +1,6 @@
 // Live 3D stage: the home island, its sea and sky, the pet, how it walks and the camera that follows it.
 import * as THREE from 'three';
-import { buildIsland, HOME, WATER_Y, BRIDGES, walkable, blocked, standY, onBridge, islandU, PROP_SPOTS, PARK, FISH, SNOW, zoneAt } from './island.js';
+import { buildIsland, HOME, WATER_Y, BRIDGES, walkable, blocked, standY, swimAt, onBridge, islandU, PROP_SPOTS, PARK, FISH, SNOW, zoneAt } from './island.js';
 import { buildFishIsle, FISH_SPOTS, FK, FX, FZ } from './fishisle.js';
 import { buildSnowIsle, SK, SX, SZ } from './snowisle.js';
 import { FishMod, SnowMod } from './islerides.js';
@@ -16,7 +16,7 @@ import { mergeStatic, occPatch, OCC, makeTextures, FALLBACK, buildProps } from '
 import { makeNav } from './nav.js';
 import { PET_MODELS, PLAYER_MODELS } from './models.js';
 import { rigModel, poseRig } from './rig.js';
-import { CharAnim } from './char.js';
+import { CharAnim, rodGrip } from './char.js';
 import { DogAnim } from './dog.js';
 import { Crowd } from './crowd.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -370,7 +370,7 @@ export class Stage {
       // leg length in the world, from the hip to the ground, so each step covers the ground it should
       const sc = M.height / (size.y || 1);
       if (M.rig) this.pleg = (M.rig.legs.hip[1] - M.rig.ground) * sc;
-      if (skinned) { this.heroAnim = new CharAnim(model, gltf.animations); this.pleg = this.heroAnim.restP.y * sc; }
+      if (skinned) { this.heroAnim = new CharAnim(model, gltf.animations, { handIn: PLAYER_MODELS[this.hero].handIn }); this.pleg = this.heroAnim.restP.y * sc; }
     } catch (e) { console.warn('Không tải được nhân vật', e); }
   }
   // who the camera follows and the stick moves: the girl when there is one, else the pet
@@ -386,7 +386,7 @@ export class Stage {
     if (this.rides && this.rides.hint() != null) this.rides.press();
     else if (this.kids && this.kids.canThrow()) this.kids.girlThrow();
   }
-  swimming(o) { const zn = zoneAt(o.position.x, o.position.z); return !!(zn && zn.hook.swim && zn.hook.swim(o.position.x, o.position.z)); }
+  swimming(o) { return swimAt(o.position.x, o.position.z); }
   walkBusy() { return this.player ? !!(this.fx && this.fx.kind !== 'pat') : this.busy(); }
   setMood(m) { this.mood = m; this.sleeping = m === 'sleep'; }
   setEgg(egg, ready) { this.props.egg.visible = !!egg; this.eggReady = !!ready; if (egg) { const p = this.pen.position; this.props.egg.position.set(p.x + 0.9, standY(p.x + 0.9, p.z + 0.3), p.z + 0.3); } }
@@ -670,7 +670,9 @@ export class Stage {
       // the Meshy skeleton: the walk and run clips carry her own bob and sway, so the body stays still under them
       if (!ride && !(this.swimK > 0.01)) { b.position.set(0, 0, 0); b.rotation.set(0, 0, 0); }
       const walking = !ride && !swim && throwK == null && !(rp && rp.fishing);
-      this.heroAnim.update({ t, dt, moved, speed: w.speed * w.v * (swim ? 0.6 : 1), walk: walking ? ease : 0, pose: ride || null, swim, fishing: rp && !ride ? rp.fishing : null, board: rp ? rp.board : null, rowPh: rp ? rp.rowPh : 0, rock: rp ? rp.rock : 0, throwK });
+      // the fishing rod: her right hand near its butt, the left further up the handle
+      const rod = rp && !ride && rp.rod, grip = rod && this.heroAnim.hold ? rodGrip(rod, 'z', 0.04, 0.04 + this.heroAnim.hold.gap) : null;
+      this.heroAnim.update({ grip, t, dt, moved, speed: w.speed * w.v * (swim ? 0.6 : 1), walk: walking ? ease : 0, pose: ride || null, swim, fishing: rp && !ride ? rp.fishing : null, board: rp ? rp.board : null, rowPh: rp ? rp.rowPh : 0, rock: rp ? rp.rock : 0, throwK });
       return;
     }
     if (this.prig) poseRig(this.prig, { t, dt, throwK, walk: !ride && !swim && throwK == null && ease > 0.01, walkAmt: ease, walkPh: ph, stepAmp: amp, stepLift: 0.05 + 0.04 * w.v, twist: 0.1, hopAir: 0.7, turn: w.turn, climb: false, ride: ride || null, swim, rowPh: rp ? rp.rowPh : 0, board: rp ? rp.board : null, draw: 0, fishing: rp && !ride ? rp.fishing : null, kind: null, ft: 0, p: 0, sleeping: false, sad: false, happy: false });

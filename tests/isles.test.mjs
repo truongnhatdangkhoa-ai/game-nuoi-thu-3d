@@ -1,8 +1,8 @@
 // The fishing island (west) and the snow island (east): reachable over their bridges, piers you can stand on,
-// a lake you cannot walk into, a ski run that goes downhill all the way, and a lift that climbs to the top.
+// a lake you swim in (not stand in), a ski run that goes downhill all the way, and a lift that climbs to the top.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { walkable, blocked, standY } from '../src/island.js';
+import { walkable, blocked, standY, swimAt, WATER_Y } from '../src/island.js';
 import { FX, FZ, FK, PIERS, FISH_SPOTS_AT, BOAT_HOME, boatFree, inLake } from '../src/fishisle.js';
 import { SX, SZ, RUN, runZ, snowY, LIFT, liftAt, LIFT_BOARD, LIFT_EXIT, TOP, GATES, SK } from '../src/snowisle.js';
 import { makeNav } from '../src/nav.js';
@@ -18,12 +18,20 @@ test('there is a way from home to both new islands and to their rides', () => {
   };
   for (const [k, [x, z]] of Object.entries(spots)) assert.ok(nav.path(0, 5, x, z), 'no way to ' + k);
 });
-test('the piers stand over the lake and the open water is not for walking', () => {
+test('the piers stand over the lake and in the open water she swims', () => {
   for (const p of PIERS) { const x = FX + p.x, z = FZ + p.z; assert.ok(walkable(x, z), 'pier not walkable'); assert.ok(standY(x, z) > 0.1, 'pier too low'); }
   const L = FK.lake;
   assert.ok(inLake(FX + L.x + 2, FZ + L.z + 5));
-  assert.ok(!walkable(FX + L.x + 2, FZ + L.z + 5), 'open water walkable');
+  const ox = FX + L.x + 2, oz = FZ + L.z + 5;
+  assert.ok(walkable(ox, oz) && swimAt(ox, oz), 'open water not for swimming');
+  assert.ok(standY(ox, oz) < L.y && standY(ox, oz) > L.y - 0.5, 'swimming too deep or too high');
+  for (const p of PIERS) assert.ok(!swimAt(FX + p.x, FZ + p.z), 'swimming on a pier');
   for (const b of BOAT_HOME) assert.ok(boatFree(b.x, b.z), 'boat moored somewhere it cannot move');
+});
+test('off the beaches she swims out a little way into the sea, then no further', () => {
+  assert.ok(walkable(0, -31) && swimAt(0, -31), 'no swimming off the home island');
+  assert.ok(standY(0, -31) < WATER_Y, 'swimming above the water');
+  assert.ok(!walkable(0, -70), 'swimming out to the open sea');
 });
 test('the ski run goes downhill from the top to the finish', () => {
   let last = Infinity;

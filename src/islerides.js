@@ -35,7 +35,7 @@ export class FishMod {
     this.rod = new THREE.Group(); this.rod.visible = false; this.live.add(this.rod);
     const rodLen = 2.3; this.rodLen = rodLen;
     mk(this.rod, Cy(0.012, 0.03, rodLen, 6), mat(0x2f62d8, { roughness: 0.4 }), [0, 0, rodLen / 2]).rotation.x = PI / 2;
-    mk(this.rod, Cy(0.04, 0.04, 0.35, 8), mat(0x3a2a20), [0, 0, 0.1]).rotation.x = PI / 2;
+    mk(this.rod, Cy(0.036, 0.042, 0.62, 8), mat(0x3a2a20), [0, 0, 0.24]).rotation.x = PI / 2; // the handle, long enough for both hands
     mk(this.rod, Cy(0.05, 0.05, 0.05, 10), mat(0xc9ccd4, { metalness: 0.6 }), [0.06, -0.03, 0.32]).rotation.z = PI / 2;
     const n = 14, pos = new Float32Array(n * 3); this.lineN = n;
     this.line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3)), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }));
@@ -136,8 +136,11 @@ export class FishMod {
     if (on.t < on.lerp) return true;
     f.t += dt;
     const P = S.player, face = on.r.face, fx = Math.sin(face), fz = Math.cos(face);
-    // the hand: in front of her chest; the rod points out over the water
-    const hx = P.position.x + fx * 0.32 + Math.cos(face) * 0.12, hy = P.position.y + 0.92, hz = P.position.z + fz * 0.32 - Math.sin(face) * 0.12;
+    // the butt of the rod: in front of her tummy, a little to her right; the rod points out over the water and
+    // both her hands hold its handle (the stage closes them on it)
+    // (where her arms reach: CharAnim's hold; the right hand is a few centimetres up the handle)
+    const hold = (S.heroAnim && S.heroAnim.hold) || { x: -0.06, y: 0.95, z: 0.24 };
+    const hx = P.position.x + fx * hold.z + Math.cos(face) * hold.x, hy = P.position.y + hold.y, hz = P.position.z + fz * hold.z - Math.sin(face) * hold.x;
     let pitch = 0.62;
     if (f.phase === 'cast') pitch = f.t < 0.25 ? 0.62 + f.t / 0.25 * 0.7 : Math.max(0.45, 1.32 - (f.t - 0.25) * 4);
     if (f.phase === 'bite') pitch = 0.5 + Math.sin(f.t * 22) * 0.05;
