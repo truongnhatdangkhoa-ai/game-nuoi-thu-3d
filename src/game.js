@@ -1,5 +1,5 @@
 // Pure game logic: no DOM, no three.js. Every function takes the state and a time in ms.
-import { FOODS, ITEMS, CROPS, PLOT_PRICES, PLOT_COUNT, PET_PRICES, EXCHANGE, QUESTS, LOGIN_REWARDS, WELCOME_GIFT, OPPONENTS, EVOLVE, BREED, FISHING, CATCHES, RIDE_INFO, ORCHARD, GARDEN, FLOWERS } from './data.js';
+import { FOODS, ITEMS, CROPS, PLOT_PRICES, PLOT_COUNT, PET_PRICES, EXCHANGE, QUESTS, LOGIN_REWARDS, WELCOME_GIFT, OPPONENTS, EVOLVE, BREED, FISHING, CATCHES, RIDE_INFO, ORCHARD, GARDEN, FLOWERS, WATER } from './data.js';
 import { PETS } from './pets.js';
 
 export const SAVE_VERSION = 1;
@@ -22,7 +22,7 @@ export function newState(now) {
     player: { name: 'Người chơi', level: 1, xp: 0, gold: 300, gems: 5, energy: 120, energyMax: 120 },
     pets: { spirit: newPet() },
     active: 'spirit',
-    food: { kibble: 4, carrot: 0, berry: 0, pumpkin: 0, cake: 0, fish: 0, goldfish: 0, apple: 0, orange: 0, peach: 0, mango: 0, pear: 0, banana: 0 },
+    food: { kibble: 4, carrot: 0, radish: 0, cabbage: 0, tomato: 0, berry: 0, corn: 0, watermelon: 0, pumpkin: 0, cake: 0, fish: 0, goldfish: 0, apple: 0, orange: 0, peach: 0, mango: 0, pear: 0, banana: 0 },
     items: { soap: 2, potion: 0 },
     farm: { open: 2, plots: Array(PLOT_COUNT).fill(null) },
     garden: { trees: {}, beds: {} },
@@ -254,8 +254,23 @@ export function plotState(s, i, now) {
   if (i >= s.farm.open) return { status: 'locked', price: PLOT_PRICES[i] };
   const pl = s.farm.plots[i];
   if (!pl) return { status: 'empty' };
-  const c = CROPS[pl.crop], left = Math.max(0, pl.at + c.time * 1000 - now);
-  return { status: left > 0 ? 'growing' : 'ready', crop: pl.crop, left, progress: 1 - left / (c.time * 1000) };
+  const c = CROPS[pl.crop]; if (!c) return { status: 'empty' };
+  const left = Math.max(0, pl.at + c.time * 1000 - now);
+  return { status: left > 0 ? 'growing' : 'ready', crop: pl.crop, left, progress: 1 - left / (c.time * 1000), watered: !!pl.w };
+}
+// Water a growing plot (once per sowing): it grows faster.
+export function waterPlot(s, i, now) {
+  tick(s, now);
+  const st = plotState(s, i, now);
+  if (st.status !== 'growing') return fail(st.status === 'ready' ? 'Cây đã chín, thu hoạch thôi' : 'Ô đất này chưa có cây');
+  if (st.watered) return fail('Ô đất này đã tưới rồi');
+  const pl = s.farm.plots[i]; pl.at -= Math.round(st.left * WATER.cut); pl.w = 1;
+  const ev = []; addPlayerXp(s, WATER.xp, ev);
+  return { ok: true, msg: `Đã tưới nước, ${CROPS[pl.crop].name.toLowerCase()} lớn nhanh hơn`, events: ev };
+}
+// What the farm island shows: each plot's state and how much fruit each orchard tree has.
+export function farmView(s, now) {
+  return { open: s.farm.open, plots: s.farm.plots.map((_, i) => plotState(s, i, now)), fruit: Array.from({ length: ORCHARD.rows.length * ORCHARD.perRow }, (_, i) => fruitLeft(s, i, now)) };
 }
 export function plant(s, i, crop, now) {
   tick(s, now);
@@ -483,7 +498,7 @@ export function alerts(s, now) {
   if (p.clean < 30) out.push({ kind: 'pet', text: `${name} cần được tắm` });
   if (p.happy < 30) out.push({ kind: 'pet', text: `${name} đang buồn, chơi với bé nhé` });
   if (p.energy < 15) out.push({ kind: 'pet', text: `${name} mệt, cho bé nghỉ ngơi` });
-  for (let i = 0; i < s.farm.open; i++) if (plotState(s, i, now).status === 'ready') { out.push({ kind: 'farm', text: 'Có cây chín ở Trang trại' }); break; }
+  for (let i = 0; i < s.farm.open; i++) if (plotState(s, i, now).status === 'ready') { out.push({ kind: 'farm', text: 'Có rau chín ở Đảo Nông Trại' }); break; }
   if (s.egg && s.egg.readyAt <= now) out.push({ kind: 'egg', text: 'Trứng đã sẵn sàng để nở' });
   if (questList(s).some(q => q.have >= q.goal && !q.claimed)) out.push({ kind: 'quest', text: 'Có nhiệm vụ chờ nhận thưởng' });
   if (loginState(s, now).canClaim) out.push({ kind: 'event', text: 'Quà đăng nhập hôm nay chưa nhận' });

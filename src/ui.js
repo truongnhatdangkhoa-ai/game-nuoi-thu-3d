@@ -16,7 +16,7 @@ const priceHtml = p => [p.gold ? `<span class="pr">${ICON.coin}${fmt(p.gold)}</s
 const time = ms => { const s = Math.ceil(ms / 1000); return s >= 60 ? `${Math.floor(s / 60)} phút ${s % 60 ? (s % 60) + ' giây' : ''}` : `${s} giây`; };
 
 // Quests that can be done on the home island; the rest come back with their islands.
-const HOME_QUESTS = ['feed', 'play', 'bath', 'train', 'battle'];
+const HOME_QUESTS = ['feed', 'play', 'bath', 'train', 'battle', 'harvest'];
 const SIDE = [['quests', 'quest', 'Nhiệm vụ'], ['shop', 'shop', 'Cửa hàng'], ['bag', 'bag', 'Túi đồ'], ['pets', 'pet', 'Thú cưng'], ['events', 'event', 'Sự kiện'], ['activities', 'act', 'Hoạt động']];
 const ACTIONS = [['feed', 'feed', 'Cho ăn'], ['play', 'play', 'Chơi'], ['bath', 'bath', 'Tắm'], ['train', 'train', 'Luyện tập'], ['rest', 'sleep', 'Ngủ']];
 const NEEDS = [['hunger', 'food', 'No bụng'], ['happy', 'smile', 'Vui vẻ'], ['clean', 'drop', 'Sạch sẽ'], ['energy', 'bolt', 'Năng lượng']];
@@ -110,10 +110,10 @@ export class UI {
     this.$('dot-bell').classList.toggle('on', al.length > 0);
     if (this.modal && this.live) this.renderModal();
   }
-  // Alerts that make sense on the home island (no farm yet).
+  // Alerts that make sense here (quests only when one shown here is done).
   alerts() {
     const s = this.s;
-    return G.alerts(s, this.ctl.now()).filter(a => a.kind !== 'farm' && (a.kind !== 'quest' || G.questList(s).some(q => HOME_QUESTS.includes(q.id) && !q.claimed && q.have >= q.goal)));
+    return G.alerts(s, this.ctl.now()).filter(a => (a.kind !== 'quest' || G.questList(s).some(q => HOME_QUESTS.includes(q.id) && !q.claimed && q.have >= q.goal)));
   }
 
   // Emotion bubble over the pet: shows the most urgent need.

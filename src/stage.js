@@ -1,6 +1,7 @@
 // Live 3D stage: the home island, its sea and sky, the pet, how it walks and the camera that follows it.
 import * as THREE from 'three';
-import { buildIsland, HOME, WATER_Y, BRIDGES, walkable, blocked, standY, swimAt, onBridge, islandU, PROP_SPOTS, PARK, FISH, SNOW, zoneAt, NAV_BOUNDS } from './island.js';
+import { buildIsland, HOME, WATER_Y, BRIDGES, walkable, blocked, standY, swimAt, onBridge, islandU, PROP_SPOTS, PARK, FISH, SNOW, FARM, zoneAt, NAV_BOUNDS } from './island.js';
+import { buildFarmIsle, FarmCtl, FARM_SPOTS } from './farmisle.js';
 import { buildFishIsle, FISH_SPOTS, FK, FX, FZ } from './fishisle.js';
 import { buildSnowIsle, SK, SX, SZ } from './snowisle.js';
 import { FishMod, SnowMod } from './islerides.js';
@@ -104,7 +105,7 @@ function buildWater(islands, holes = []) {
 #include <fog_fragment>
       }`,
   });
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(900, 900, 1, 1), mat);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600, 1, 1), mat);
   m.rotation.x = -Math.PI / 2; m.position.y = WATER_Y; m.name = 'water'; m.renderOrder = 1;
   return m;
 }
@@ -134,7 +135,7 @@ export class Stage {
   constructor(renderer, opts = {}) {
     this.r = renderer; this.low = !!opts.low;
     const scene = this.scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(HORIZON, 70, 260);
+    scene.fog = new THREE.Fog(HORIZON, 90, 380);
     scene.background = new THREE.Color(HORIZON);
     this.camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 900);
     // light: soft sky fill and a warm sun from the front left
@@ -156,15 +157,17 @@ export class Stage {
     // the fishing island (west) and the snow island (east)
     this.fishIsle = buildFishIsle(THREE, { low: this.low }); scene.add(this.fishIsle);
     this.snowIsle = buildSnowIsle(THREE, { low: this.low }); scene.add(this.snowIsle);
-    this.anim = this.anim.concat(this.fishIsle.userData.anim, this.snowIsle.userData.anim);
-    this.isles = [this.park, this.fishIsle, this.snowIsle];
+    // the farm island (north): the vegetable field, the orchard and the barn (farmisle.js)
+    this.farmIsle = buildFarmIsle(THREE, { low: this.low }); scene.add(this.farmIsle);
+    this.anim = this.anim.concat(this.fishIsle.userData.anim, this.snowIsle.userData.anim, this.farmIsle.userData.anim);
+    this.isles = [this.park, this.fishIsle, this.snowIsle, this.farmIsle];
     // the shuttle train that goes round all the islands (train.js); not in isles, as it has no ground to walk on
     // the ring roads and the road bridges (roads.js)
     this.roads = buildRoads({ low: this.low }); scene.add(this.roads);
     this.trainLine = buildTrainLine({ low: this.low }); scene.add(this.trainLine);
     this.sky = buildSky(); scene.add(this.sky);
     this.clouds = buildClouds(this.low); scene.add(this.clouds);
-    this.water = buildWater([HOME, PARK, FISH, SNOW, ...ud.FAR], [[FX + FK.lake.x, FZ + FK.lake.z, FK.lake.rx * 1.02, FK.lake.rz * 1.02]]); scene.add(this.water);
+    this.water = buildWater([HOME, PARK, FISH, SNOW, FARM, ...ud.FAR], [[FX + FK.lake.x, FZ + FK.lake.z, FK.lake.rx * 1.02, FK.lake.rz * 1.02]]); scene.add(this.water);
     const flyModels = !opts.noProps && !!FLYER_FILES.bf1;
     this.flyers = buildFlyers(scene, this.low, flyModels);
     this.bflies = [];
@@ -212,6 +215,8 @@ export class Stage {
     occPatch(this.park, [this.park.userData.ground, this.park.userData.pool.water]);
     occPatch(this.fishIsle, [this.fishIsle.userData.ground, this.fishIsle.userData.water]);
     occPatch(this.snowIsle, [this.snowIsle.userData.ground]);
+    occPatch(this.farmIsle, [this.farmIsle.userData.ground]);
+    this.farm = new FarmCtl(this, this.farmIsle);
     occPatch(this.trainLine, []);
     this.trainMod = new TrainMod(this, this.trainLine);
     // the rocking horses in the play corner by the plaza (horse.js)
@@ -236,7 +241,7 @@ export class Stage {
     try {
       if (!this.loader) this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
       const models = await loadPropModels(this.loader);
-      const g = placeProps(models, PROP_SPOTS.concat(PARK_SPOTS, FISH_SPOTS), standY);
+      const g = placeProps(models, PROP_SPOTS.concat(PARK_SPOTS, FISH_SPOTS, FARM_SPOTS), standY);
       fitRideModels(this.park, models); occPatch(this.park.userData.live, [this.park.userData.ground, this.park.userData.pool.water]);
       PROP_FLOW.c.value.set(FOUNTAIN.x, FOUNTAIN.z); this.fountainY = standY(FOUNTAIN.x, FOUNTAIN.z);
       ud.live.add(g); occPatch(g, []); this.propGroup = g;
@@ -392,13 +397,18 @@ export class Stage {
   riding() { return !!(this.rides && this.rides.on); }
   rideHint() {
     const h = this.rides ? this.rides.hint() : null;
-    if (h == null && this.kids && this.kids.canThrow()) return 'Ném tuyết';
-    return h;
+    if (h != null) return h;
+    if (this.farm && this.player && !this.riding() && !this.swimming(this.player)) { const f = this.farm.hint(); if (f) return f; }
+    if (this.kids && this.kids.canThrow()) return 'Ném tuyết';
+    return null;
   }
   ridePress() {
     if (this.rides && this.rides.hint() != null) this.rides.press();
+    else if (this.farm && this.player && !this.riding() && !this.swimming(this.player) && this.farm.hint()) this.farm.press();
     else if (this.kids && this.kids.canThrow()) this.kids.girlThrow();
   }
+  // the game's farm as it is now (game.js farmView): what grows on each plot and the fruit left on each tree
+  setFarm(view) { if (this.farm) this.farm.setView(view); }
   swimming(o) { return swimAt(o.position.x, o.position.z); }
   walkBusy() { return this.player ? !!(this.fx && this.fx.kind !== 'pat') : this.busy(); }
   setMood(m) { this.mood = m; this.sleeping = m === 'sleep'; }
@@ -519,6 +529,7 @@ export class Stage {
     if (!pt) { pt = new THREE.Vector3(); if (!this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), pt)) return false; }
     if (this.walkBusy()) return false;
     if (this.rides) { const r = this.rides.tapGround(pt.x, pt.z); if (r) return r; }
+    if (this.farm && this.player) { const r = this.farm.tapGround(pt.x, pt.z); if (r) return r; }
     return this.walkPath(pt.x, pt.z) ? 'walk' : false;
   }
   hitPet(nx, ny) {

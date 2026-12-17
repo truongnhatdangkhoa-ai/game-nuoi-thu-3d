@@ -1,4 +1,4 @@
-// The other children ("người chơi AI") on the home island, the fun island and the fishing island, each one
+// The other children ("người chơi AI") on the home island, the fun island, the fishing island and the farm, each one
 // made from the Meshy girl or boy (a different size and a light tint of colour each), and some with a pet
 // (a Meshy hamster or corgi) trotting after them. They walk about, stop to chat with each other, sit on the
 // benches, take turns on the rocking horse when the player is not on it, and fish from the piers and the bank.
@@ -7,9 +7,10 @@
 // a time, the islands are far apart), and the far ones are moved every other frame. 'low' quality has fewer.
 import * as THREE from 'three';
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { HOME, PARK, FISH, islandU, walkable, blocked, zoneAt, swimAt, BENCHES, NAV_BOUNDS } from './island.js';
+import { HOME, PARK, FISH, FARM, islandU, walkable, blocked, zoneAt, swimAt, BENCHES, NAV_BOUNDS } from './island.js';
 import { FISH_SPOTS_AT, FISH_SPOTS } from './fishisle.js';
 import { PARK_SPOTS } from './park.js';
+import { FARM_SPOTS } from './farmisle.js';
 import { PLAYER_MODELS, PET_MODELS } from './models.js';
 import { CharAnim, rodGrip, ringGrip } from './char.js';
 import { DogAnim } from './dog.js';
@@ -25,8 +26,9 @@ const lerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 // how many on each island: children, and how many of them have a pet with them
 export const CROWD = {
   home: { isl: HOME, kids: 8, pets: 4 }, park: { isl: PARK, kids: 10, pets: 4 }, fish: { isl: FISH, kids: 6, pets: 2 },
+  farm: { isl: FARM, kids: 6, pets: 2 },
 };
-export const CROWD_LOW = { home: [5, 2], park: [6, 2], fish: [3, 1] };
+export const CROWD_LOW = { home: [5, 2], park: [6, 2], fish: [3, 1], farm: [3, 1] };
 const _dp = new THREE.Vector3(), _dq = new THREE.Quaternion(), _dv = new THREE.Vector3(), _de = new THREE.Euler();
 const SHOW = 46, NEAR = 22;                  // drawn within this many metres of the camera's centre; moved every frame within NEAR
 const TINTS = [0xffffff, 0xffe2e2, 0xdfeeff, 0xe4ffdc, 0xfff1cf, 0xeee0ff, 0xffe6f4, 0xdcfaf6];
@@ -57,7 +59,7 @@ export class Crowd {
     this.kids = []; this.pets = []; this.t = 0; this.frame = 0;
     this.spots = {}; for (const [id, c] of Object.entries(CROWD)) this.spots[id] = spotsOn(id, c.isl);
     const bench = l => l.filter(p => /^bench/.test(p.k));
-    this.seats = { home: seatsOf(BENCHES), park: seatsOf(bench(PARK_SPOTS)), fish: seatsOf(bench(FISH_SPOTS)) };
+    this.seats = { home: seatsOf(BENCHES), park: seatsOf(bench(PARK_SPOTS)), fish: seatsOf(bench(FISH_SPOTS)), farm: seatsOf(bench(FARM_SPOTS)) };
     this.fishSpots = FISH_SPOTS_AT.map(s => ({ ...s, busy: null }));
     this.ready = null;
   }

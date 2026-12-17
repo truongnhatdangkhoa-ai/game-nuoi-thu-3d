@@ -43,8 +43,10 @@ export const BRIDGES = [
   { id: 'fish', a: Math.PI, name: 'Đảo Câu Cá', open: true },
   { id: 'snow', a: 0, name: 'Đảo Tuyết', open: true },
   { id: 'park', a: Math.PI / 2, name: 'Đảo Vui Chơi', open: true },
+  { id: 'farm', a: -Math.PI / 2, name: 'Đảo Nông Trại', open: true },
 ];
-export const BRIDGE_LEN = 20, BRIDGE_W = 7;
+// the islands are about 100 m apart: each bridge runs that far over the sea
+export const BRIDGE_LEN = 100, BRIDGE_W = 7;
 for (const b of BRIDGES) {
   const r0 = edgeR(HOME, b.a) * 1.06;
   b.dx = Math.cos(b.a); b.dz = Math.sin(b.a);
@@ -56,13 +58,14 @@ const across = (id, isl) => { const b = BRIDGES.find(b => b.id === id), d = b.le
 export const PARK = across('park', { x: 0, z: 0, r: 46, seed: 3.1 });   // the amusement island, south (park.js)
 export const FISH = across('fish', { x: 0, z: 0, r: 43, seed: 7.7 });   // the fishing island, west (fishisle.js)
 export const SNOW = across('snow', { x: 0, z: 0, r: 54, seed: 8.9 });   // the snow island, east (snowisle.js)
+export const FARM = across('farm', { x: 0, z: 0, r: 48, seed: 4.3 });   // the farm island, north (farmisle.js)
 // the box the walking maps (nav.js) cover: every island out to its swimming water
-export const NAV_BOUNDS = { minX: FISH.x - FISH.r * 1.45, maxX: SNOW.x + SNOW.r * 1.45, minZ: -Math.max(HOME.r, SNOW.r) * 1.45, maxZ: PARK.z + PARK.r * 1.45 };
+export const NAV_BOUNDS = { minX: FISH.x - FISH.r * 1.45, maxX: SNOW.x + SNOW.r * 1.45, minZ: FARM.z - FARM.r * 1.45, maxZ: PARK.z + PARK.r * 1.45 };
 // each island's own file fills its hook: floor heights (stand), where it can't be walked (walk),
 // its solid things (block) and where one swims (swim)
 const hook = () => ({ stand: null, walk: null, block: [], swim: null });
-export const PARK_HOOK = hook(), FISH_HOOK = hook(), SNOW_HOOK = hook();
-export const ZONES = [{ id: 'park', isl: PARK, hook: PARK_HOOK }, { id: 'fish', isl: FISH, hook: FISH_HOOK }, { id: 'snow', isl: SNOW, hook: SNOW_HOOK }];
+export const PARK_HOOK = hook(), FISH_HOOK = hook(), SNOW_HOOK = hook(), FARM_HOOK = hook();
+export const ZONES = [{ id: 'park', isl: PARK, hook: PARK_HOOK }, { id: 'fish', isl: FISH, hook: FISH_HOOK }, { id: 'snow', isl: SNOW, hook: SNOW_HOOK }, { id: 'farm', isl: FARM, hook: FARM_HOOK }];
 // which island a point belongs to: the one it is most inside (null: home)
 export function zoneAt(x, z) {
   if (Math.abs(x) < HOME.r * 1.2 && Math.abs(z) < HOME.r * 1.2) return null;
@@ -160,7 +163,7 @@ export function onJetty(x, z, pad = 0) {
   const J = JETTY, px = x - J.x0, pz = z - J.z0, along = px * J.dx + pz * J.dz, side = -px * J.dz + pz * J.dx;
   return along > -0.6 - pad && along < J.len + pad && Math.abs(side) < J.w / 2 - 0.2 + pad;
 }
-export function bridgeY(along) { const t = Math.min(1, Math.max(0, along / BRIDGE_LEN)); return -0.22 + Math.sin(t * Math.PI) * 0.35 + 0.02; }
+export function bridgeY(along) { const t = Math.min(1, Math.max(0, along / BRIDGE_LEN)); return -0.22 + Math.sin(t * Math.PI) * 1.0 + 0.02; }
 // each end of a bridge runs down onto the beach in a ramp RAMP long (the road's end, on the sand)
 export const RAMP = 6;
 export function rampY(along) { const out = along < 0 ? -along : along - BRIDGE_LEN; return bridgeY(0) - Math.max(0, out) * 0.07; }
@@ -693,8 +696,8 @@ export function buildIsland(THREE, opt = {}) {
   // ---- the far islands (to come), seen across the sea ----
   const far = new THREE.Group(); far.name = 'far'; root.add(far);
   const FAR = [
-    { id: 'lava', x: 70, z: -190, r: 24, seed: 5.6, look: 'lava' },
-    { id: 'forest', x: -105, z: -175, r: 28, seed: 6.8, look: 'forest' },
+    { id: 'lava', x: 230, z: -330, r: 30, seed: 5.6, look: 'lava' },
+    { id: 'forest', x: -270, z: -300, r: 34, seed: 6.8, look: 'forest' },
   ];
   for (const f of FAR) {
     const isl = { x: f.x, z: f.z, r: f.r, seed: f.seed };

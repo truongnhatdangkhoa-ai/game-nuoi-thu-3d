@@ -8,6 +8,7 @@ import { HOME, ZONES, BLOCK, BRIDGES, BRIDGE_LEN, BRIDGE_W, RAMP, bridgeY, rampY
 import './park.js';
 import './fishisle.js';
 import './snowisle.js';
+import './farmisle.js';
 
 const PI = Math.PI, TAU = PI * 2;
 export const ROAD_W = 4.6;      // a road's width (two cars side by side)
@@ -138,7 +139,7 @@ function buildBridge(b, tex, low) {
   const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), blue = new THREE.MeshStandardMaterial({ color: 0x4aa3e8, roughness: 0.5 });
   const top = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 });
   // the deck: road on top, from one ramp's foot to the other's, following the low arch
-  const W = BRIDGE_W, a0 = -RAMP, a1 = BRIDGE_LEN + RAMP, n = low ? 26 : 40;
+  const W = BRIDGE_W, a0 = -RAMP, a1 = BRIDGE_LEN + RAMP, n = low ? 40 : 64;
   const yAt = al => al < 0 || al > BRIDGE_LEN ? rampY(al) : bridgeY(al);
   const pos = [], uv = [], idx = [];
   for (let i = 0; i <= n; i++) {
@@ -149,14 +150,14 @@ function buildBridge(b, tex, low) {
   const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); dg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); dg.setIndex(idx); dg.computeVertexNormals();
   const deck = new THREE.Mesh(dg, top); deck.receiveShadow = true; g.add(deck);
   // the slab under it and the kerbs, piece by piece along the arch
-  const seg = (BRIDGE_LEN) / 10;
-  for (let i = 0; i < 10; i++) {
+  const NS = Math.round(BRIDGE_LEN / 5), seg = BRIDGE_LEN / NS;
+  for (let i = 0; i < NS; i++) {
     const al = (i + 0.5) * seg, y = bridgeY(al), tilt = -Math.atan2(bridgeY(al + 0.5) - bridgeY(al - 0.5), 1);
     const s = new THREE.Mesh(new THREE.BoxGeometry(W, 0.5, seg + 0.05), conc); s.position.set(0, y - 0.28, al); s.rotation.x = tilt; s.castShadow = true; s.receiveShadow = true; g.add(s);
     for (const sd of [-1, 1]) { const k = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, seg + 0.05), concD); k.position.set(sd * (W / 2 - 0.12), y + 0.1, al); k.rotation.x = tilt; g.add(k); }
   }
   // the piers down into the sea
-  for (const al of [BRIDGE_LEN * 0.25, BRIDGE_LEN * 0.5, BRIDGE_LEN * 0.75]) {
+  for (let k = 1, np = Math.round(BRIDGE_LEN / 12.5); k < np; k++) { const al = BRIDGE_LEN * k / np;
     const y = bridgeY(al) - 0.45, h = y + 3.2;
     for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, h, 14), concD); p.position.set(sd * (W / 2 - 1.2), y - h / 2, al); g.add(p); }
     const cap = new THREE.Mesh(new THREE.BoxGeometry(W - 0.4, 0.4, 1.1), concD); cap.position.set(0, y - 0.1, al); g.add(cap);
@@ -171,8 +172,8 @@ function buildBridge(b, tex, low) {
   const postG = new THREE.BoxGeometry(0.1, 0.9, 0.1), im = new THREE.InstancedMesh(postG, white, posts.length), m4 = new THREE.Matrix4();
   posts.forEach((p, i) => im.setMatrixAt(i, m4.makeTranslation(p[0], p[1], p[2]))); g.add(im);
   for (const sd of [-1, 1]) {
-    const pts = []; for (let i = 0; i <= 24; i++) { const al = a0 + 1 + (a1 - a0 - 3.8) * i / 24; pts.push(new THREE.Vector3(sd * (W / 2 - 0.12), yAt(al) + 0.21 + 0.92, al)); }
-    rails.push(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.07, 6), blue));
+    const pts = []; for (let i = 0; i <= 48; i++) { const al = a0 + 1 + (a1 - a0 - 3.8) * i / 48; pts.push(new THREE.Vector3(sd * (W / 2 - 0.12), yAt(al) + 0.21 + 0.92, al)); }
+    rails.push(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 96, 0.07, 6), blue));
   }
   for (const r of rails) { r.castShadow = true; g.add(r); }
   return g;

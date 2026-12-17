@@ -62,6 +62,20 @@ test('farm: plant, wait, harvest', () => {
   assert.equal(G.plotState(s, 2, T0).status, 'locked');
   s.player.gold = 600; assert.ok(G.openPlot(s, T0).ok); assert.equal(s.farm.open, 3);
 });
+test('farm: watering cuts the time left once, and the farm view shows every plot and tree', () => {
+  const s = G.newState(T0);
+  assert.equal(G.waterPlot(s, 0, T0).ok, false);
+  assert.ok(G.plant(s, 0, 'watermelon', T0).ok);
+  const left0 = G.plotState(s, 0, T0).left;
+  assert.ok(G.waterPlot(s, 0, T0).ok);
+  const st = G.plotState(s, 0, T0);
+  assert.ok(st.watered && st.left < left0 * 0.75, 'watering did not speed it up');
+  assert.equal(G.waterPlot(s, 0, T0).ok, false);
+  const v = G.farmView(s, T0);
+  assert.equal(v.plots.length, 12); assert.equal(v.fruit.length, 24); assert.equal(v.open, 2);
+  assert.equal(v.plots[0].status, 'growing'); assert.equal(v.plots[1].status, 'empty'); assert.equal(v.plots[5].status, 'locked');
+  assert.ok(G.harvest(s, 0, T0 + st.left + 10).ok); assert.equal(s.food.watermelon, 2);
+});
 
 test('quests reset each day and pay out once', () => {
   const s = G.newState(T0); s.pets.spirit.hunger = 0; s.food.kibble = 9;

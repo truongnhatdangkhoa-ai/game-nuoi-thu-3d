@@ -11,9 +11,9 @@ import { BoatMod, BOAT_HOME } from '../src/boat.js';
 import { SPANS, LINE, lineAt } from '../src/train.js';
 
 test('every island has a ring road on dry ground, wide enough for two cars', () => {
-  assert.deepEqual(RING_PATHS.map(r => r.id).sort(), ['fish', 'home', 'park', 'snow']);
+  assert.deepEqual(RING_PATHS.map(r => r.id).sort(), ['farm', 'fish', 'home', 'park', 'snow']);
   assert.ok(ROAD_W >= 4.4);
-  assert.equal(BRIDGES.length, 3);
+  assert.equal(BRIDGES.length, 4);
   const a = {};
   for (const R of RING_PATHS) for (let s = 0; s < R.path.len; s += 1) {
     pathAt(R.path, s, a);

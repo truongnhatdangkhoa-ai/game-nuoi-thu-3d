@@ -17,6 +17,7 @@ export const AI_CARS = [
   { ring: 'park', dir: 1, hue: 4.6, at: 0.3 },
   { ring: 'fish', dir: -1, hue: 1.1, at: 0.5 },
   { ring: 'snow', dir: 1, hue: 0.6, at: 0.8 },
+  { ring: 'farm', dir: -1, hue: 5.4, at: 0.2 },
 ];
 export const AI_LOW = 3;            // how many on 'low' quality
 export const LANE = 1.15;           // to the right of the road's middle

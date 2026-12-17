@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { HOME, FISH, PARK, SNOW, WATER_Y, BLOCK, ZONES, STANDS, groundUnder, edgeR, nearestU, standY, ss, zoneAt } from './island.js';
+import { HOME, FISH, PARK, SNOW, FARM, WATER_Y, BLOCK, ZONES, STANDS, groundUnder, edgeR, nearestU, standY, ss, zoneAt } from './island.js';
 import { SPOKES, ROAD_W } from './roads.js';
 import { SCENE_MODELS } from './models.js';
 import { SEA_BLOCK } from './boat.js';
@@ -25,7 +25,8 @@ const PI = Math.PI;
 const LINE_U = 0.9;
 const at = (isl, a) => [isl.x + edgeR(isl, a) * LINE_U * Math.cos(a), isl.z + edgeR(isl, a) * LINE_U * Math.sin(a)];
 const VIA = [
-  ...[-2.4, -2.0, -1.57, -1.15, -0.75].map(a => at(HOME, a)),
+  ...[-2.75, -2.4, -2.05].map(a => at(HOME, a)),
+  ...[2.25, 1.9, PI / 2, 1.25, 0.9].map(a => at(FARM, a)),
   ...[-2.3, -2.75, PI, 2.75, 2.3].map(a => at(SNOW, a)),
   ...[-0.9, -1.25, -PI / 2, -1.9, -2.25].map(a => at(PARK, a)),
   ...[0.8, 0.4, 0, -0.4, -0.8].map(a => at(FISH, a)),
@@ -103,7 +104,8 @@ export const inCrossing = i => CROSSINGS.some(c => { const a = (i - c.i0 + LINE.
 const PLAT = { len: 14, n0: 1.4, n1: 4.4, rise: 0.75 };
 const STAIR = { n0: 2.0, n1: 4.0, mid: 3.0, tread: 0.34 };
 export const STOPS = [
-  { id: 'home', name: 'Đảo Nhà', isl: HOME, a: -1.57 },
+  { id: 'home', name: 'Đảo Nhà', isl: HOME, a: -2.4 },
+  { id: 'farm', name: 'Đảo Nông Trại', isl: FARM, a: 1.92 },
   { id: 'snow', name: 'Đảo Tuyết', isl: SNOW, a: 2.75 },
   { id: 'park', name: 'Đảo Vui Chơi', isl: PARK, a: -1.9 },
   { id: 'fish', name: 'Đảo Câu Cá', isl: FISH, a: -0.4 },

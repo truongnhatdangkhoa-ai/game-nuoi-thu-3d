@@ -138,9 +138,14 @@ import ic_soap from '../assets/icons/soap.png';
 import ic_train from '../assets/icons/train.png';
 import ic_fish from '../assets/icons/fish.png';
 import ic_goldfish from '../assets/icons/goldfish.png';
+import ic_radish from '../assets/icons/radish.png';
+import ic_cabbage from '../assets/icons/cabbage.png';
+import ic_tomato from '../assets/icons/tomato.png';
+import ic_corn from '../assets/icons/corn.png';
+import ic_watermelon from '../assets/icons/watermelon.png';
 export const IMG = {
   pets: { spirit: pet_spirit, fire: pet_fire, leaf: pet_leaf, dragon: pet_dragon, panda: pet_panda, sky: pet_sky, bunny: pet_bunny, gold: pet_gold, hamster: pet_hamster, corgi: pet_corgi, pinkcat: pet_pinkcat, blackcat: pet_blackcat, fox: pet_fox },
-  icons: { bath: ic_bath, battle: ic_battle, berry: ic_berry, breed: ic_breed, cake: ic_cake, carrot: ic_carrot, coins: ic_coins, egg: ic_egg, evolve: ic_evolve, feed: ic_feed, gems: ic_gems, gift: ic_gift, kibble: ic_kibble, play: ic_play, plot: ic_plot, potion: ic_potion, pumpkin: ic_pumpkin, sleep: ic_sleep, soap: ic_soap, train: ic_train, fish: ic_fish, goldfish: ic_goldfish, apple: ic_apple, orange: ic_orange, peach: ic_peach, mango: ic_mango, pear: ic_pear, banana: ic_banana },
+  icons: { bath: ic_bath, battle: ic_battle, berry: ic_berry, breed: ic_breed, cake: ic_cake, carrot: ic_carrot, coins: ic_coins, egg: ic_egg, evolve: ic_evolve, feed: ic_feed, gems: ic_gems, gift: ic_gift, kibble: ic_kibble, play: ic_play, plot: ic_plot, potion: ic_potion, pumpkin: ic_pumpkin, sleep: ic_sleep, soap: ic_soap, train: ic_train, fish: ic_fish, goldfish: ic_goldfish, apple: ic_apple, orange: ic_orange, peach: ic_peach, mango: ic_mango, pear: ic_pear, banana: ic_banana, radish: ic_radish, cabbage: ic_cabbage, tomato: ic_tomato, corn: ic_corn, watermelon: ic_watermelon },
 };
 
 // The page may not fetch() even its own data: URLs, so models come as bytes and textures as images.

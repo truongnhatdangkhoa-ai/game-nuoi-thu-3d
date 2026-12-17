@@ -1,13 +1,19 @@
 // Game content: foods, items, crops, shop, quests, rewards, opponents.
 export const FOODS = {
   kibble: { name: 'Hạt dinh dưỡng', hunger: 20, happy: 2, price: { gold: 20 } },
+  // vegetables grown on the farm island
   carrot: { name: 'Cà rốt', hunger: 15, happy: 4 },
-  berry: { name: 'Dâu rừng', hunger: 12, happy: 10 },
+  radish: { name: 'Củ cải', hunger: 14, happy: 5 },
+  cabbage: { name: 'Bắp cải', hunger: 20, happy: 4 },
+  tomato: { name: 'Cà chua', hunger: 12, happy: 8 },
+  berry: { name: 'Dâu tây', hunger: 12, happy: 10 },
+  corn: { name: 'Bắp ngô', hunger: 22, happy: 6 },
+  watermelon: { name: 'Dưa hấu', hunger: 30, happy: 16 },
   pumpkin: { name: 'Bí ngô', hunger: 32, happy: 12 },
   cake: { name: 'Bánh kem', hunger: 35, happy: 22, price: { gold: 80 } },
   fish: { name: 'Cá tươi', hunger: 22, happy: 10 },
   goldfish: { name: 'Cá chép vàng', hunger: 30, happy: 25 },
-  // fruit picked in the orchard at the big farm
+  // fruit picked in the orchard on the farm island
   apple: { name: 'Táo', hunger: 14, happy: 8 },
   orange: { name: 'Cam', hunger: 14, happy: 9 },
   peach: { name: 'Đào', hunger: 12, happy: 12 },
@@ -16,11 +22,11 @@ export const FOODS = {
   banana: { name: 'Chuối', hunger: 20, happy: 7 },
 };
 
-// The orchard and the flower garden at the far end of the big farm. Each orchard row grows one kind of
-// fruit (ORCHARD.rows, west to east of the road from the gate side); each flower bed one kind of flower.
+// The orchard on the farm island and the flower garden. Each orchard row grows one kind of fruit (ORCHARD.rows,
+// from the north row to the south); each flower bed one kind of flower.
 // A tree holds up to max fruit and a bed up to max flowers; one grows back every regrow seconds.
 export const FRUITS = ['apple', 'orange', 'peach', 'mango', 'pear', 'banana'];
-export const ORCHARD = { rows: FRUITS, perRow: 6, max: 6, regrow: 45, energy: 1, xp: 2 };
+export const ORCHARD = { rows: FRUITS, perRow: 4, max: 6, regrow: 45, energy: 1, xp: 2 };
 export const FLOWERS = {
   rose: { name: 'Hoa hồng đỏ' },
   pinkrose: { name: 'Hoa hồng phấn' },
@@ -65,11 +71,19 @@ export const ITEMS = {
   potion: { name: 'Nước tăng lực', desc: '+60 năng lượng cho bạn', price: { gems: 10 } },
 };
 
+// What grows in the farm plots: the seed's price, how long it takes to grow (seconds) and how many come up.
+// Watering a growing plot once (WATER.cut) takes off part of the time left.
 export const CROPS = {
   carrot: { name: 'Cà rốt', seed: { gold: 20 }, time: 60, yield: 3, food: 'carrot' },
-  berry: { name: 'Dâu rừng', seed: { gold: 45 }, time: 180, yield: 4, food: 'berry' },
+  radish: { name: 'Củ cải', seed: { gold: 25 }, time: 90, yield: 3, food: 'radish' },
+  tomato: { name: 'Cà chua', seed: { gold: 35 }, time: 120, yield: 4, food: 'tomato' },
+  cabbage: { name: 'Bắp cải', seed: { gold: 40 }, time: 150, yield: 2, food: 'cabbage' },
+  berry: { name: 'Dâu tây', seed: { gold: 45 }, time: 180, yield: 4, food: 'berry' },
+  corn: { name: 'Bắp ngô', seed: { gold: 55 }, time: 240, yield: 3, food: 'corn' },
+  watermelon: { name: 'Dưa hấu', seed: { gold: 80 }, time: 420, yield: 2, food: 'watermelon' },
   pumpkin: { name: 'Bí ngô', seed: { gold: 90 }, time: 600, yield: 3, food: 'pumpkin' },
 };
+export const WATER = { cut: 0.3, xp: 1 };
 
 // Price to open farm plots 0..5 (first two are free).
 export const PLOT_PRICES = [null, null, { gold: 500 }, { gold: 1500 }, { gems: 20 }, { gems: 50 }, { gold: 3000 }, { gold: 5000 }, { gems: 80 }, { gold: 8000 }, { gems: 120 }, { gems: 160 }];
@@ -88,7 +102,7 @@ export const QUESTS = [
   { id: 'play', name: 'Chơi đùa với thú 2 lần', goal: 2, reward: { gold: 80 } },
   { id: 'bath', name: 'Tắm cho thú 1 lần', goal: 1, reward: { gold: 60 } },
   { id: 'train', name: 'Huấn luyện 2 lần', goal: 2, reward: { gems: 5 } },
-  { id: 'harvest', name: 'Thu hoạch ở trang trại 2 lần', goal: 2, reward: { gold: 120 } },
+  { id: 'harvest', name: 'Thu hoạch ở Đảo Nông Trại 2 lần', goal: 2, reward: { gold: 120 } },
   { id: 'fish', name: 'Câu được 2 con cá ở ao', goal: 2, reward: { gold: 100 } },
   { id: 'park', name: 'Chơi 2 trò ở khu vui chơi', goal: 2, reward: { gold: 120 } },
   { id: 'battle', name: 'Thắng 1 trận thi đấu', goal: 1, reward: { gems: 10 } },

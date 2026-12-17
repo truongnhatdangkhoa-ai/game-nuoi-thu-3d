@@ -20,7 +20,7 @@ export const BOAT_FILE = {
   wheel: { at: [-0.3, 1.08, 0.36], tilt: 0.55, r: 0.14 },
 };
 // on the sea: deep enough water (u past DEEP_U from every island) and not too far out
-export const DEEP_U = 1.24, FAR = 150;
+export const DEEP_U = 1.24, FAR = 330;
 const TOP = 10, BACK = 2.4, ACC = 3.0, BRAKE = 6, DRAG = 1.1, MAX_RUDDER = 0.6, TURN = 1.25;
 // where it waits: beside the jetty's end, bow out to sea, the jetty on the driver's (left) side
 export const BOAT_HOME = (() => {

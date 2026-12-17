@@ -8,7 +8,7 @@ import { STOPS, LINE, SPANS, CLEAR, CROSSINGS, GAUGE, lineAt, nearestOnLine, inC
 import { RING_PATHS, pathAt, ROAD_W } from '../src/roads.js';
 
 test('every island has a station, and its way in is on dry ground', () => {
-  assert.deepEqual(STOPS.map(s => s.id), ['home', 'snow', 'park', 'fish']);
+  assert.deepEqual(STOPS.map(s => s.id), ['home', 'farm', 'snow', 'park', 'fish']);
   for (const s of STOPS) {
     assert.ok(walkable(s.entry.x, s.entry.z) && !swimAt(s.entry.x, s.entry.z), s.id + ': way in not on dry ground');
     assert.ok(standY(s.entry.x, s.entry.z) > WATER_Y + 0.2, s.id + ': way in under water');
@@ -63,11 +63,11 @@ test('the train goes round and stops at each station in turn, with seats to choo
   const st = { onSay() {}, spawn() {} }, mod = new TrainMod(st, buildTrainLine({ low: true }));
   const seen = [];
   let last = mod.at;
-  for (let t = 0; t < 600 && seen.length < 5; t += 1 / 30) {
+  for (let t = 0; t < 1500 && seen.length < 6; t += 1 / 30) {
     mod.update(1 / 30, null);
     if (mod.dwell > 0 && mod.at !== last) { last = mod.at; seen.push(STOPS[mod.at].id); }
   }
-  assert.deepEqual(seen, ['snow', 'park', 'fish', 'home', 'snow']);
+  assert.deepEqual(seen, ['farm', 'snow', 'park', 'fish', 'home', 'farm']);
 });
 
 test('two trains run one after the other, each stopping at every station, never closer than the gap', () => {
@@ -75,7 +75,7 @@ test('two trains run one after the other, each stopping at every station, never 
   const mod = new TrainMod({ onSay() {}, spawn() {} }, buildTrainLine({ low: true }));
   const seen = mod.trains.map(() => new Set()), wrap = d => ((d % LINE.len) + LINE.len) % LINE.len;
   let least = Infinity;
-  for (let t = 0; t < 900; t += 1 / 30) {
+  for (let t = 0; t < 1500; t += 1 / 30) {
     mod.update(1 / 30, null);
     mod.trains.forEach((tr, k) => { if (tr.dwell > 0) seen[k].add(tr.at); });
     const [a, b] = mod.trains;

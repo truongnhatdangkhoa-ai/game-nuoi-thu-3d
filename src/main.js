@@ -68,6 +68,14 @@ function init3D() {
       if (ev === 'cast') { const res = run(G.castLine(state, now()), { quiet: true }); return !!(res && res.ok); }
       return run(G.landFish(state, g, now()));
     };
+    // the farm island: sow, water, harvest, open a plot, pick fruit (farmisle.js FarmCtl)
+    stage.onFarm = (act, i, o = {}) => {
+      if (act === 'say') { ui.toast(o.msg, o.bad ? 'bad' : 'good'); sfx(o.bad ? 'error' : 'click'); return null; }
+      const t = now();
+      const res = act === 'plant' ? G.plant(state, i, o.crop, t) : act === 'water' ? G.waterPlot(state, i, t) : act === 'harvest' ? G.harvest(state, i, t)
+        : act === 'open' ? G.openPlot(state, t) : act === 'pick' ? G.pickFruit(state, i, t) : null;
+      return run(res);
+    };
     stage.onGate = b => { ui.toast(`${b.name} sắp mở, bạn chờ nhé`); sfx('click'); };
     stage.setPet(state.active, G.activePet(state));
     bindCanvas();
@@ -220,6 +228,7 @@ function syncStage() {
   if (stage.stage !== G.activePet(state).stage) stage.setStage(G.activePet(state).stage);
   stage.setMood(G.mood(state, now()));
   stage.setEgg(state.egg, state.egg && state.egg.readyAt <= now());
+  stage.setFarm(G.farmView(state, now()));
 }
 function afterChange(save = true) {
   syncStage();
