@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { walkable, swimAt, standY, WATER_Y } from '../src/island.js';
-import { STOPS, LINE, SPANS, CLEAR, CROSSINGS, GAUGE, lineAt, nearestOnLine, inCrossing, buildTrainLine, TrainMod, SEATS } from '../src/train.js';
+import { STOPS, LINE, SPANS, CLEAR, CROSSINGS, GAUGE, lineAt, nearestOnLine, inCrossing, buildTrainLine, TrainMod, SEATS, TRAINS, TRAIN, GAP_MIN } from '../src/train.js';
 import { RING_PATHS, pathAt, ROAD_W } from '../src/roads.js';
 
 test('every island has a station, and its way in is on dry ground', () => {
@@ -45,4 +45,20 @@ test('the train goes round and stops at each station in turn, with seats to choo
     if (mod.dwell > 0 && mod.at !== last) { last = mod.at; seen.push(STOPS[mod.at].id); }
   }
   assert.deepEqual(seen, ['snow', 'park', 'fish', 'home', 'snow']);
+});
+
+test('two trains run one after the other, each stopping at every station, never closer than the gap', () => {
+  assert.equal(TRAINS.length, 2);
+  const mod = new TrainMod({ onSay() {}, spawn() {} }, buildTrainLine({ low: true }));
+  const seen = mod.trains.map(() => new Set()), wrap = d => ((d % LINE.len) + LINE.len) % LINE.len;
+  let least = Infinity;
+  for (let t = 0; t < 900; t += 1 / 30) {
+    mod.update(1 / 30, null);
+    mod.trains.forEach((tr, k) => { if (tr.dwell > 0) seen[k].add(tr.at); });
+    const [a, b] = mod.trains;
+    least = Math.min(least, wrap(b.d - TRAIN.len - a.d), wrap(a.d - TRAIN.len - b.d));
+  }
+  seen.forEach((s, k) => assert.equal(s.size, STOPS.length, 'train ' + k + ' missed a station'));
+  assert.ok(least >= GAP_MIN - 1, 'trains came within ' + least.toFixed(1) + ' m');
+  assert.equal(mod.blocks.length, 8);
 });

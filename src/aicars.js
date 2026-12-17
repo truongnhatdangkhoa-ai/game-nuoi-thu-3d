@@ -24,7 +24,7 @@ const TOP = 5.2, ACC = 2.2, BRAKE = 7, GAP = 2.4;
 const SHOW = 80;                    // drawn within this far of the camera
 
 // turn a material's colours round the colour wheel (the red car becomes blue, green, yellow ...)
-function hueTurn(m, a) {
+export function hueTurn(m, a) {
   m.onBeforeCompile = sh => {
     sh.uniforms.uHue = { value: a };
     sh.fragmentShader = 'uniform float uHue;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>

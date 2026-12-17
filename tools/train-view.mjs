@@ -37,6 +37,10 @@ if (only !== 'trip') {
   look('viaduct-close', [a.x + a.tz * 8 + a.tx * 10, a.y + 2, a.z - a.tx * 8 + a.tz * 10], [a.x, a.y + 1, a.z]);
   const c = T.CROSSINGS[0], b = T.lineAt(c.d);
   look('crossing', [b.x - b.tz * 10 + b.tx * 9, b.y + 5, b.z + b.tx * 10 + b.tz * 9], [b.x, b.y, b.z]);
+  // the second train, wherever it is now
+  const t1 = M.trains[1].parts[1].grp.position;
+  look('second', [t1.x + 9, t1.y + 5, t1.z + 9], [t1.x, t1.y + 1, t1.z]);
+  console.log('trains at', M.trains.map(t => t.d.toFixed(0) + (t.dwell > 0 ? '@' + T.STOPS[t.at].id : '')).join(' '));
 }
 // the trip from the home station
 while (!(M.dwell > 2 && M.at === 0)) run(1);

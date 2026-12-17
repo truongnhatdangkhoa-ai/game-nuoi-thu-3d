@@ -16,6 +16,7 @@ import { SPOKES, ROAD_W } from './roads.js';
 import { SCENE_MODELS } from './models.js';
 import { SEA_BLOCK } from './boat.js';
 import { kit } from './pets.js';
+import { hueTurn } from './aicars.js';
 
 const PI = Math.PI;
 
@@ -182,6 +183,10 @@ export const SEATS = [
 const SEAT_Y = 0.046, SEAT_Z = 0.085;
 // the train's front, when its first coach stands at a station's platform
 export const FRONT_AT = s => s.d + PARTS[1].back;
+// the trains on the line, one after the other: where each starts (a station) and its paint (a turn of the model's
+// colours round the colour wheel: 0 keeps them). GAP_MIN: the least room a train keeps behind the one in front.
+export const TRAINS = [{ start: 0, hue: 0, name: 'tàu đỏ' }, { start: 2, hue: 3.7, name: 'tàu xanh' }];
+export const GAP_MIN = 12;
 
 // ---------- building the track and the stations ----------
 // sweep a cross-section (pairs [side, up]) along the line from sample i0 to i1 (inclusive), on top of the bed
@@ -298,20 +303,23 @@ export function buildTrainLine(opt = {}) {
     for (const k of [1, -1]) signs.push({ x: sgx + Math.sin(fy) * 0.05 * k, y: sgy + 2.05, z: sgz + Math.cos(fy) * 0.05 * k, ry: fy + (k < 0 ? PI : 0), w: 1.4, h: 0.44, text: 'Ga tàu', sub: null });
   }
 
-  // ---------- the train's parts, filled in when the model has loaded ----------
-  const parts = PARTS.map(p => {
-    const grp = new THREE.Group(); grp.name = 'train-' + p.name; grp.rotation.order = 'YXZ'; live.add(grp);
-    // file frame inside: front (-x) turned to +z, the rails' top at the group's origin, the part's middle at 0
-    const inner = new THREE.Group(); inner.rotation.y = PI / 2; inner.scale.setScalar(S); grp.add(inner);
-    const fr = new THREE.Group(); fr.position.set(-p.mid, -RAIL_FILE, 0); inner.add(fr);
-    return { grp, fr, wheels: [] };
+  // ---------- the trains' parts, filled in when the model has loaded (one set for each train) ----------
+  const trains = TRAINS.map((T, n) => {
+    const parts = PARTS.map(p => {
+      const grp = new THREE.Group(); grp.name = `train${n}-${p.name}`; grp.rotation.order = 'YXZ'; live.add(grp);
+      // file frame inside: front (-x) turned to +z, the rails' top at the group's origin, the part's middle at 0
+      const inner = new THREE.Group(); inner.rotation.y = PI / 2; inner.scale.setScalar(S); grp.add(inner);
+      const fr = new THREE.Group(); fr.position.set(-p.mid, -RAIL_FILE, 0); inner.add(fr);
+      return { grp, fr, wheels: [] };
+    });
+    const seats = SEATS.map(s => {
+      const fr = parts[s.part].fr, mk2 = z => { const m = new THREE.Object3D(); m.position.set(s.x, SEAT_Y, z); m.rotation.y = s.face > 0 ? -PI / 2 : PI / 2; fr.add(m); return m; };
+      return { ...s, girl: mk2(s.face > 0 ? SEAT_Z : -SEAT_Z), pet: mk2(s.face > 0 ? -SEAT_Z : SEAT_Z) };
+    });
+    const chimney = new THREE.Object3D(); chimney.position.set(-0.745, 0.36, 0); parts[0].fr.add(chimney);
+    return { parts, seats, chimney };
   });
-  const seats = SEATS.map(s => {
-    const fr = parts[s.part].fr, mk2 = z => { const m = new THREE.Object3D(); m.position.set(s.x, SEAT_Y, z); m.rotation.y = s.face > 0 ? -PI / 2 : PI / 2; fr.add(m); return m; };
-    return { ...s, girl: mk2(s.face > 0 ? SEAT_Z : -SEAT_Z), pet: mk2(s.face > 0 ? -SEAT_Z : SEAT_Z) };
-  });
-  const chimney = new THREE.Object3D(); chimney.position.set(-0.745, 0.36, 0); parts[0].fr.add(chimney);
-  root.userData = { live, signs, parts, seats, chimney, anim: [] };
+  root.userData = { live, signs, trains, parts: trains[0].parts, seats: trains[0].seats, chimney: trains[0].chimney, anim: [] };
   return root;
 }
 
@@ -325,7 +333,8 @@ async function loadTrain(stage, ud) {
   if (typeof M.texture === 'string') { tex = await new THREE.TextureLoader().loadAsync(M.texture); tex.flipY = false; }
   else if (M.texture) { tex = new THREE.DataTexture(M.texture.rgba, M.texture.size, M.texture.size, THREE.RGBAFormat); tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true; }
   if (tex) { tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; }
-  const material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, metalness: 0.08 });
+  // each train its own paint: the model's own colours, then turned round the colour wheel (TRAINS[n].hue)
+  const mats = TRAINS.map(T => { const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, metalness: 0.08 }); if (T.hue) hueTurn(m, T.hue); return m; });
   const sc = gltf.scene; sc.updateMatrixWorld(true);
   // a mesh's geometry in the file's frame, as plain floats
   const flat = o => {
@@ -351,7 +360,7 @@ async function loadTrain(stage, ud) {
     }
     PARTS.forEach((p, k) => {
       const pg = g.clone(); pg.setIndex(lists[k]);
-      const m = new THREE.Mesh(pg, material); m.castShadow = true; m.receiveShadow = true; ud.parts[k].fr.add(m);
+      ud.trains.forEach((t, n) => { const m = new THREE.Mesh(pg, mats[n]); m.castShadow = true; m.receiveShadow = true; t.parts[k].fr.add(m); });
     });
   }
   PARTS.forEach((p, k) => {
@@ -360,50 +369,165 @@ async function loadTrain(stage, ud) {
       const g = flat(o); g.computeBoundingBox();
       const bb = g.boundingBox, c = new THREE.Vector3(); bb.getCenter(c); c.z = 0;
       g.translate(-c.x, -c.y, 0);
-      const pivot = new THREE.Group(); pivot.position.copy(c); ud.parts[k].fr.add(pivot);
-      const m = new THREE.Mesh(g, material); m.castShadow = true; pivot.add(m);
-      ud.parts[k].wheels.push({ pivot, r: (bb.max.y - bb.min.y) / 2 * S });
+      ud.trains.forEach((t, n) => {
+        const pivot = new THREE.Group(); pivot.position.copy(c); t.parts[k].fr.add(pivot);
+        const m = new THREE.Mesh(g, mats[n]); m.castShadow = true; pivot.add(m);
+        t.parts[k].wheels.push({ pivot, r: (bb.max.y - bb.min.y) / 2 * S });
+      });
     }
   });
 }
 
 // ---------- running it ----------
 const _a = {}, _b = {}, _v = new THREE.Vector3(), _w = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+
+// one train on the line: where it is, how fast, where it stops next, its parts, seats and chimney
+class Train {
+  constructor(mod, set, n) {
+    const T = TRAINS[n];
+    this.mod = mod; this.n = n; this.name = T.name;
+    this.parts = set.parts; this.seats = set.seats; this.chimney = set.chimney;
+    // it starts at its station, waiting (the second a little longer, so they leave one after the other)
+    this.at = T.start; this.next = (T.start + 1) % STOPS.length; this.v = 0; this.dwell = 4 + n * 3; this.hold = false;
+    this.d = FRONT_AT(STOPS[T.start]); this.smokeT = 0; this.spin = 0; this.stopped = false; this.waitT = false;
+    // where it stands in the way (moved as it goes)
+    this.blocks = [0, 1, 2, 3].map(() => ({ x: 1e6, z: 1e6, r: 1.5, train: true }));
+  }
+  stopAt() { return this.dwell > 0 ? this.at : -1; }
+  // the room on the line between this train's front and the back of the one in front of it
+  gapAhead() {
+    let g = Infinity;
+    for (const o of this.mod.trains) if (o !== this) g = Math.min(g, wrapD(o.d - TRAIN.len - this.d));
+    return g;
+  }
+  // something on the track ahead of the engine (the girl, her pet, a car, a child): it waits for them
+  blockedAhead() {
+    // (not her while she waits on a platform, rides or gets off: then she is beside the track or on a train)
+    const S = this.mod.st, pts = [], on = S.rides && S.rides.on, hers = on && on.r.mod === this.mod && ['wait', 'ride', 'off'].includes(on.phase);
+    if (S.player && !hers) pts.push(S.player.position, S.pen && S.pen.position);
+    if (S.car && S.car.blocks) pts.push(...S.car.blocks);
+    if (S.aicars && S.aicars.blocks) pts.push(...S.aicars.blocks);
+    if (S.crowd && S.crowd.kids) for (const k of S.crowd.kids) pts.push(k);
+    if (S.kids && S.kids.kids) for (const k of S.kids.kids) pts.push(k);
+    const look = this.v * this.v / (2 * TRAIN.brake) + TRAIN.look;
+    for (let s = 0.5; s < look; s += 1) {
+      lineAt(this.d + s, _a);
+      for (const p of pts) { if (!p) continue; const dx = p.x - _a.x, dz = p.z - _a.z; if (dx * dx + dz * dz < 4 && (p.y == null || Math.abs(p.y - _a.y) < 2.5)) return true; }
+    }
+    return false;
+  }
+  update(dt, on) {
+    const mod = this.mod, riding = on && on.train === this && on.phase === 'ride' && on.seated;
+    let move = 0;
+    if (this.dwell > 0) {
+      // waits while someone gets on or off, and while she is on her way to catch it
+      if (!this.hold) this.dwell -= dt;
+      if (on && on.r && on.r.mod === mod && on.stop === this.at && ['walk', 'wait'].includes(on.phase) && !on.train && this.dwell < 1.5) this.dwell = 1.5;
+      // the train in front still at the next station or just past it: it waits here, its doors open
+      if (this.dwell < 0.5 && this.gapAhead() < GAP_MIN + 6 && wrapD(FRONT_AT(STOPS[this.next]) - this.d) > this.gapAhead()) {
+        this.dwell = 0.5; if (riding && !this.waitT) mod.say(`Chờ ${this.other().name} chạy trước một chút`); this.waitT = true;
+      }
+      if (this.dwell <= 0) {
+        this.dwell = 0; this.v = 0; this.waitT = false;
+        if (riding) mod.say(`Tàu chạy rồi! Ga sau: ${STOPS[this.next].name}`);
+      }
+    } else {
+      const target = FRONT_AT(STOPS[this.next]);
+      let left = wrapD(target - this.d); if (left > LINE.len - 1) left = 0;
+      // stops short of the next station, and of the train in front with room to spare
+      const room = Math.min(left, Math.max(0, this.gapAhead() - GAP_MIN));
+      const vStop = Math.sqrt(2 * TRAIN.brake * room);
+      const stop = this.blockedAhead();
+      if (stop && !this.stopped && riding) mod.say('Có ai đó trên đường ray, tàu dừng chờ một chút');
+      this.stopped = stop;
+      const goal = stop ? 0 : Math.min(TRAIN.vmax, room < left ? vStop : vStop + 0.3);
+      this.v = goal > this.v ? Math.min(goal, this.v + TRAIN.acc * dt) : Math.max(goal, this.v - TRAIN.brake * 2.2 * dt);
+      move = Math.max(0, Math.min(room < left ? room : left, this.v * dt));
+      this.d = wrapD(this.d + move);
+      if (left - move < 0.02) {
+        this.d = wrapD(target); this.v = 0; this.at = this.next; this.next = (this.next + 1) % STOPS.length; this.dwell = TRAIN.dwell;
+        if (riding) mod.say(`Tới ga ${STOPS[this.at].name}. Bấm "Xuống ${STOPS[this.at].name}" nếu bé muốn xuống`);
+      }
+    }
+    this.spin += move;
+    this.place();
+    this.smoke(dt);
+  }
+  other() { return this.mod.trains.find(o => o !== this) || this; }
+  // each part on the rails at its own place: level between its two ends, turned along the curve, tipped on slopes
+  place() {
+    this.parts.forEach((pt, k) => {
+      const P = PARTS[k], c = this.d - P.back, e = P.half * 0.8;
+      lineAt(c + e, _a); lineAt(c - e, _b);
+      pt.grp.position.set((_a.x + _b.x) / 2, (_a.y + _b.y) / 2, (_a.z + _b.z) / 2);
+      pt.grp.rotation.set(-Math.atan2(_a.y - _b.y, Math.hypot(_a.x - _b.x, _a.z - _b.z)), Math.atan2(_a.x - _b.x, _a.z - _b.z), 0);
+      for (const w of pt.wheels) w.pivot.rotation.z = this.spin / w.r;
+      if (k === 0) { this.blocks[0].x = _a.x; this.blocks[0].z = _a.z; this.blocks[1].x = _b.x; this.blocks[1].z = _b.z; }
+      else { this.blocks[k + 1].x = pt.grp.position.x; this.blocks[k + 1].z = pt.grp.position.z; }
+    });
+  }
+  // grey smoke from the chimney while it goes (more when it pulls away), a little white steam when it stands
+  smoke(dt) {
+    const st = this.mod.st; if (!st.spawn) return;
+    const moving = this.v > 0.3, rate = moving ? 5 + this.v * 1.1 : (this.dwell > 0 ? 1.2 : 0);
+    this.smokeT += dt * rate;
+    if (this.smokeT < 1) return;
+    this.chimney.getWorldPosition(_v);
+    lineAt(this.d, _a);
+    while (this.smokeT >= 1) {
+      this.smokeT -= 1;
+      const back = -this.v * 0.55;
+      const vel = new THREE.Vector3(_a.tx * back + (Math.random() - 0.5) * 0.6, 1.6 + Math.random() * 0.8, _a.tz * back + (Math.random() - 0.5) * 0.6);
+      st.spawn(moving ? 'smoke' : 'puff', _v.clone().add(_w.set((Math.random() - 0.5) * 0.2, 0, (Math.random() - 0.5) * 0.2)), vel, 1.8 + Math.random() * 0.8, 0.9 + Math.random() * 0.5, true);
+    }
+  }
+}
+
+// the ride: the trains, and her trips on them (she catches whichever comes in first at her station)
 export class TrainMod {
   constructor(stage, line) {
     this.st = stage; this.line = line; const ud = line.userData;
-    this.parts = ud.parts; this.seats = ud.seats; this.chimney = ud.chimney;
-    // it starts at the home station, waiting
-    this.at = 0; this.next = 1; this.v = 0; this.dwell = 4; this.hold = false; this.seatI = 0;
-    this.d = FRONT_AT(STOPS[0]); this.smokeT = 0; this.spin = 0; this.stopped = false;
-    // where the train stands in the way (moved as it goes; added to the lists after the paths were worked out)
-    this.blocks = [0, 1, 2, 3].map(() => ({ x: 1e6, z: 1e6, r: 1.5, train: true }));
+    this.trains = ud.trains.map((set, n) => new Train(this, set, n));
+    this.seatI = 0; this.cur = null;
+    // where the trains stand in the way (added to the lists after the walkers' paths were worked out)
+    this.blocks = this.trains.flatMap(t => t.blocks);
     this.blocksIn = false;
-    this.place();
-    this.ready = loadTrain(stage, ud).then(() => this.place()).catch(e => console.warn('Không tải được tàu hỏa', e));
+    for (const t of this.trains) t.place();
+    this.ready = loadTrain(stage, ud).then(() => { for (const t of this.trains) t.place(); }).catch(e => console.warn('Không tải được tàu hỏa', e));
   }
+  // the train she is on (or about to get on), else the first: for the views and the old single-train callers
+  get T() { return this.cur || this.trains[0]; }
+  get d() { return this.T.d; }
+  get v() { return this.T.v; }
+  get at() { return this.T.at; }
+  get dwell() { return this.T.dwell; }
+  get parts() { return this.T.parts; }
+  get seats() { return this.T.seats; }
   say(m) { if (this.st.onSay) this.st.onSay(m); }
   rides() {
     return STOPS.map((s, i) => ({ id: 'train', i, name: 'tàu', label: 'Đi tàu', entry: [s.entry.x, s.entry.z], r: 2.2, face: s.entry.face, stop: s }));
   }
-  stopAt() { return this.dwell > 0 ? this.at : -1; }
+  // the train standing at station i, if any
+  trainAt(i, minDwell = 0) { return this.trains.find(t => t.stopAt() === i && t.dwell > minDwell) || null; }
+  stopAt() { return this.T.stopAt(); }
 
   // ---------- the trips ----------
   board(on, r) {
     on.phase = 'walk'; on.c = 0; on.stop = r.i; on.pose = null; on.petPose = null; on.canLeave = false; on.lerp = 0.7; on.path = STOPS[r.i].walk;
+    on.train = null; this.cur = null;
   }
   exit(on) { const s = STOPS[on.stop]; return { x: s.entry.x, z: s.entry.z, face: s.entry.face + PI }; }
   hint(on) {
     if (on.phase === 'wait') return 'Thôi không đi';
-    if (on.phase !== 'ride' || !on.seated) return null;
-    if (this.dwell > 0) return 'Xuống ' + STOPS[this.at].name;
+    if (on.phase !== 'ride' || !on.seated || !on.train) return null;
+    if (on.train.dwell > 0) return 'Xuống ' + STOPS[on.train.at].name;
     return 'Đổi chỗ ngồi';
   }
   press(on) {
     if (on.phase === 'wait') { this.walkBack(on); return true; }
     if (on.phase === 'ride') {
       if (!on.seated) return true;
-      if (this.dwell > 0) { this.getOff(on); return true; }
+      if (on.train.dwell > 0) { this.getOff(on); return true; }
       this.sit(on, (this.seatI + 1) % SEATS.length);
       return true;
     }
@@ -412,9 +536,10 @@ export class TrainMod {
   // a tap on a coach: sit there (or, waiting on the platform, sit there when the train comes)
   tap(on, ray) {
     if (on.phase !== 'ride' && on.phase !== 'wait') return false;
-    const hit = ray.intersectObjects(this.parts.map(p => p.grp), true)[0]; if (!hit) return false;
+    const list = on.phase === 'ride' && on.train ? [on.train] : this.trains;
+    const hit = ray.intersectObjects(list.flatMap(t => t.parts.map(p => p.grp)), true)[0]; if (!hit) return false;
     let best = -1, bd = 1e9;
-    this.seats.forEach((s, i) => { s.girl.getWorldPosition(_v); const d = _v.distanceTo(hit.point); if (d < bd) { bd = d; best = i; } });
+    for (const t of list) t.seats.forEach((s, i) => { s.girl.getWorldPosition(_v); const d = _v.distanceTo(hit.point); if (d < bd) { bd = d; best = i; } });
     if (best < 0) return false;
     if (on.phase === 'wait') { this.seatI = best; this.say('Bé sẽ ngồi ' + SEATS[best].name); }
     else if (on.seated) this.sit(on, best);
@@ -422,7 +547,7 @@ export class TrainMod {
   }
   sit(on, i) {
     const S = this.st;
-    this.seatI = i; const s = this.seats[i];
+    this.seatI = i; const s = on.train.seats[i];
     on.girl = s.girl; on.pet = s.pet; on.pose = 'chair'; on.petPose = 'sit';
     on.from = { g: S.player.position.clone(), gq: S.player.quaternion.clone(), p: S.pen.position.clone(), pq: S.pen.quaternion.clone() };
     on.t = 0; on.lerp = 0.7; on.seated = false;
@@ -433,10 +558,10 @@ export class TrainMod {
     on.path = [...STOPS[on.stop].walk].reverse();
   }
   getOff(on) {
-    const S = this.st, s = STOPS[this.at];
-    on.stop = this.at; on.phase = 'off'; on.t = 0; on.pose = null; on.petPose = null;
+    const S = this.st, t = on.train, s = STOPS[t.at];
+    on.stop = t.at; on.phase = 'off'; on.t = 0; on.pose = null; on.petPose = null;
     on.offFrom = { g: S.player.position.clone(), p: S.pen.position.clone() };
-    this.hold = true;
+    t.hold = true;
     this.say(`Tới ${s.name} rồi!`);
   }
   // along a walk (points with heights) at a speed: true at its end
@@ -464,7 +589,7 @@ export class TrainMod {
   step(dt, on) {
     const S = this.st, P = S.player, s = STOPS[on.stop];
     if (on.phase === 'walk') {
-      if (this.follow(on, dt, 2.2)) { on.phase = 'wait'; on.t = 0; if (this.stopAt() !== on.stop) this.say('Tàu sắp tới. Chạm vào một toa để chọn chỗ ngồi nhé'); }
+      if (this.follow(on, dt, 2.2)) { on.phase = 'wait'; on.t = 0; if (!this.trainAt(on.stop)) this.say('Tàu sắp tới. Chạm vào một toa để chọn chỗ ngồi nhé'); }
       return true;
     }
     if (on.phase === 'back') {
@@ -476,15 +601,18 @@ export class TrainMod {
       P.quaternion.setFromAxisAngle(UP, s.wait.face);
       const px = s.wait.x - s.tx * 1.0 + s.nx * 0.3, pz = s.wait.z - s.tz * 1.0 + s.nz * 0.3;
       S.pen.position.lerp(_v.set(px, s.wait.y, pz), Math.min(1, dt * 5)); S.pen.quaternion.identity(); S.petRoot.rotation.y = s.wait.face;
-      // the train is in and stopped here: on she gets
-      if (this.stopAt() === on.stop && this.dwell > 1.0) {
-        on.phase = 'ride'; this.hold = true;
+      // a train is in and stopped here: on she gets
+      const t = this.trainAt(on.stop, 1.0);
+      if (t) {
+        on.phase = 'ride'; on.train = t; this.cur = t; t.hold = true;
+        this.say('Lên ' + t.name + '!');
         this.sit(on, this.seatI);
       }
       return true;
     }
     if (on.phase === 'ride') {
-      if (!on.seated && on.t > on.lerp + 0.15) { on.seated = true; this.hold = false; if (this.dwell > 0 && this.dwell < 2) this.dwell = 2; }
+      const t = on.train;
+      if (!on.seated && on.t > on.lerp + 0.15) { on.seated = true; t.hold = false; if (t.dwell > 0 && t.dwell < 2) t.dwell = 2; }
       return false;   // Rides puts them on their seat markers
     }
     if (on.phase === 'off') {
@@ -495,89 +623,20 @@ export class TrainMod {
       P.quaternion.setFromAxisAngle(UP, s.wait.face + PI);
       _w.set(s.wait.x - s.tx * 1.0 + s.nx * 0.3, s.wait.y, s.wait.z - s.tz * 1.0 + s.nz * 0.3);
       S.pen.position.lerpVectors(on.offFrom.p, _w, e); S.pen.quaternion.identity();
-      if (k >= 1) { this.hold = false; this.walkBack(on); }
+      if (k >= 1) { on.train.hold = false; on.train = null; this.walkBack(on); }
       return true;
     }
     return false;
   }
-  left() { this.hold = false; }
+  left() { for (const t of this.trains) t.hold = false; this.cur = null; }
 
-  // ---------- every frame: the train goes round, stopping at each station ----------
-  // something on the track ahead of the engine (the girl, her pet, a car, a child): it waits for them
-  blockedAhead() {
-    const S = this.st, pts = [], on = S.rides && S.rides.on, mine = on && on.r.mod === this && ['ride', 'off', 'wait'].includes(on.phase);
-    if (S.player && !mine) pts.push(S.player.position, S.pen && S.pen.position);
-    if (S.car && S.car.blocks) pts.push(...S.car.blocks);
-    if (S.aicars && S.aicars.blocks) pts.push(...S.aicars.blocks);
-    if (S.crowd && S.crowd.kids) for (const k of S.crowd.kids) pts.push(k);
-    if (S.kids && S.kids.kids) for (const k of S.kids.kids) pts.push(k);
-    const look = this.v * this.v / (2 * TRAIN.brake) + TRAIN.look;
-    for (let s = 0.5; s < look; s += 1) {
-      lineAt(this.d + s, _a);
-      for (const p of pts) { if (!p) continue; const dx = p.x - _a.x, dz = p.z - _a.z; if (dx * dx + dz * dz < 4 && (p.y == null || Math.abs(p.y - _a.y) < 2.5)) return true; }
-    }
-    return false;
-  }
+  // ---------- every frame: the trains go round one after the other, stopping at each station ----------
   update(dt, on) {
     if (!this.blocksIn) {
-      // join the lists of things in the way (after the walkers' maps were made, so it is not a wall in them)
+      // join the lists of things in the way (after the walkers' maps were made, so they are not walls in them)
       this.blocksIn = true; BLOCK.push(...this.blocks); for (const zn of ZONES) zn.hook.block.push(...this.blocks);
     }
-    const riding = on && on.phase === 'ride' && on.seated;
-    let move = 0;
-    if (this.dwell > 0) {
-      // waits while someone gets on or off, and while she is on her way to catch it
-      if (!this.hold) this.dwell -= dt;
-      if (on && on.stop === this.at && ['walk', 'wait'].includes(on.phase) && this.dwell < 1.5) this.dwell = 1.5;
-      if (this.dwell <= 0) {
-        this.dwell = 0; this.v = 0;
-        if (riding) this.say(`Tàu chạy rồi! Ga sau: ${STOPS[this.next].name}`);
-      }
-    } else {
-      const target = FRONT_AT(STOPS[this.next]);
-      let left = wrapD(target - this.d); if (left > LINE.len - 1) left = 0;
-      const vStop = Math.sqrt(2 * TRAIN.brake * Math.max(0, left));
-      const stop = this.blockedAhead();
-      if (stop && !this.stopped && riding) this.say('Có ai đó trên đường ray, tàu dừng chờ một chút');
-      this.stopped = stop;
-      const goal = stop ? 0 : Math.min(TRAIN.vmax, vStop + 0.3);
-      this.v = goal > this.v ? Math.min(goal, this.v + TRAIN.acc * dt) : Math.max(goal, this.v - TRAIN.brake * 2.2 * dt);
-      move = Math.min(left, this.v * dt);
-      this.d = wrapD(this.d + move);
-      if (left - move < 0.02) {
-        this.d = wrapD(target); this.v = 0; this.at = this.next; this.next = (this.next + 1) % STOPS.length; this.dwell = TRAIN.dwell;
-        if (riding) this.say(`Tới ga ${STOPS[this.at].name}. Bấm "Xuống ${STOPS[this.at].name}" nếu bé muốn xuống`);
-      }
-    }
-    this.spin += move;
-    this.place();
-    this.smoke(dt);
-  }
-  // each part on the rails at its own place: level between its two ends, turned along the curve, tipped on slopes
-  place() {
-    this.parts.forEach((pt, k) => {
-      const P = PARTS[k], c = this.d - P.back, e = P.half * 0.8;
-      lineAt(c + e, _a); lineAt(c - e, _b);
-      pt.grp.position.set((_a.x + _b.x) / 2, (_a.y + _b.y) / 2, (_a.z + _b.z) / 2);
-      pt.grp.rotation.set(-Math.atan2(_a.y - _b.y, Math.hypot(_a.x - _b.x, _a.z - _b.z)), Math.atan2(_a.x - _b.x, _a.z - _b.z), 0);
-      for (const w of pt.wheels) w.pivot.rotation.z = this.spin / w.r;
-      if (k === 0) { this.blocks[0].x = _a.x; this.blocks[0].z = _a.z; this.blocks[1].x = _b.x; this.blocks[1].z = _b.z; }
-      else { this.blocks[k + 1].x = pt.grp.position.x; this.blocks[k + 1].z = pt.grp.position.z; }
-    });
-  }
-  // grey smoke from the chimney while it goes (more when it pulls away), a little white steam when it stands
-  smoke(dt) {
-    const st = this.st; if (!st.spawn) return;
-    const moving = this.v > 0.3, rate = moving ? 5 + this.v * 1.1 : (this.dwell > 0 ? 1.2 : 0);
-    this.smokeT += dt * rate;
-    if (this.smokeT < 1) return;
-    this.chimney.getWorldPosition(_v);
-    lineAt(this.d, _a);
-    while (this.smokeT >= 1) {
-      this.smokeT -= 1;
-      const back = -this.v * 0.55;
-      const vel = new THREE.Vector3(_a.tx * back + (Math.random() - 0.5) * 0.6, 1.6 + Math.random() * 0.8, _a.tz * back + (Math.random() - 0.5) * 0.6);
-      st.spawn(moving ? 'smoke' : 'puff', _v.clone().add(_w.set((Math.random() - 0.5) * 0.2, 0, (Math.random() - 0.5) * 0.2)), vel, 1.8 + Math.random() * 0.8, 0.9 + Math.random() * 0.5, true);
-    }
+    const mine = on && on.r && on.r.mod === this ? on : null;
+    for (const t of this.trains) t.update(dt, mine);
   }
 }
