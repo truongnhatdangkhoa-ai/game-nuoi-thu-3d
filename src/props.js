@@ -101,14 +101,64 @@ function flowingWater(mat) {
   };
 }
 
-// Place every spot: one InstancedMesh per kind. standY(x, z) gives the ground height.
+// A rougher copy of a model for drawing far off: nearby corners are merged onto one (a grid over the model,
+// cell = its biggest side / n), keeping corners apart where the colour picture has a seam. Thin triangles drop out.
+export function simplify(geo, n = 14, uq = 6) {
+  const p = geo.getAttribute('position'), nr = geo.getAttribute('normal'), uv = geo.getAttribute('uv');
+  const bb = geo.boundingBox, size = bb.getSize(new THREE.Vector3()), cell = Math.max(size.x, size.y, size.z) / n;
+  const key = new Map(), map = new Int32Array(p.count), sum = [];
+  for (let i = 0; i < p.count; i++) {
+    const kx = Math.floor((p.getX(i) - bb.min.x) / cell), ky = Math.floor((p.getY(i) - bb.min.y) / cell), kz = Math.floor((p.getZ(i) - bb.min.z) / cell);
+    const ku = uv ? Math.floor(uv.getX(i) * uq) + ',' + Math.floor(uv.getY(i) * uq) : '';
+    const k = kx + ',' + ky + ',' + kz + ',' + ku;
+    let j = key.get(k); if (j === undefined) { j = sum.length; key.set(k, j); sum.push([0, 0, 0, 0, 0, 0, 0, 0, 0]); }
+    map[i] = j; const s = sum[j];
+    s[0] += p.getX(i); s[1] += p.getY(i); s[2] += p.getZ(i);
+    if (nr) { s[3] += nr.getX(i); s[4] += nr.getY(i); s[5] += nr.getZ(i); }
+    if (uv) { s[6] += uv.getX(i); s[7] += uv.getY(i); } s[8]++;
+  }
+  const m = sum.length, P = new Float32Array(m * 3), N = new Float32Array(m * 3), U = new Float32Array(m * 2);
+  sum.forEach((s, j) => {
+    P.set([s[0] / s[8], s[1] / s[8], s[2] / s[8]], j * 3);
+    const l = Math.hypot(s[3], s[4], s[5]) || 1; N.set([s[3] / l, s[4] / l, s[5] / l], j * 3);
+    U.set([s[6] / s[8], s[7] / s[8]], j * 2);
+  });
+  const src = geo.index ? geo.index.array : Array.from({ length: p.count }, (_, i) => i), idx = [], seen = new Set();
+  for (let t = 0; t < src.length; t += 3) {
+    const a = map[src[t]], b = map[src[t + 1]], c = map[src[t + 2]];
+    if (a === b || b === c || a === c) continue;
+    // the same triangle twice (same corners, same way round) is kept once
+    const w = a < b && a < c ? a + ',' + b + ',' + c : b < c ? b + ',' + c + ',' + a : c + ',' + a + ',' + b;
+    if (seen.has(w)) continue; seen.add(w); idx.push(a, b, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  if (uv) g.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+  g.setIndex(idx); g.boundingBox = geo.boundingBox.clone(); g.boundingSphere = geo.boundingSphere.clone();
+  return g;
+}
+
+// Place every spot. Each kind is cut into squares of CHUNK metres, one InstancedMesh per square, so that only the
+// squares in view are drawn (and only those near the sun's shadow box cast shadows). stage.js calls
+// propsLod(group, camera position) each frame: squares further than LOD_MID draw a rougher copy, further than
+// LOD_FAR a rougher one still, and squares
+// past HIDE_FAR (lost in the fog) are not drawn. standY(x, z) gives the ground height.
+export const CHUNK = 40, LOD_MID = 15, LOD_FAR = 45, HIDE_FAR = 360;
+// the leafy kinds: many leaves, and a rough copy looks the same. Benches, fences, the fountain and the stalls
+// have hard edges that a rough copy breaks, and are light already: always the full model.
+const LOD_KINDS = new Set(['maple', 'oak1', 'oak2', 'cherry', 'hydrangea', 'palm', 'grass', 'flowerbush']);
 export function placeProps(models, spots, standY) {
   const group = new THREE.Group(); group.name = 'props';
   const by = {};
-  for (const s of spots) (by[s.k] ||= []).push(s);
+  for (const s of spots) {
+    const md = models[s.k]; if (!md || RIDE_KINDS.has(s.k)) continue;
+    const k = s.k + '@' + Math.floor(s.x / CHUNK) + ',' + Math.floor(s.z / CHUNK);
+    (by[k] ||= []).push(s);
+  }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
-  for (const [k, list] of Object.entries(by)) {
-    const md = models[k]; if (!md || RIDE_KINDS.has(k)) continue;
+  for (const [ck, list] of Object.entries(by)) {
+    const k = ck.split('@')[0], md = models[k];
+    if (LOD_KINDS.has(k) && !md.low) { md.mid = simplify(md.geo, 20, 8); md.low = simplify(md.geo); }
     const im = new THREE.InstancedMesh(md.geo, md.mat, list.length);
     list.forEach((s, i) => {
       // len/wid: stretched to a length (model x) and width (model z), its height kept in step with the width
@@ -120,7 +170,16 @@ export function placeProps(models, spots, standY) {
     });
     im.castShadow = !NO_SHADOW.has(k); im.receiveShadow = true; im.name = 'prop-' + k;
     im.computeBoundingSphere();
+    im.userData.lod = LOD_KINDS.has(k) ? { hi: md.geo, mid: md.mid, lo: md.low } : null;
     group.add(im);
   }
   return group;
+}
+export function propsLod(group, cam) {
+  for (const im of group.children) {
+    const bs = im.boundingSphere; if (!bs) continue;
+    const d = Math.max(0, Math.hypot(bs.center.x - cam.x, bs.center.z - cam.z) - bs.radius);
+    im.visible = d < HIDE_FAR;
+    const l = im.userData.lod; if (l) im.geometry = d > LOD_FAR ? l.lo : d > LOD_MID ? l.mid : l.hi;
+  }
 }

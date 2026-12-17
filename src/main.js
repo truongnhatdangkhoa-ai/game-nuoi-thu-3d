@@ -6,6 +6,7 @@ import { Music } from './music.js';
 import { devRun } from './devtools.js'; // TEST:
 import { UI } from './ui.js';
 import { Stage, makeRenderer } from './stage.js';
+import { AutoRes } from './autores.js';
 import { IMG } from './assets.js';
 import { loadLocal, saveLocal, clearLocal, cloudSave } from './storage.js';
 import { sfx, setSound } from './audio.js';
@@ -38,7 +39,7 @@ const ui = new UI(app, {
 });
 
 // ---------- 3D ----------
-let stage = null, renderer = null, canvas = null;
+let stage = null, renderer = null, canvas = null, autoRes = null;
 function isLow() {
   const q = state.settings.quality;
   if (q === 'low') return true;
@@ -52,6 +53,7 @@ function init3D() {
   try {
     const low = isLow();
     renderer = makeRenderer(canvas, low);
+    autoRes = new AutoRes(renderer.getPixelRatio());
     stage = new Stage(renderer, { low, hero: state.settings.hero });
     stage.onModelError = (id, e) => ui.toast(`Chưa tải được mô hình 3D của bé, đang dùng hình dự phòng (${String(e && e.message || e).slice(0, 80)})`);
     const RIDE_TIPS = {
@@ -317,10 +319,13 @@ let last = performance.now(), slow = 0;
 function frame(t) {
   requestAnimationFrame(frame);
   if (document.hidden) { last = t; return; }
-  const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  const raw = (t - last) / 1000, dt = Math.min(0.05, raw); last = t;
   slow += dt;
   if (slow > 0.5) { slow = 0; G.tick(state, now()); syncStage(); ui.refresh(); music.setSleepy(G.isSleeping(state, now())); }
   if (!stage) return;
+  // a slow computer draws with fewer pixels rather than stutter (autores.js)
+  const pr = autoRes && autoRes.frame(raw);
+  if (pr) { renderer.setPixelRatio(pr); onResize(); }
   stage.update(dt);
   stage.render();
   ui.setRide(ui.modal ? null : stage.rideHint());

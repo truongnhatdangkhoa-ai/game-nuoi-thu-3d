@@ -15,7 +15,7 @@ import { CarMod } from './car.js';
 import { BoatMod } from './boat.js';
 import { buildRoads } from './roads.js';
 const BOAT_ON = true; // the motorboat at its jetty
-import { havePropFiles, loadPropModels, placeProps, PROP_FLOW } from './props.js';
+import { havePropFiles, loadPropModels, placeProps, propsLod, PROP_FLOW } from './props.js';
 import { FLYER_FILES, loadButterflies, makeFlight, stepFlight } from './butterflies.js';
 import { buildPet, PETS } from './pets.js';
 import { mergeStatic, occPatch, OCC, makeTextures, FALLBACK, buildProps } from './util3d.js';
@@ -740,7 +740,7 @@ export class Stage {
     if (Math.random() < dt * 2.2) this.spawn('puff', this.chimney.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.2, 0, (Math.random() - 0.5) * 0.2)), new THREE.Vector3(0.25 + Math.random() * 0.15, 0.7, -0.1), 3.2, 0.6 + Math.random() * 0.4, true);
     // the fountain splashes
     PROP_FLOW.t.value = t;
-    if (this.propGroup) this.splashFountain(dt);
+    if (this.propGroup) { this.splashFountain(dt); propsLod(this.propGroup, this.camera.position); }
     else if (Math.random() < dt * 14) { const a = Math.random() * 6.28; this.spawn('drop', new THREE.Vector3(Math.cos(a) * 0.15, 3.3, 1.5 + Math.sin(a) * 0.15), new THREE.Vector3(Math.cos(a) * 0.9, 1.6 + Math.random(), Math.sin(a) * 0.9), 0.9, 0.12, true); }
     this.updateOcc();
     if (this.mixer) this.mixer.update(dt);
