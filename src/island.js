@@ -164,7 +164,17 @@ export function bridgeY(along) { const t = Math.min(1, Math.max(0, along / BRIDG
 // each end of a bridge runs down onto the beach in a ramp RAMP long (the road's end, on the sand)
 export const RAMP = 6;
 export function rampY(along) { const out = along < 0 ? -along : along - BRIDGE_LEN; return bridgeY(0) - Math.max(0, out) * 0.07; }
+// raised floors one can walk on (the station platforms and their stairs): each a function (x, z) giving the floor's
+// height there, or null off it. They are filled in by the modules that build them.
+export const STANDS = [];
+export function onStand(x, z) { let h = null; for (const f of STANDS) { const v = f(x, z); if (v != null && (h == null || v > h)) h = v; } return h; }
 function floorY(x, z) {
+  const sh = onStand(x, z); if (sh != null) return Math.max(sh, floorY0(x, z));
+  return floorY0(x, z);
+}
+// the floor without the raised ones (what is under a platform)
+export function groundUnder(x, z) { return floorY0(x, z); }
+function floorY0(x, z) {
   const br = onBridge(x, z), zn = zoneAt(x, z);
   let g = groundY(islandU(HOME, x, z));
   if (zn) {
@@ -184,18 +194,18 @@ export const SEA_U = 1.42, SEA_DEEP = 0.25, SWIM_SINK = 0.18;
 export const nearestU = (x, z) => { let u = islandU(HOME, x, z); for (const zn of ZONES) u = Math.min(u, islandU(zn.isl, x, z)); return u; };
 function inSea(x, z) { return nearestU(x, z) > 1.0 && floorY(x, z) < WATER_Y - SEA_DEEP; }
 export function swimAt(x, z) {
-  if (onBridge(x, z) || onJetty(x, z)) return false;
+  if (onBridge(x, z) || onJetty(x, z) || onStand(x, z) != null) return false;
   const zn = zoneAt(x, z);
   if (zn && zn.hook.swim && zn.hook.swim(x, z)) return true;
   return inSea(x, z);
 }
 // how high one stands: on the ground, or swimming, a little under the water's top
 export function standY(x, z) {
-  if (!onBridge(x, z) && !onJetty(x, z) && inSea(x, z)) return WATER_Y - SWIM_SINK;
+  if (!onBridge(x, z) && !onJetty(x, z) && onStand(x, z) == null && inSea(x, z)) return WATER_Y - SWIM_SINK;
   return floorY(x, z);
 }
 export function walkable(x, z) {
-  if (onBridge(x, z) || onJetty(x, z)) return true;
+  if (onBridge(x, z) || onJetty(x, z) || onStand(x, z) != null) return true;
   const zn = zoneAt(x, z);
   if (zn) return islandU(zn.isl, x, z) <= SEA_U && (!zn.hook.walk || zn.hook.walk(x, z));
   if (islandU(HOME, x, z) > SEA_U) return false;
@@ -203,7 +213,8 @@ export function walkable(x, z) {
   return e > 1;
 }
 
-// Solid things, as circles {x, z, r} and boxes {x, z, hw, hd}.
+// Solid things, as circles {x, z, r} and boxes {x, z, hw, hd}, or a shape of its own {x, z, r, f} inside the circle,
+// f(x, z, pad) telling whether one is that close to it.
 export const BLOCK = [
   { x: HOUSE.x, z: HOUSE.z, hw: HOUSE.w / 2 + 0.25, hd: HOUSE.d / 2 + 0.25 },
   { x: HOUSE.x + 3.3, z: HOUSE.z + 3.0, r: 0.45 }, { x: HOUSE.x - 3.3, z: HOUSE.z + 3.0, r: 0.45 },
@@ -233,7 +244,8 @@ export function blocked(x, z, pad = 0.35, hard = false) {
   const zn = zoneAt(x, z);
   for (const o of zn ? zn.hook.block : BLOCK) {
     if (hard && o.soft) continue;
-    if (o.r != null) { const dx = x - o.x, dz = z - o.z, rr = o.r + pad; if (dx * dx + dz * dz < rr * rr) return true; }
+    if (o.f) { const dx = x - o.x, dz = z - o.z, rr = o.r + pad; if (dx * dx + dz * dz < rr * rr && o.f(x, z, pad)) return true; }
+    else if (o.r != null) { const dx = x - o.x, dz = z - o.z, rr = o.r + pad; if (dx * dx + dz * dz < rr * rr) return true; }
     else if (Math.abs(x - o.x) < o.hw + pad && Math.abs(z - o.z) < o.hd + pad) return true;
   }
   return false;

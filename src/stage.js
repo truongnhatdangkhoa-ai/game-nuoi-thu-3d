@@ -612,11 +612,25 @@ export class Stage {
     let tx = P.x - fwx * 1.0 + fwz * 0.75, tz = P.z - fwz * 1.0 - fwx * 0.75;
     if (!ok(tx, tz)) { tx = P.x - fwx * 1.1; tz = P.z - fwz * 1.1; }
     if (!ok(tx, tz)) { tx = P.x; tz = P.z; }
+    // the way she came: when something stands between them (the side of a platform she went up the stairs of), the
+    // pet goes after her along her own footsteps, to the newest one it can reach straight
+    const tr = this.trail || (this.trail = []), lt = tr[tr.length - 1];
+    if (!lt || Math.hypot(P.x - lt.x, P.z - lt.z) > 0.4) { tr.push({ x: P.x, z: P.z }); if (tr.length > 60) tr.shift(); }
+    const clear = (x0, z0, x1, z1) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.3); for (let k = 1; k <= n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; if (!ok(x, z)) return false; } return true; };
+    f.wayT = (f.wayT || 0) - dt;
+    if (f.wayT <= 0) {
+      f.wayT = 0.25; f.way = null;
+      if (Math.hypot(tx - pen.x, tz - pen.z) > 0.6 && !clear(pen.x, pen.z, tx, tz)) {
+        for (let i = tr.length - 1; i >= 0; i -= 2) if (clear(pen.x, pen.z, tr[i].x, tr[i].z)) { f.way = tr[i]; break; }
+      }
+    }
+    if (f.way) { tx = f.way.x; tz = f.way.z; }
     let dx = tx - pen.x, dz = tz - pen.z;
     const d = Math.hypot(dx, dz), toGirl = Math.hypot(P.x - pen.x, P.z - pen.z);
     // a long way behind (a gate, a jump of the camera): it catches up at once
     if (!busy && !this.sleeping && d > 9) { pen.x = tx; pen.z = tz; pen.y = standY(tx, tz); f.v = 0; this.camPiv.copy(P); return; }
     if (d > 0.9) f.go = true; else if (d < 0.3 || toGirl < 0.75) f.go = false;
+    if (f.way && toGirl > 0.75) { f.go = true; if (d < 0.45) f.wayT = 0; }
     const sp = busy || this.sleeping || !f.go ? 0 : Math.min(1, 0.35 + d / 1.6);
     let want = null, diff = 0;
     if (sp > 0) want = Math.atan2(dx, dz);

@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { HOME, FISH, PARK, SNOW, WATER_Y, BLOCK, ZONES, edgeR, nearestU, standY, ss, zoneAt } from './island.js';
+import { HOME, FISH, PARK, SNOW, WATER_Y, BLOCK, ZONES, STANDS, groundUnder, edgeR, nearestU, standY, ss, zoneAt } from './island.js';
 import { SPOKES, ROAD_W } from './roads.js';
 import { SCENE_MODELS } from './models.js';
 import { SEA_BLOCK } from './boat.js';
@@ -101,6 +101,7 @@ export const inCrossing = i => CROSSINGS.some(c => { const a = (i - c.i0 + LINE.
 
 // ---------- the stations ----------
 const PLAT = { len: 14, n0: 1.4, n1: 4.4, rise: 0.75 };
+const STAIR = { n0: 2.0, n1: 4.0, mid: 3.0, tread: 0.34 };
 export const STOPS = [
   { id: 'home', name: 'Đảo Nhà', isl: HOME, a: -1.57 },
   { id: 'snow', name: 'Đảo Tuyết', isl: SNOW, a: 2.75 },
@@ -115,25 +116,55 @@ for (const s of STOPS) {
   // a point t along the track (following its curve) and n out to the sea side
   const P = (t, n) => { const b = lineAt(near.d + t); let mx = b.tz, mz = -b.tx; if (mx * nx + mz * nz < 0) { mx = -mx; mz = -mz; } return [b.x + mx * n, b.z + mz * n]; };
   const bed = a.y - RAIL_H, top = bed + PLAT.rise;
-  Object.assign(s, { d: near.d, x: a.x, z: a.z, tx: a.tx, tz: a.tz, nx, nz, h: a.h, bed, top, P });
-  // the walk from the sign on the land side, over the track, up the ramp at the platform's back end, to the wait spot
-  const [ex, ez] = P(-10.6, -3.2), [cx, cz] = P(-10.6, 3.0), [rx, rz] = P(-7.2, 3.0), [wx, wz] = P(-1.0, 2.3);
+  // the station is built straight along the track's heading at its middle: W(t, n) is a point t along it and n out
+  const c = Math.cos(a.h), sn = Math.sin(a.h), side = nx * c - nz * sn >= 0 ? 1 : -1;
+  const W = (t, n) => [side * n * c + t * sn, -side * n * sn + t * c].map((v, k) => v + (k ? a.z : a.x));
+  Object.assign(s, { d: near.d, x: a.x, z: a.z, tx: a.tx, tz: a.tz, nx, nz, h: a.h, bed, top, P, W, side });
+  // the stairs at the platform's back end, down to the beach by the track: steps of about 16 cm, 34 cm deep
+  const Ln = PLAT.len, [fx, fz] = W(-Ln / 2 - 1.5, STAIR.mid), low = Math.min(top - 0.3, Math.max(standY(fx, fz), WATER_Y + 0.05));
+  const steps = Math.max(2, Math.round((top - low) / 0.16)), rise = (top - low) / steps, t0 = -Ln / 2 - (steps - 1) * STAIR.tread;
+  s.stair = { low, steps, rise, t0 };
+  // the walk from the sign on the land side, over the track, up the stairs, to the wait spot; its points follow the
+  // floor under them (g), so the feet go up the steps one by one
+  const [ex, ez] = P(-10.6, -3.2), [bx, bz] = W(t0 - 0.9, STAIR.mid), [ux, uz] = W(-Ln / 2 + 0.7, STAIR.mid), [wx, wz] = P(-1.0, 2.3);
   s.walk = [
-    { x: ex, z: ez, y: standY(ex, ez) },
-    { x: cx, z: cz, y: Math.max(standY(cx, cz), bed) },
-    { x: rx, z: rz, y: top },
-    { x: wx, z: wz, y: top },
+    { x: ex, z: ez, y: standY(ex, ez), g: true },
+    { x: bx, z: bz, y: low, g: true },
+    { x: ux, z: uz, y: top, g: true },
+    { x: wx, z: wz, y: top, g: true },
   ];
   s.entry = { x: ex, z: ez, face: Math.atan2(nx, nz) };
   s.wait = { x: wx, z: wz, y: top, face: Math.atan2(-nx, -nz) };
+  // on the platform itself, a way to the train for one who walked up the stairs
+  const [px, pz] = W(-3.5, (PLAT.n0 + PLAT.n1) / 2);
+  s.plat = { x: px, z: pz, face: Math.atan2(-nx, -nz) };
+  // where (t, n) a point is in the station's frame
+  const local = (x, z) => { const dx = x - a.x, dz = z - a.z; return [dx * sn + dz * c, side * (dx * c - dz * sn)]; };
+  // the floor of the platform and the stairs
+  STANDS.push((x, z) => {
+    const dx = x - a.x, dz = z - a.z; if (dx * dx + dz * dz > 120) return null;
+    const [t, n] = local(x, z);
+    if (n < PLAT.n0 || n > PLAT.n1 || t > Ln / 2 || t < t0) return null;
+    if (t >= -Ln / 2) return top;
+    if (n < STAIR.n0 || n > STAIR.n1) return null;
+    return low + (Math.min(steps - 1, Math.floor((t - t0) / STAIR.tread)) + 1) * rise;
+  });
+  // what stands in the way of walkers: the platform's edges all round (but at the top of the stairs) and the stairs'
+  // sides, so one goes up and down by the steps and never walks into the side of the platform
+  const segs = [
+    [-Ln / 2, PLAT.n0, Ln / 2, PLAT.n0], [-Ln / 2, PLAT.n1, Ln / 2, PLAT.n1], [Ln / 2, PLAT.n0, Ln / 2, PLAT.n1],
+    [-Ln / 2, PLAT.n0, -Ln / 2, STAIR.n0], [-Ln / 2, STAIR.n1, -Ln / 2, PLAT.n1],
+    [t0, STAIR.n0, -Ln / 2, STAIR.n0], [t0, STAIR.n1, -Ln / 2, STAIR.n1],
+  ];
+  const [mx, mz] = W(-1.5, (PLAT.n0 + PLAT.n1) / 2), fence = { x: mx, z: mz, r: 10.5, rail: true, f: (x, z, pad) => {
+    const [t, n] = local(x, z);
+    return segs.some(([t1, n1, t2, n2]) => { const dt = t2 - t1, dn = n2 - n1, l2 = dt * dt + dn * dn, k = Math.max(0, Math.min(1, ((t - t1) * dt + (n - n1) * dn) / l2)); return (t - t1 - dt * k) ** 2 + (n - n1 - dn * k) ** 2 < (pad + 0.08) ** 2; });
+  } };
+  const zn = zoneAt(a.x, a.z); (zn ? zn.hook.block : BLOCK).push(fence);
 }
-// what stands in the way of walkers: the platforms and ramps, and the track where it is up off the ground but too
-// low to walk under; and, for the boats, the viaducts' piers and the low ends over the sea
+// what stands in the way of walkers: the track where it is up off the ground but too low to walk under; and, for the
+// boats, the viaducts' piers and the low ends over the sea
 const solid = (x, z, r) => { const zn = zoneAt(x, z); (zn ? zn.hook.block : BLOCK).push({ x, z, r, rail: true }); };
-for (const s of STOPS) {
-  for (let t = -PLAT.len / 2 + 1.4; t <= PLAT.len / 2 - 1.4; t += 2.2) { const [x, z] = s.P(t, (PLAT.n0 + PLAT.n1) / 2); solid(x, z, 1.55); }
-  for (const t of [-8.0, -9.2]) { const [x, z] = s.P(t, 3.0); solid(x, z, 0.9); }
-}
 export const PIERS = [];
 {
   const L = LINE, nearStop = (x, z) => STOPS.some(s => Math.hypot(x - s.x, z - s.z) < 9);
@@ -276,14 +307,29 @@ export function buildTrainLine(opt = {}) {
     const side = s.nx * Math.cos(s.h) - s.nz * Math.sin(s.h) >= 0 ? 1 : -1;   // which local x is the sea side
     const nm = (PLAT.n0 + PLAT.n1) / 2, W = PLAT.n1 - PLAT.n0, Ln = PLAT.len;
     // how far down the floor goes under the platform (the beach slopes away)
-    let low0 = s.bed; for (const t of [-Ln / 2, 0, Ln / 2]) for (const n of [PLAT.n0, PLAT.n1]) { const [x, z] = s.P(t, n); low0 = Math.min(low0, standY(x, z)); }
+    let low0 = s.bed; for (const t of [-Ln / 2, 0, Ln / 2]) for (const n of [PLAT.n0, PLAT.n1]) { const [x, z] = s.P(t, n); low0 = Math.min(low0, groundUnder(x, z)); }
     const hb = s.top - low0 + 0.4;
     mk(g, B(W, hb, Ln), conc, [side * nm, s.top - hb / 2, 0]);
     mk(g, B(W + 0.04, 0.1, Ln + 0.04), mat(0xd8c9a8), [side * nm, s.top - 0.04, 0]);
     mk(g, B(0.3, 0.02, Ln), yellow, [side * (PLAT.n0 + 0.3), s.top + 0.02, 0]);
-    // the ramp at the back end, down to the beach by the track
-    const rl = 3.6, rh = s.top - s.walk[1].y;
-    const ramp = mk(g, B(2.0, 0.25, Math.hypot(rl, rh)), conc, [side * 3.0, s.top - rh / 2 - 0.12, -Ln / 2 - rl / 2 + 0.2]); ramp.rotation.x = -Math.atan2(rh, rl);
+    // the stairs at the back end, down to the beach by the track: a block for each step, from the ground up, and a
+    // hand rail on each side
+    const st = s.stair, SW = STAIR.n1 - STAIR.n0;
+    for (let k = 1; k < st.steps; k++) {
+      const y = st.low + k * st.rise, ta = st.t0 + (k - 1) * STAIR.tread, tb = -Ln / 2;
+      let under = y; for (const t of [ta, tb]) for (const n of [STAIR.n0, STAIR.n1]) { const [x, z] = s.W(t, n); under = Math.min(under, groundUnder(x, z)); }
+      const hk = y - under + 0.3;
+      mk(g, B(SW, hk, tb - ta), conc, [side * STAIR.mid, y - hk / 2, (ta + tb) / 2]);
+      mk(g, B(SW + 0.02, 0.03, 0.05), yellow, [side * STAIR.mid, y + 0.005, ta + 0.03]);
+    }
+    for (const n of [STAIR.n0 + 0.06, STAIR.n1 - 0.06]) {
+      const ta = st.t0 + 0.1, tb = -Ln / 2 + 0.25, ya = st.low + st.rise + 0.9, yb = s.top + 0.9, len = Math.hypot(tb - ta, yb - ya);
+      const rail = mk(g, B(0.07, 0.07, len), pole, [side * n, (ya + yb) / 2, (ta + tb) / 2]); rail.rotation.x = -Math.atan2(yb - ya, tb - ta);
+      for (const [t, y] of [[ta, ya], [(ta + tb) / 2, (ya + yb) / 2], [tb, yb]]) {
+        const k = Math.max(1, Math.min(st.steps, Math.floor((t - st.t0) / STAIR.tread) + 1)), fy = t >= -Ln / 2 ? s.top : st.low + k * st.rise;
+        mk(g, Cy(0.035, 0.035, y - fy, 6), pole, [side * n, (y + fy) / 2, t]);
+      }
+    }
     // a railing on the sea edge, posts and a roof over the middle
     mk(g, B(0.08, 0.08, Ln), pole, [side * (PLAT.n1 - 0.08), s.top + 0.95, 0]);
     for (let t = -Ln / 2 + 0.3; t <= Ln / 2; t += 1.7) mk(g, Cy(0.04, 0.04, 0.95, 6), pole, [side * (PLAT.n1 - 0.08), s.top + 0.47, t]);
@@ -505,7 +551,11 @@ export class TrainMod {
   get seats() { return this.T.seats; }
   say(m) { if (this.st.onSay) this.st.onSay(m); }
   rides() {
-    return STOPS.map((s, i) => ({ id: 'train', i, name: 'tàu', label: 'Đi tàu', entry: [s.entry.x, s.entry.z], r: 2.2, face: s.entry.face, stop: s }));
+    return STOPS.flatMap((s, i) => [
+      { id: 'train', i, name: 'tàu', label: 'Đi tàu', entry: [s.entry.x, s.entry.z], r: 2.2, face: s.entry.face, stop: s },
+      // up on the platform, having walked up the stairs
+      { id: 'train', i, name: 'tàu', label: 'Chờ tàu', entry: [s.plat.x, s.plat.z], r: 1.3, face: s.plat.face, stop: s, plat: true },
+    ]);
   }
   // the train standing at station i, if any
   trainAt(i, minDwell = 0) { return this.trains.find(t => t.stopAt() === i && t.dwell > minDwell) || null; }
@@ -513,10 +563,14 @@ export class TrainMod {
 
   // ---------- the trips ----------
   board(on, r) {
-    on.phase = 'walk'; on.c = 0; on.stop = r.i; on.pose = null; on.petPose = null; on.canLeave = false; on.lerp = 0.7; on.path = STOPS[r.i].walk;
+    const s = STOPS[r.i], P = this.st.player.position;
+    on.phase = 'walk'; on.c = 0; on.stop = r.i; on.pose = null; on.petPose = null; on.canLeave = false; on.lerp = 0.7;
+    // from the sign, the whole way up; from the platform, just over to the wait spot (and back to the platform)
+    on.plat = !!r.plat;
+    on.path = r.plat ? [{ x: P.x, z: P.z, y: P.y, g: true }, s.walk[s.walk.length - 1]] : s.walk;
     on.train = null; this.cur = null;
   }
-  exit(on) { const s = STOPS[on.stop]; return { x: s.entry.x, z: s.entry.z, face: s.entry.face + PI }; }
+  exit(on) { const s = STOPS[on.stop]; return on.plat ? { x: s.plat.x, z: s.plat.z, face: s.plat.face + PI } : { x: s.entry.x, z: s.entry.z, face: s.entry.face + PI }; }
   hint(on) {
     if (on.phase === 'wait') return 'Thôi không đi';
     if (on.phase !== 'ride' || !on.seated || !on.train) return null;
@@ -555,7 +609,8 @@ export class TrainMod {
   }
   walkBack(on) {
     on.phase = 'back'; on.c = 0; on.t = 0; on.pose = null; on.petPose = null; on.girl = null; on.pet = null;
-    on.path = [...STOPS[on.stop].walk].reverse();
+    const s = STOPS[on.stop];
+    on.path = on.plat ? [s.walk[s.walk.length - 1], { x: s.plat.x, z: s.plat.z, y: s.top, g: true }] : [...s.walk].reverse();
   }
   getOff(on) {
     const S = this.st, t = on.train, s = STOPS[t.at];
@@ -575,14 +630,20 @@ export class TrainMod {
     }
     const i = Math.min(path.length - 2, Math.floor(on.c)), f = Math.min(1, on.c - i), a = path[i], b = path[i + 1];
     _v.set(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f);
+    // on the floor under the feet (up the stairs step by step), or, where the walk says, along its own heights
+    const g = a.g && b.g;
+    if (g) _v.y = standY(_v.x, _v.z);
     // over the rails: a little step up onto them
     const n = nearestOnLine(_v.x, _v.z); if (n.off < 1.5) { lineAt(n.d, _a); _v.y = Math.max(_v.y, _a.y - RAIL_H + 0.1); }
-    if (on.t < 0.35) P.position.lerp(_v, Math.min(1, on.t / 0.35)); else P.position.copy(_v);
+    if (on.t < 0.35) P.position.lerp(_v, Math.min(1, on.t / 0.35));
+    else if (g) { const y = P.position.y + (_v.y - P.position.y) * Math.min(1, dt * 14); P.position.copy(_v); P.position.y = y; }
+    else P.position.copy(_v);
     const face = Math.atan2(b.x - a.x, b.z - a.z);
     P.quaternion.setFromAxisAngle(UP, face);
     S.walk.dist += dt * speed; S.walk.v = 0.6;
     // the pet a step behind
     _w.set(_v.x - Math.sin(face) * 0.9, _v.y, _v.z - Math.cos(face) * 0.9);
+    if (g) _w.y = standY(_w.x, _w.z);
     S.rides.petFollow(_w, face, dt);
     return on.c >= path.length - 1;
   }
