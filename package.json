@@ -4,7 +4,7 @@
   "description": "Game nuôi thú 3D chơi trên trình duyệt",
   "main": "src/main.js",
   "scripts": {
-    "test": "node --test tests/game.test.mjs tests/storage.test.mjs tests/music.test.mjs tests/park.test.mjs tests/isles.test.mjs tests/train.test.mjs tests/snowkids.test.mjs tests/char.test.mjs tests/car.test.mjs tests/roads.test.mjs tests/autores.test.mjs",
+    "test": "node --test tests/game.test.mjs tests/storage.test.mjs tests/music.test.mjs tests/park.test.mjs tests/isles.test.mjs tests/train.test.mjs tests/snowkids.test.mjs tests/char.test.mjs tests/car.test.mjs tests/roads.test.mjs tests/autores.test.mjs tests/harbor.test.mjs",
     "build": "node tools/build.mjs",
     "smoke": "node tools/build.mjs && node tools/smoke.mjs",
     "icons": "node tools/render-icons.mjs",

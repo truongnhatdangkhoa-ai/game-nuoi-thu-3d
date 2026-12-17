@@ -16,6 +16,8 @@ import { BoatMod } from './boat.js';
 import { buildRoads } from './roads.js';
 const BOAT_ON = true; // the motorboat at its jetty
 import { havePropFiles, loadPropModels, placeProps, propsLod, PROP_FLOW } from './props.js';
+import { haveFishFiles, loadFishModels, lakeLook, SeaFish, FISH_KINDS } from './fish3d.js';
+import { Harbor, DOCKS, DOCK_W, HEAD_D } from './harbor.js';
 import { FLYER_FILES, loadButterflies, makeFlight, stepFlight } from './butterflies.js';
 import { buildPet, PETS } from './pets.js';
 import { mergeStatic, occPatch, OCC, makeTextures, FALLBACK, buildProps } from './util3d.js';
@@ -227,12 +229,14 @@ export class Stage {
     this.aicars = new AICars(this, this.low); scene.add(this.aicars.group);
     if (this.crowdReady) this.crowdReady.then(() => this.aicars.ready).then(() => this.aicars.seatDrivers(this.crowd));
     this.boat = BOAT_ON ? new BoatMod(this, this.scene) : null;
+    // docks round the islands with boats tied up, and ships sailing the open sea (harbor.js)
+    this.harbor = new Harbor(this, this.scene);
     if (this.player) this.rides = new Rides(this, this.park, [new FishMod(this, this.fishIsle), new SnowMod(this, this.snowIsle), this.trainMod, this.horses, this.car, ...(this.boat ? [this.boat] : [])]);
     const fw = this.island.getObjectByName('fountainWater'); if (fw) occPatch(fw, []);
     this.occSkip = [this.pen, this.marker, this.props.egg];
     if (this.player) this.occSkip.push(this.player);
     this.makeSignText();
-    this.propsReady = Promise.all([useProps ? this.loadProps() : null, flyModels ? this.loadFlyers() : null]);
+    this.propsReady = Promise.all([useProps ? this.loadProps() : null, flyModels ? this.loadFlyers() : null, haveFishFiles() ? this.loadFish() : null]);
   }
 
   // the scenery models: trees, benches, fountain, bushes, rocks, bridges (hand-built ones if they fail)
@@ -246,6 +250,23 @@ export class Stage {
       PROP_FLOW.c.value.set(FOUNTAIN.x, FOUNTAIN.z); this.fountainY = standY(FOUNTAIN.x, FOUNTAIN.z);
       ud.live.add(g); occPatch(g, []); this.propGroup = g;
     } catch (e) { console.warn('Không tải được cảnh vật', e); occPatch(ud.fallback(), []); }
+  }
+  // the Meshy fish: the lake's koi take their look, and schools swim in the sea off every beach and under the docks
+  async loadFish() {
+    try {
+      if (!this.loader) this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+      const models = await loadFishModels(this.loader);
+      lakeLook(this.fishIsle.userData.fishes, models);
+      this.seaFish = new SeaFish(models, this.scene);
+      DOCKS.forEach((D, i) => {
+        const al = D.len * 0.6, si = (i % 2 ? 1 : -1) * (DOCK_W / 2 + 2.2);
+        this.seaFish.addSchool({ x: D.x0 + D.dx * al - D.dz * si, z: D.z0 + D.dz * al + D.dx * si, r: 1.8, kind: FISH_KINDS[(i + 3) % FISH_KINDS.length], n: 6 });
+      });
+    } catch (e) { console.warn('Không tải được cá', e); }
+  }
+  // a fish's splash: a ring of drops thrown up from the water
+  fishSplash(p) {
+    for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28 + Math.random() * 0.4, sp = 0.6 + Math.random() * 0.8; this.spawn('drop', p.clone(), new THREE.Vector3(Math.cos(a) * sp, 1.6 + Math.random() * 1.2, Math.sin(a) * sp), 0.6, 0.12 + Math.random() * 0.06, true); }
   }
   // little splashes where the fountain model's falls land: 3 falls into the pool, 6 spouts into the top bowl
   // (angles in degrees round the middle, read off the model as it stands)
@@ -733,6 +754,8 @@ export class Stage {
     }
     this.placeCamera(dt);
     for (const a of this.anim) a.update(t, dt);
+    if (this.harbor) this.harbor.update(dt);
+    if (this.seaFish) this.seaFish.update(this.camera.position, t, dt, (k, p) => this.fishSplash(p));
     this.water.material.uniforms.uTime.value = t;
     for (const c of this.clouds.children) { c.position.x += c.userData.speed * dt; if (c.position.x > 260) c.position.x -= 520; }
     this.stepFlyers(dt, t);

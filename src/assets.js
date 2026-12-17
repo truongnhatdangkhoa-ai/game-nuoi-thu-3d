@@ -48,6 +48,19 @@ import tex_train from '../assets/models/train.jpg';
 import { PET_MODELS, PLAYER_MODELS, SCENE_MODELS } from './models.js';
 import { PROP_FILES } from './props.js';
 import { FLYER_FILES } from './butterflies.js';
+import { FISH_FILES } from './fish3d.js';
+import fish_gold1 from '../assets/fish/gold1.glb';
+import ftex_gold1 from '../assets/fish/gold1.jpg';
+import fish_gold2 from '../assets/fish/gold2.glb';
+import ftex_gold2 from '../assets/fish/gold2.jpg';
+import fish_fantail1 from '../assets/fish/fantail1.glb';
+import ftex_fantail1 from '../assets/fish/fantail1.jpg';
+import fish_fantail2 from '../assets/fish/fantail2.glb';
+import ftex_fantail2 from '../assets/fish/fantail2.jpg';
+import fish_celestial from '../assets/fish/celestial.glb';
+import ftex_celestial from '../assets/fish/celestial.jpg';
+import fish_tuna from '../assets/fish/tuna.glb';
+import ftex_tuna from '../assets/fish/tuna.jpg';
 import bf1 from '../assets/flyers/bf1.glb';
 import bft1 from '../assets/flyers/bf1.jpg';
 import bf2 from '../assets/flyers/bf2.glb';
@@ -202,4 +215,14 @@ Object.assign(FLYER_FILES, {
   bf3: { data: bf3, tex: bft3 },
   bf4: { data: bf4, tex: bft4 },
   bf5: { data: bf5, tex: bft5 },
+});
+
+// the Meshy fish (fish3d.js)
+Object.assign(FISH_FILES, {
+  gold1: { data: fish_gold1, tex: ftex_gold1 },
+  gold2: { data: fish_gold2, tex: ftex_gold2 },
+  fantail1: { data: fish_fantail1, tex: ftex_fantail1 },
+  fantail2: { data: fish_fantail2, tex: ftex_fantail2 },
+  celestial: { data: fish_celestial, tex: ftex_celestial },
+  tuna: { data: fish_tuna, tex: ftex_tuna },
 });
