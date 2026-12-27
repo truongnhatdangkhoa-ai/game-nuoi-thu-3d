@@ -1,0 +1,9 @@
+{
+  "appId": "com.gamenuoithu.app",
+  "appName": "Nuôi thú 3D",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#8fd3ff"
+  }
+}

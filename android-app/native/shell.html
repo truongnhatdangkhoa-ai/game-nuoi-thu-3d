@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Nuôi thú 3D</title>
+<style>html,body{margin:0;height:100%;background:#8fd3ff}</style>
+</head>
+<body>
+<script>
+/* Trang mở đầu của app: mở bản game mới nhất đã tải về (nếu có), không thì mở bản đi kèm file APK (app.html). */
+window.__NT_BUILD = __BUILD__;
+(async function () {
+  const B = window.__NT_BUILD;
+  const newer = (a, b) => { a = String(a).split('.').map(Number); b = String(b).split('.').map(Number); for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] || 0) - (b[i] || 0); if (d) return d > 0; } return false; };
+  const db = () => new Promise((ok, no) => { const r = indexedDB.open('nt-update', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const tx = async (mode, f) => { const d = await db(); return new Promise((ok, no) => { const t = d.transaction('files', mode), q = f(t.objectStore('files')); t.oncomplete = () => ok(q && q.result); t.onerror = () => no(t.error); }); };
+  let rec = null;
+  try { rec = await Promise.race([tx('readonly', s => s.get('game')), new Promise(r => setTimeout(() => r(null), 3000))]); } catch (e) {}
+  if (rec && rec.blob && newer(rec.web, B.web) && (Number(rec.native) || 0) <= B.native) {
+    let boot = {}; try { boot = JSON.parse(localStorage.getItem('nt_boot') || '{}') || {}; } catch (e) {}
+    const n = boot.web === rec.web ? (boot.n || 0) : 0;
+    if (n < 2) {
+      try {
+        localStorage.setItem('nt_boot', JSON.stringify({ web: rec.web, n: n + 1 }));
+        let html = await rec.blob.text();
+        const web = { web: rec.web, sha256: rec.sha256, native: rec.native };
+        const inj = '<script>window.__NT_BUILD=' + JSON.stringify(B) + ';window.__NT_WEB=' + JSON.stringify(web) + ';<\/script><script src="update.js"><\/script>';
+        html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + inj) : inj + html;
+        document.open(); document.write(html); document.close();
+        return;
+      } catch (e) {}
+    }
+    /* bản tải về mở lỗi 2 lần liền: bỏ nó, quay về bản đi kèm */
+    try { await tx('readwrite', s => s.delete('game')); localStorage.removeItem('nt_boot'); } catch (e) {}
+  } else if (rec) {
+    /* bản tải về cũ hơn bản đi kèm APK mới cài, hoặc cần APK mới hơn: bỏ */
+    try { await tx('readwrite', s => s.delete('game')); } catch (e) {}
+  }
+  location.replace('app.html');
+})();
+</script>
+</body>
+</html>

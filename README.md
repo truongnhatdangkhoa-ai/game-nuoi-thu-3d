@@ -40,6 +40,14 @@ Có gì trong game:
 
 Toàn bộ tiền trong game là tiền ảo, không có mua bằng tiền thật.
 
+## Cài trên điện thoại Android (file APK)
+
+- Tải file APK: https://github.com/truongnhatdangkhoa-ai/game-nuoi-thu-3d/releases/latest/download/game-nuoi-thu-3d.apk, mở file để cài (lần đầu Android hỏi cho phép cài app từ trình duyệt hay trình quản lý tệp: bật cho phép).
+- **Tự cập nhật, không cần cài lại**: mỗi lần mở app, khoảng 8 giây sau app hỏi `update.json` trên GitHub Pages. Có bản game mới thì hiện thanh "Có bản game mới (… MB). Tải về?"; bấm Tải về, xong thì bấm "Mở lại ngay" (hoặc lần mở sau) là chơi bản mới. Bản tải về được kiểm tra dấu vân tay (SHA-256) trước khi dùng; nếu bản đó mở lỗi 2 lần liền, app tự quay về bản đi kèm APK. Dữ liệu chơi (thú, vàng, đồ) vẫn giữ nguyên khi cập nhật.
+- **Khi nào cần cài APK mới**: chỉ khi phần app Android đổi (tăng `android-app/native/NATIVE_VERSION`); app sẽ báo "Có bản app mới, cần cài lại file APK một lần".
+- Mã nguồn app ở `android-app/` (vỏ Capacitor: `native/shell.html` mở bản game mới nhất, `native/update.js` tự cập nhật, `native/build-web.mjs` gom `dist/index.html` vào app). `npm run build` ở thư mục gốc ghi thêm `dist/update.json`; khi đưa bản mới lên GitHub Pages phải đưa cả `index.html` và `update.json`.
+- `.github/workflows/apk.yml` đóng gói APK trên GitHub mỗi khi `android-app/` đổi (hoặc bấm Run workflow) và đưa file lên mục Releases. Khoá ký: nếu kho có secret `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` thì dùng khoá đó (các bản APK sau cài đè được); chưa có thì ký bằng khoá tạm cho từng lần chạy. Không bao giờ để khoá ký trong kho.
+
 ## Thay nhân vật bằng mô hình 3D của bạn
 
 Mỗi con thú hiện được dựng bằng khối hình trong `src/world.js`. Để thay một con bằng mô hình riêng (làm trong Blender, Meshy, Tripo...):
