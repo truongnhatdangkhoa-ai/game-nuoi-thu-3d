@@ -63,6 +63,9 @@ function init3D() {
       lift: 'Ghế tới là bé ngồi lên. Muốn ghế màu nào thì chạm vào ghế màu đó nhé',
       ski: 'Kéo cần điều khiển để rẽ, đi qua giữa các cổng cờ và bay qua dốc nhảy nhé!',
       skimode: 'Đường trượt dài 1,4 km: qua cổng cờ, nhặt sao, bay qua dốc nhảy để ghi điểm!',
+      jet: 'Bấm ▲ là máy bay tự chạy ra đường băng và cất cánh. Trên trời: kéo cần sang trái, phải để rẽ, đẩy lên để bay nhanh, giữ ▲ ▼ để lên cao, xuống thấp. Bấm "Về sân bay" để tự hạ cánh',
+      plane: 'Bấm ▲ là máy bay tự chạy ra đường băng và cất cánh. Trên trời: kéo cần sang trái, phải để rẽ, giữ ▲ ▼ để lên cao, xuống thấp. Bấm "Về sân bay" để tự hạ cánh',
+      heli: 'Giữ ▲ để trực thăng bay lên, kéo cần điều khiển để bay đi, giữ ▼ để đáp xuống chỗ đất bằng. Bấm "Về sân bay" để tự về bãi đáp',
       train: 'Bé lên cầu thang tới sân ga rồi chờ tàu. Trên tàu, bấm "Xuống ga sau" để xuống ở đảo kế tiếp',
     };
     stage.onRide = (r, on) => { if (on && RIDE_TIPS[r.id]) ui.toast(RIDE_TIPS[r.id], 'good'); };
@@ -127,7 +130,7 @@ addEventListener('resize', onResize);
 })();
 
 // ---------- keys: arrows or W A S D walk, Q E turn the view, + - zoom ----------
-const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', KeyQ: 'turnL', KeyE: 'turnR' };
+const KEYS = { KeyR: 'climb', PageUp: 'climb', KeyF: 'dive', PageDown: 'dive', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', KeyQ: 'turnL', KeyE: 'turnR' };
 const typing = e => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'); };
 addEventListener('keydown', e => {
   if (!stage || ui.modal || typing(e)) return;
@@ -182,9 +185,30 @@ function bindCanvas() {
   };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', e => { touches.delete(e.pointerId); down = null; });
+  canvas.addEventListener('lostpointercapture', e => { if (touches.has(e.pointerId)) { touches.delete(e.pointerId); if (!touches.size) down = null; } });
+  addEventListener('touchend', e => { if (!e.touches.length && touches.size) { touches.clear(); down = null; } }, { capture: true, passive: true });
 }
 
+// ---------- the up and down buttons while flying: held down, let go however the finger leaves ----------
+let flyRelease = () => {};
+(function flyButtons() {
+  const held = new Map();
+  const hold = (el, key) => {
+    if (!el) return;
+    const up = () => { if (!held.has(el)) return; held.delete(el); el.classList.remove('on'); if (stage) stage.setKey(key, false); };
+    el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); held.set(el, e.pointerId); el.setPointerCapture && el.setPointerCapture(e.pointerId); el.classList.add('on'); if (stage) stage.setKey(key, true); });
+    const gone = e => { if (held.get(el) === e.pointerId) up(); };
+    addEventListener('pointerup', gone, true); addEventListener('pointercancel', gone, true); el.addEventListener('lostpointercapture', gone);
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    return up;
+  };
+  const ups = [hold(document.getElementById('flyUp'), 'climb'), hold(document.getElementById('flyDn'), 'dive')].filter(Boolean);
+  addEventListener('touchend', e => { if (!e.touches.length) ups.forEach(f => f()); }, { capture: true, passive: true });
+  flyRelease = () => ups.forEach(f => f());
+})();
+
 // ---------- joystick at the bottom left ----------
+let joyReset = () => {};
 (function joystick() {
   const base = document.getElementById('joy'), knob = document.getElementById('joyKnob');
   if (!base) return;
@@ -206,8 +230,19 @@ function bindCanvas() {
     if (G.isSleeping(state, now())) ui.toast('Bé đang ngủ, chờ bé dậy rồi đi dạo nhé');
   });
   base.addEventListener('pointermove', e => { if (e.pointerId === id) move(e); });
-  base.addEventListener('pointerup', e => { if (e.pointerId === id) end(); });
-  base.addEventListener('pointercancel', end);
+  // The stick lets go whenever its finger is gone, however the phone reports it: the finger lifted somewhere else,
+  // the capture was lost, the system took the touch (a swipe at the screen's edge), or the app went to the background.
+  // Before, a lost "finger up" left the car driving or turning by itself until one got out and back in.
+  const gone = e => { if (id != null && e.pointerId === id) end(); };
+  addEventListener('pointerup', gone, true); addEventListener('pointercancel', gone, true);
+  base.addEventListener('lostpointercapture', gone);
+  let tid = null;
+  base.addEventListener('touchstart', e => { tid = e.changedTouches[0].identifier; }, { passive: true });
+  const check = e => { if (tid == null) return; if (![...e.touches].some(t => t.identifier === tid)) { tid = null; if (id != null) end(); } };
+  for (const t of ['touchstart', 'touchend', 'touchcancel']) addEventListener(t, check, { capture: true, passive: true });
+  const reset = () => { if (id != null) end(); tid = null; if (stage) stage.clearKeys(); flyRelease(); };
+  addEventListener('blur', reset); document.addEventListener('visibilitychange', () => { if (document.hidden) reset(); });
+  joyReset = reset;
 })();
 
 // ---------- actions ----------
@@ -333,6 +368,7 @@ function frame(t) {
   stage.update(dt);
   stage.render();
   ui.setRide(ui.modal ? null : stage.rideHint());
+  ui.setFly(ui.modal ? null : stage.flyPad());
   // keep the mood bubble above the pet's head
   stage.headAnchor(head);
   head.project(stage.camera);

@@ -57,6 +57,7 @@ export class UI {
 </div>
 <nav class="side">${SIDE.map(([k, ic, n]) => `<button class="sb sb-${k}" data-act="open" data-arg="${k}"><span class="sbc">${ICON[ic]}</span><span class="sbl">${n}</span><i class="badge" id="badge-${k}">!</i></button>`).join('')}</nav>
 <button class="ridebtn hidden" id="rideBtn" data-act="ride"></button>
+<div class="fly hidden" id="fly"><button class="fly-up" id="flyUp" aria-label="Bay lên">&#9650;</button><button class="fly-dn" id="flyDn" aria-label="Hạ xuống">&#9660;</button></div>
 <div class="joy" id="joy" aria-label="Cần điều khiển: kéo để bé đi"><i id="joyKnob"></i></div>
 <div class="bubble" id="bubble"></div>
 <div class="nameplate">
@@ -131,6 +132,12 @@ export class UI {
     const b = this.$('rideBtn'); if (!b) return;
     b.classList.toggle('hidden', !text); b.classList.toggle('off', text === 'Xuống');
     if (text) b.textContent = text;
+  }
+  // the up and down buttons while she flies: 'up' (on the ground, to take off), 'both', or null
+  setFly(m) {
+    if (this._fly === m) return; this._fly = m;
+    const f = this.$('fly'); if (!f) return;
+    f.classList.toggle('hidden', !m); f.classList.toggle('one', m === 'up');
   }
   placeBubble(x, y, show) {
     const b = this.$('bubble');

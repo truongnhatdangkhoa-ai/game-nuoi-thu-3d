@@ -14,6 +14,8 @@ import { HorseMod } from './horse.js';
 import { AICars } from './aicars.js';
 import { CarMod } from './car.js';
 import { BoatMod } from './boat.js';
+import { buildAirport } from './airport.js';
+import { AirMod } from './aircraft.js';
 import { buildRoads } from './roads.js';
 const BOAT_ON = true; // the motorboat at its jetty
 import { havePropFiles, loadPropModels, placeProps, propsLod, PROP_FLOW } from './props.js';
@@ -168,6 +170,9 @@ export class Stage {
     // the ring roads and the road bridges (roads.js)
     this.roads = buildRoads({ low: this.low }); scene.add(this.roads);
     this.trainLine = buildTrainLine({ low: this.low }); scene.add(this.trainLine);
+    // the airport on the sea south-west of the home island (airport.js), and its aeroplanes (aircraft.js)
+    this.airport = buildAirport({ low: this.low }); scene.add(this.airport);
+    this.anim = this.anim.concat(this.airport.userData.anim || []);
     this.sky = buildSky(); scene.add(this.sky);
     this.clouds = buildClouds(this.low); scene.add(this.clouds);
     this.water = buildWater([HOME, PARK, FISH, SNOW, FARM, ...ud.FAR], [[FX + FK.lake.x, FZ + FK.lake.z, FK.lake.rx * 1.02, FK.lake.rz * 1.02]]); scene.add(this.water);
@@ -230,11 +235,12 @@ export class Stage {
     this.aicars = new AICars(this, this.low); scene.add(this.aicars.group);
     if (this.crowdReady) this.crowdReady.then(() => this.aicars.ready).then(() => this.aicars.seatDrivers(this.crowd));
     this.boat = BOAT_ON ? new BoatMod(this, this.scene) : null;
+    this.air = this.player ? new AirMod(this, this.scene) : null;
     // docks round the islands with boats tied up, and ships sailing the open sea (harbor.js)
     this.harbor = new Harbor(this, this.scene);
     // the ski mode: its own valley and long run, drawn instead of the world while she skis (skimode.js)
     this.skiMode = new SkiMode(this); this.skiWorld = null; this.fxScene = null;
-    if (this.player) this.rides = new Rides(this, this.park, [new FishMod(this, this.fishIsle), new SnowMod(this, this.snowIsle), this.skiMode, this.trainMod, this.horses, this.car, ...(this.boat ? [this.boat] : [])]);
+    if (this.player) this.rides = new Rides(this, this.park, [new FishMod(this, this.fishIsle), new SnowMod(this, this.snowIsle), this.skiMode, this.trainMod, this.horses, this.car, ...(this.boat ? [this.boat] : []), ...(this.air ? [this.air] : [])]);
     const fw = this.island.getObjectByName('fountainWater'); if (fw) occPatch(fw, []);
     this.occSkip = [this.pen, this.marker, this.props.egg];
     if (this.player) this.occSkip.push(this.player);
@@ -419,6 +425,8 @@ export class Stage {
   leadObj() { return this.player || this.pen; }
   standAt(x, z) { return standY(x, z); }
   riding() { return !!(this.rides && this.rides.on); }
+  // the ▲ ▼ buttons while she flies one of the aircraft: 'up', 'both' or null
+  flyPad() { return this.air && this.rides ? this.air.pad(this.rides.on) : null; }
   rideHint() {
     const h = this.rides ? this.rides.hint() : null;
     if (h != null) return h;
@@ -502,7 +510,7 @@ export class Stage {
     this.yaw += (this.yawT - this.yaw) * k; this.pitch += (this.pitchT - this.pitch) * k; this.dist += (this.distT - this.dist) * k;
     const d = this.dist * (this.tall ? 1.35 : 1), h = Math.cos(this.pitch);
     const off = new THREE.Vector3(Math.sin(this.yaw) * h, Math.sin(this.pitch), Math.cos(this.yaw) * h).multiplyScalar(d);
-    const room = this.pitch > 0.9 ? 1 : this.camRoom(this.camPiv, off);
+    const room = this.pitch > 0.9 || this.camFree ? 1 : this.camRoom(this.camPiv, off);
     this.room = this.room == null || !dt ? room : this.room + (room - this.room) * Math.min(1, dt * (room < this.room ? 6 : 2));
     off.multiplyScalar(this.room);
     const cam = this.camera;

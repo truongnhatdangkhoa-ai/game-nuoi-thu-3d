@@ -5,6 +5,7 @@
 // the outboard motor at the stern (+x). The steering wheel is made here, on the dash in front of the left seat
 // (+z in the file), where the driver sits; the pet takes the right seat.
 import * as THREE from 'three';
+import { nearAirport } from './airport.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { JETTY, WATER_Y, nearestU, onBridge, onJetty, walkable, swimAt, standY, blocked } from './island.js';
@@ -121,7 +122,7 @@ export class BoatMod {
     const c = Math.cos(h), sn = Math.sin(h), [L, Wd] = BOAT_FILE.half;
     for (const a of [-L, 0, L]) for (const b of [-Wd, 0, Wd]) {
       const px = x + a * sn + b * c, pz = z + a * c - b * sn;
-      if (nearestU(px, pz) < DEEP_U || Math.hypot(px, pz) > FAR || onBridge(px, pz) || onJetty(px, pz, 0.15)) return false;
+      if (nearestU(px, pz) < DEEP_U || Math.hypot(px, pz) > FAR || onBridge(px, pz) || onJetty(px, pz, 0.15) || nearAirport(px, pz, 1.2)) return false;
       for (const p of SEA_BLOCK) if ((px - p.x) ** 2 + (pz - p.z) ** 2 < (p.r + 0.15) ** 2) return false;
     }
     return true;

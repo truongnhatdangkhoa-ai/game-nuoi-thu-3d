@@ -19,5 +19,6 @@ export function fillPropFiles(texSize = 256) {
   model(SCENE_MODELS.car, 'car');
   model(SCENE_MODELS.boat, 'boat');
   model(SCENE_MODELS.train, 'train');
+  for (const id of ['jet', 'plane', 'heli']) model(SCENE_MODELS[id], id);
   for (const id of Object.keys(PET_MODELS)) { const f = fs.existsSync(mdir + id + '-anim.glb') ? id + '-anim' : id; if (fs.existsSync(mdir + f + '.glb')) model(PET_MODELS[id], f); }
 }

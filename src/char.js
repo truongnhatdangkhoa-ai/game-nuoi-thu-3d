@@ -272,7 +272,7 @@ export class CharAnim {
         const k = p === 'row' ? 0.9 : 1.35;
         this.spine(p === 'row' ? 0.05 - Math.sin(s.rowPh || 0) * 0.12 : 0.04, 0);
         this.leg(1, 1.45, k + (p === 'chair' ? swing : 0), 0.08); this.leg(-1, 1.45, k - (p === 'chair' ? swing : 0), 0.08);
-        if (p === 'chair') { this.arm(1, 1.35, 0.45, 0.75); this.arm(-1, 1.35, 0.45, 0.75); hy = Math.sin(t * 0.5) * 0.2; }
+        if (p === 'chair') { this.arm(1, 1.35, 0.45, 0.75, 0, -1.5); this.arm(-1, 1.35, 0.45, 0.75, 0, -1.5); /* hands on the knees, palms down */ hy = Math.sin(t * 0.5) * 0.2; }
         else if (p === 'drive') { const j = Math.sin(t * 9) * 0.05; this.arm(1, 1.4, 1.05 + j, 0.55); this.arm(-1, 1.4, 1.05 - j, 0.55); hx = -0.05; hy = 0; }
         else if (p === 'row') { const pull = Math.sin(s.rowPh || 0); this.arm(1, 1.3, 1.1 + pull * 0.35, 0.5 - pull * 0.4, 0, -0.4); this.arm(-1, 1.3, 1.1 + pull * 0.35, 0.5 - pull * 0.4, 0, -0.4); hx = -0.05; hy = 0; }
         else { const wv = Math.sin(t * 14) * 0.15; this.arm(1, 1.3, 2.75 + wv, 0.25); this.arm(-1, 1.3, 2.75 - wv, 0.25); hx = -0.1; }

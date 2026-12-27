@@ -43,6 +43,12 @@ import mdl_car from '../assets/models/car.glb';
 import tex_car from '../assets/models/car.jpg';
 import mdl_boat from '../assets/models/boat.glb';
 import tex_boat from '../assets/models/boat.jpg';
+import mdl_jet from '../assets/models/jet.glb';
+import tex_jet from '../assets/models/jet.jpg';
+import mdl_plane from '../assets/models/plane.glb';
+import tex_plane from '../assets/models/plane.jpg';
+import mdl_heli from '../assets/models/heli.glb';
+import tex_heli from '../assets/models/heli.jpg';
 import mdl_train from '../assets/models/train.glb';
 import tex_train from '../assets/models/train.jpg';
 import { PET_MODELS, PLAYER_MODELS, SCENE_MODELS } from './models.js';
@@ -176,6 +182,9 @@ Object.assign(PLAYER_MODELS.boy, { data: mdl_boy, texture: tex_boy, normal: nrm_
 Object.assign(SCENE_MODELS.horse, { data: mdl_horse, texture: tex_horse });
 Object.assign(SCENE_MODELS.car, { data: mdl_car, texture: tex_car });
 Object.assign(SCENE_MODELS.boat, { data: mdl_boat, texture: tex_boat });
+Object.assign(SCENE_MODELS.jet, { data: mdl_jet, texture: tex_jet });
+Object.assign(SCENE_MODELS.plane, { data: mdl_plane, texture: tex_plane });
+Object.assign(SCENE_MODELS.heli, { data: mdl_heli, texture: tex_heli });
 Object.assign(SCENE_MODELS.train, { data: mdl_train, texture: tex_train });
 
 // scenery models (island.js says where they stand)
