@@ -1,8 +1,8 @@
 {
-  "web": "2026.12.27.1145",
+  "web": "2026.12.27.1215",
   "native": 1,
   "html": "index.html",
-  "size": 32127727,
-  "sha256": "acdf5c81cd5206a7c8b2011f25110bfb5c1431df0a25064a54a36c771bb92181",
+  "size": 32161846,
+  "sha256": "4261ba9806dea8363aab99e9d95c791fc3afece0911a11383f7c5f8ae2d9264d",
   "apk": "https://github.com/truongnhatdangkhoa-ai/game-nuoi-thu-3d/releases/latest/download/game-nuoi-thu-3d.apk"
 }

@@ -415,6 +415,44 @@ h4.lose { color: #a83a2a; font-size: 40u; }
   h4.win, h4.lose { font-size: 26u; }
 }
 
+/* ---------- the ski mode (skimode.js): its own scoreboard, buttons and results ---------- */
+body.skiing #hud > *:not(#joy) { display: none !important; }
+.skihud { --u: clamp(0.5px, min(calc(100vw / 1500), calc(100vh / 800)), 1.05px); position: absolute; inset: 0; pointer-events: none; z-index: 30; color: #fff; font-family: Nunito, system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+.skihud.hidden { display: none; }
+.skihud button { pointer-events: auto; cursor: pointer; font-family: inherit; }
+.sk-x { position: absolute; left: 28u; top: 26u; padding: 14u 30u; border-radius: 60u; border: 5u solid #fff; background: rgba(36, 74, 128, .62); color: #fff; font-weight: 900; font-size: 32u; box-shadow: 0 6u 14u rgba(0,0,0,.2); }
+.sk-top { position: absolute; top: 22u; left: 50%; transform: translateX(-50%); display: flex; gap: 16u; }
+.sk-box { min-width: 150u; padding: 8u 24u 10u; text-align: center; border-radius: 26u; background: rgba(28, 62, 112, .58); border: 4u solid rgba(255,255,255,.85); box-shadow: 0 6u 14u rgba(0,0,0,.18); }
+.sk-box b { display: block; font-weight: 900; font-size: 46u; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.sk-box span { font-weight: 800; font-size: 20u; opacity: .9; }
+.sk-bar { position: absolute; top: 140u; left: 50%; width: 560u; margin-left: -280u; height: 18u; border-radius: 12u; background: rgba(255,255,255,.45); box-shadow: 0 3u 8u rgba(0,0,0,.15); }
+.sk-bar i { display: block; height: 100%; width: 0; border-radius: 12u; background: linear-gradient(90deg, #7fe0ff, #ffd23f); }
+.sk-bar em { position: absolute; left: 0; right: 0; top: 24u; text-align: center; font-style: normal; font-weight: 800; font-size: 22u; text-shadow: 0 2u 4u rgba(0,0,0,.35); }
+.sk-combo { position: absolute; top: 200u; left: 50%; transform: translateX(-50%); font-weight: 900; font-size: 34u; color: #ffe066; text-shadow: 0 3u 0 rgba(30,60,110,.55); }
+.sk-pops { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); display: grid; justify-items: center; gap: 6u; }
+.sk-pop { font-weight: 900; font-size: 44u; white-space: nowrap; text-shadow: 0 4u 0 rgba(30,70,130,.6), 0 0 14u rgba(0,0,0,.25); animation: skPop 1.4s ease-out forwards; }
+.sk-pop.good { color: #ffe066; } .sk-pop.bad { color: #ffb0b0; } .sk-pop.big { color: #fff; font-size: 64u; }
+@keyframes skPop { 0% { opacity: 0; transform: scale(.6); } 12% { opacity: 1; transform: scale(1.12); } 25% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-40u); } }
+.sk-count { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); font-weight: 900; font-size: 150u; text-shadow: 0 8u 0 rgba(30,70,130,.5); white-space: nowrap; }
+.sk-count.go { animation: skCount .7s ease-out; }
+@keyframes skCount { 0% { transform: translate(-50%, -50%) scale(1.6); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1); } }
+.sk-jump { position: absolute; right: 70u; bottom: 70u; width: 210u; height: 210u; border-radius: 50%; border: 6u solid #fff; color: #fff; font-weight: 900; font-size: 42u; background: radial-gradient(circle at 40% 32%, #a6e9ff, #2f9be0); box-shadow: 0 8u 0 #1f6fa8, 0 14u 26u rgba(0,0,0,.25); touch-action: none; }
+.sk-jump:active { transform: translateY(5u); box-shadow: 0 3u 0 #1f6fa8; }
+.sk-tip { position: absolute; left: 50%; bottom: 34u; transform: translateX(-50%); width: 860u; max-width: 70vw; padding: 12u 24u; text-align: center; font-weight: 800; font-size: 24u; line-height: 1.4; border-radius: 22u; background: rgba(28, 62, 112, .55); transition: opacity .8s; }
+.sk-tip.gone { opacity: 0; }
+.sk-res { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20, 50, 90, .35); pointer-events: auto; }
+.sk-res.hidden { display: none; }
+.sk-card { width: 620u; max-width: 92vw; max-height: 94vh; overflow: auto; padding: 26u 44u 30u; text-align: center; color: #24406b; background: #fff; border: 6u solid #bfe6ff; border-radius: 40u; box-shadow: 0 20u 50u rgba(0,0,0,.3); }
+.sk-medal { font-size: 80u; line-height: 1; }
+.sk-card h2 { margin: 4u 0 0; font-weight: 900; font-size: 44u; }
+.sk-total { margin: 6u 0 2u; font-weight: 900; font-size: 60u; color: #ff4f8a; }
+.sk-best { font-weight: 800; font-size: 24u; color: #2f86d8; }
+.sk-rows { display: grid; grid-template-columns: 1fr auto; gap: 6u 40u; margin: 16u 0 4u; text-align: left; font-weight: 800; font-size: 26u; }
+.sk-rows b { font-weight: 900; }
+.sk-btns { display: flex; gap: 18u; justify-content: center; margin-top: 20u; }
+.sk-btns button { padding: 16u 36u; border: 5u solid #fff; border-radius: 60u; color: #fff; font-weight: 900; font-size: 30u; background: linear-gradient(#ff8db8, #ff4f8a); box-shadow: 0 7u 0 #c2306a, 0 10u 20u rgba(0,0,0,.18); }
+.sk-btns .sk-home { background: linear-gradient(#7fd3ff, #2f9be0); box-shadow: 0 7u 0 #1f6fa8, 0 10u 20u rgba(0,0,0,.18); }
+@media (max-aspect-ratio: 23/20) { .sk-top { top: 110u; } .sk-bar { top: 225u; width: 420u; margin-left: -210u; } .sk-combo { top: 285u; } .sk-x { top: 26u; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 /* phones held upright: ask to turn the phone sideways (the game is laid out for that) */
 .rotate { position: fixed; inset: 0; z-index: 90; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; background: linear-gradient(#3a7bd5, #1b2540); color: #fff; font-size: 18px; }

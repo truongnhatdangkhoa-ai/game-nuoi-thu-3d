@@ -5,6 +5,7 @@ import { buildFarmIsle, FarmCtl, FARM_SPOTS } from './farmisle.js';
 import { buildFishIsle, FISH_SPOTS, FK, FX, FZ } from './fishisle.js';
 import { buildSnowIsle, SK, SX, SZ } from './snowisle.js';
 import { FishMod, SnowMod } from './islerides.js';
+import { SkiMode } from './skimode.js';
 import { SnowKids } from './snowkids.js';
 import { buildPark, fitRideModels, PARK_SPOTS, PK, PX, PZ } from './park.js';
 import { Rides } from './rides.js';
@@ -231,7 +232,9 @@ export class Stage {
     this.boat = BOAT_ON ? new BoatMod(this, this.scene) : null;
     // docks round the islands with boats tied up, and ships sailing the open sea (harbor.js)
     this.harbor = new Harbor(this, this.scene);
-    if (this.player) this.rides = new Rides(this, this.park, [new FishMod(this, this.fishIsle), new SnowMod(this, this.snowIsle), this.trainMod, this.horses, this.car, ...(this.boat ? [this.boat] : [])]);
+    // the ski mode: its own valley and long run, drawn instead of the world while she skis (skimode.js)
+    this.skiMode = new SkiMode(this); this.skiWorld = null; this.fxScene = null;
+    if (this.player) this.rides = new Rides(this, this.park, [new FishMod(this, this.fishIsle), new SnowMod(this, this.snowIsle), this.skiMode, this.trainMod, this.horses, this.car, ...(this.boat ? [this.boat] : [])]);
     const fw = this.island.getObjectByName('fountainWater'); if (fw) occPatch(fw, []);
     this.occSkip = [this.pen, this.marker, this.props.egg];
     if (this.player) this.occSkip.push(this.player);
@@ -452,7 +455,7 @@ export class Stage {
     const mat = new THREE.SpriteMaterial(t ? { map: t, transparent: true, depthWrite: false } : { color: FALLBACK[kind], transparent: true, depthWrite: false });
     if (!world) { pos = this.pen.localToWorld(pos.clone()); vel = vel.clone().applyQuaternion(this.pen.quaternion).multiplyScalar(PET_SCALE); size *= PET_SCALE; }
     const s = new THREE.Sprite(mat); s.position.copy(pos); s.scale.setScalar(size);
-    this.scene.add(s);
+    (this.fxScene || this.scene).add(s);
     this.particles.push({ s, vel, life, age: 0, size, g: world ? 1 : PET_SCALE, rise: kind === 'bubble' || kind === 'z' || kind === 'puff' || kind === 'dust' || kind === 'smoke' });
   }
   burst(kind, n, y = 1.8) {
@@ -742,6 +745,8 @@ export class Stage {
   // ---------- each frame ----------
   update(dt) {
     this.t += dt; const t = this.t;
+    // in the ski mode only its valley moves; the islands wait as they are
+    if (this.skiWorld) { this.skiWorld.frame(dt); if (this.mixer) this.mixer.update(dt); this.animatePet(dt, t); if (this.player) this.animatePlayer(dt, t); this.stepParticles(dt); return; }
     if (this.walk.keys.has('turnL')) this.yawT += dt * 2.2;
     if (this.walk.keys.has('turnR')) this.yawT -= dt * 2.2;
     // fishing: moving the stick puts the rod away
@@ -780,6 +785,9 @@ export class Stage {
     }
     if (this.stage >= 3 && Math.random() < dt * 1.5) { const c = this.petRoot.position; this.spawn('sparkle', new THREE.Vector3(c.x + (Math.random() - 0.5) * 2.4, 0.5 + Math.random() * 2.5, c.z + (Math.random() - 0.5) * 1.5), new THREE.Vector3(0, 0.4, 0), 1.2, 0.18); }
     if (this.sleeping && Math.random() < dt * 0.9) { const c = this.petRoot.position; this.spawn('z', new THREE.Vector3(c.x + 0.6, 3.0 * this.petRoot.scale.y, c.z + 0.4), new THREE.Vector3(0.35, 0.55, 0), 2.2, 0.35); }
+    this.stepParticles(dt);
+  }
+  stepParticles(dt) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.age += dt;
@@ -788,7 +796,7 @@ export class Stage {
       const k = p.age / p.life;
       p.s.material.opacity = k < 0.7 ? 1 : (1 - k) / 0.3;
       p.s.scale.setScalar(p.size * (k < 0.15 ? k / 0.15 : 1) * (p.rise && p.g === 1 ? 1 + k * 1.5 : 1));
-      if (p.age >= p.life) { this.scene.remove(p.s); p.s.material.dispose(); this.particles.splice(i, 1); }
+      if (p.age >= p.life) { p.s.removeFromParent(); p.s.material.dispose(); this.particles.splice(i, 1); }
     }
   }
   stepFlyers(dt, t) {
@@ -920,7 +928,7 @@ export class Stage {
     OCC.uOccR.value = 1.3;
     OCC.uOccOn.value = 1;
   }
-  render() { this.r.render(this.scene, this.camera); }
+  render() { const w = this.skiWorld; this.r.render(w ? w.scene : this.scene, this.camera); }
 }
 
 // big things the camera should not sit inside

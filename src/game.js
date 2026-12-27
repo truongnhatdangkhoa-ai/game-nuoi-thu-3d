@@ -33,6 +33,7 @@ export function newState(now) {
     egg: null,
     sleepUntil: 0,
     stats: { wins: 0, battles: 0 },
+    ski: { best: 0, bestTime: 0, runs: 0 },
     settings: { sound: true, music: true, musicVol: 0.65, quality: 'auto', hero: 'girl' },
     lastTick: now,
     created: now,
@@ -44,7 +45,7 @@ export function migrate(saved, now) {
   const base = newState(now);
   if (!saved || typeof saved !== 'object') return base;
   const s = Object.assign({}, base, saved);
-  for (const k of ['player', 'food', 'items', 'farm', 'garden', 'quests', 'login', 'mail', 'stats', 'settings']) s[k] = Object.assign({}, base[k], saved[k] || {});
+  for (const k of ['player', 'food', 'items', 'farm', 'garden', 'quests', 'login', 'mail', 'stats', 'ski', 'settings']) s[k] = Object.assign({}, base[k], saved[k] || {});
   s.pets = {};
   for (const [id, p] of Object.entries(saved.pets || base.pets)) if (PET_IDS.includes(id)) s.pets[id] = Object.assign(newPet(), p);
   if (!Object.keys(s.pets).length) s.pets.spirit = newPet();
@@ -380,6 +381,19 @@ export function landFish(s, grade, now, rand = Math.random) {
   addPlayerXp(s, FISHING.xp, ev); addPetXp(s, s.active, 3, ev); quest(s, 'fish');
   const p = activePet(s); p.happy = Math.min(100, p.happy + 4);
   return { ok: true, catch: c.id, msg: `Câu được ${c.name}! Nhận ${rewardText(c.reward)}`, events: ev };
+}
+
+// ---------- the ski mode ----------
+// a finished run (skicourse.js result): a little gold for it, the best score kept
+export const SKI_GOLD = total => Math.max(3, Math.min(60, Math.round(total / 150)));
+export function skiDone(s, r, now) {
+  tick(s, now);
+  const sk = s.ski || (s.ski = { best: 0, bestTime: 0, runs: 0 }), total = Math.max(0, Math.round(+r.total || 0));
+  const best = total > sk.best; sk.runs++;
+  if (best) { sk.best = total; sk.bestTime = Math.round((+r.time || 0) * 10) / 10; }
+  const gold = SKI_GOLD(total); give(s, { gold });
+  const ev = []; addPlayerXp(s, 12, ev);
+  return { ok: true, best, record: sk.best, gold, msg: `${best ? 'Kỷ lục trượt tuyết mới! ' : ''}Nhận ${rewardText({ gold })}`, events: ev };
 }
 
 // ---------- quests, login, mail ----------

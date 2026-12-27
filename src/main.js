@@ -62,10 +62,14 @@ function init3D() {
       boat: 'Kéo cần điều khiển để chèo thuyền quanh hồ, bấm "Xuống" để về cầu tàu',
       lift: 'Ghế tới là bé ngồi lên. Muốn ghế màu nào thì chạm vào ghế màu đó nhé',
       ski: 'Kéo cần điều khiển để rẽ, đi qua giữa các cổng cờ và bay qua dốc nhảy nhé!',
+      skimode: 'Đường trượt dài 1,4 km: qua cổng cờ, nhặt sao, bay qua dốc nhảy để ghi điểm!',
       train: 'Bé lên cầu thang tới sân ga rồi chờ tàu. Trên tàu, bấm "Xuống ga sau" để xuống ở đảo kế tiếp',
     };
     stage.onRide = (r, on) => { if (on && RIDE_TIPS[r.id]) ui.toast(RIDE_TIPS[r.id], 'good'); };
     stage.onSay = m => ui.toast(m, 'good');
+    stage.sfx = sfx;
+    // the ski mode's run ended: gold for it and the best score kept (game.js skiDone)
+    stage.onSki = r => run(G.skiDone(state, r, now()), { quiet: true });
     stage.onFish = (ev, g) => {
       if (ev === 'cast') { const res = run(G.castLine(state, now()), { quiet: true }); return !!(res && res.ok); }
       return run(G.landFish(state, g, now()));
